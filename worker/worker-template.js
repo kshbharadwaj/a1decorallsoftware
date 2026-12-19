@@ -1,0 +1,296 @@
+const STORE_HTML = __STORE_HTML_JSON__;
+const ADMIN_HTML = __ADMIN_HTML_JSON__;
+const INSTAGRAM_URL = "https://www.instagram.com/a_one_decoration_khatima?evlk=MWF4NzVyZXE2dWo5dQ==";
+const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
+
+function json(data, status = 200) {
+  return new Response(JSON.stringify(data), { status, headers: { ...JSON_HEADERS, "access-control-allow-origin": "*", "access-control-allow-headers": "content-type, authorization", "access-control-allow-methods": "GET,POST,PUT,DELETE,OPTIONS" } });
+}
+function html(body, extraHeaders = {}) {
+  return new Response(body, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache", "x-content-type-options": "nosniff", "referrer-policy": "strict-origin-when-cross-origin", ...extraHeaders } });
+}
+function secureJson(data, status = 200) {
+  return new Response(JSON.stringify(data), { status, headers: { ...JSON_HEADERS, "x-content-type-options": "nosniff", "referrer-policy": "no-referrer" } });
+}
+function cleanText(v, max) { return String(v ?? "").trim().replace(/\s+/g, " ").slice(0, max); }
+function normalizeMobile(v) {
+  let d = String(v ?? "").replace(/\D/g, "");
+  if (d.length === 12 && d.startsWith("91")) d = d.slice(2);
+  if (d.length === 11 && d.startsWith("0")) d = d.slice(1);
+  return d;
+}
+function validMobile(d) { return /^[6-9]\d{9}$/.test(d); }
+function b64(bytes) { let s = ""; for (const b of bytes) s += String.fromCharCode(b); return btoa(s); }
+function unb64(s) { const bin = atob(s); const out = new Uint8Array(bin.length); for (let i=0;i<bin.length;i++) out[i]=bin.charCodeAt(i); return out; }
+async function hashPassword(password, saltB64) {
+  const salt = saltB64 ? unb64(saltB64) : crypto.getRandomValues(new Uint8Array(16));
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt, iterations: 100000 }, key, 256);
+  return { hash: b64(new Uint8Array(bits)), salt: b64(salt) };
+}
+function timingSafeEqual(a, b) {
+  if (a.length !== b.length) return false;
+  let x = 0; for (let i=0;i<a.length;i++) x |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return x === 0;
+}
+async function sha256Hex(text) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(digest)].map(x => x.toString(16).padStart(2,"0")).join("");
+}
+function randomToken() {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  return b64(bytes).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+}
+async function createSession(env, userId, days = 30) {
+  const token = randomToken();
+  const tokenHash = await sha256Hex(token);
+  const expires = Math.floor(Date.now()/1000) + days*86400;
+  await env.DB.prepare("INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?)").bind(tokenHash,userId,expires).run();
+  return token;
+}
+async function currentUser(request, env) {
+  const auth = request.headers.get("authorization") || "";
+  if (!auth.startsWith("Bearer ")) return null;
+  const tokenHash = await sha256Hex(auth.slice(7).trim());
+  const row = await env.DB.prepare(`SELECT u.id,u.name,u.username,u.mobile,u.role,COALESCE(u.is_developer,0) AS is_developer,u.created_at,s.expires_at
+    FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=?`).bind(tokenHash).first();
+  if (!row || row.expires_at < Math.floor(Date.now()/1000)) return null;
+  return row;
+}
+async function requireAdmin(request, env) {
+  const user = await currentUser(request, env);
+  return user && user.role === "admin" ? user : null;
+}
+async function readJson(request) {
+  try { return await request.json(); } catch { return null; }
+}
+function publicUser(u) { const isDeveloper = Number(u.is_developer || 0) === 1; return { id:u.id, name:u.name, username:u.username, mobile:u.mobile, role:u.role, is_developer:isDeveloper, account_type:isDeveloper ? "Developer" : (u.role === "admin" ? "Shop Admin" : "Customer"), created_at:u.created_at }; }
+function productRow(r, admin=false) {
+  const skuMatch = String(r.description || "").match(/Order ID:\s*([^.\n]+)/i);
+  const p = { id:r.id, sku: skuMatch ? skuMatch[1].trim() : "", name:r.name, category:r.category, section:(r.section === "decoration" ? "decoration" : "product"), price:r.price, mrp:r.mrp, stock:r.stock, status:r.status, description:r.description, image_data:r.image_data, is_sample:!!r.is_sample, created_at:r.created_at, updated_at:r.updated_at };
+  if (!admin && p.image_data && p.image_data.length > 900000) p.image_data = "";
+  return p;
+}
+async function checkLoginRate(env, key) {
+  const now = Math.floor(Date.now()/1000);
+  const row = await env.DB.prepare("SELECT count,window_started FROM login_attempts WHERE attempt_key=?").bind(key).first();
+  if (!row || now - row.window_started > 900) {
+    await env.DB.prepare("INSERT INTO login_attempts(attempt_key,count,window_started) VALUES(?,1,?) ON CONFLICT(attempt_key) DO UPDATE SET count=1,window_started=excluded.window_started").bind(key,now).run();
+    return true;
+  }
+  if (row.count >= 12) return false;
+  await env.DB.prepare("UPDATE login_attempts SET count=count+1 WHERE attempt_key=?").bind(key).run();
+  return true;
+}
+async function clearLoginRate(env, key) { await env.DB.prepare("DELETE FROM login_attempts WHERE attempt_key=?").bind(key).run(); }
+async function handleApi(request, env, url) {
+  const path = url.pathname;
+  if (request.method === "OPTIONS") return json({ ok:true });
+  if (path === "/api/health" && request.method === "GET") {
+    const row = await env.DB.prepare("SELECT COUNT(*) AS products FROM products WHERE status='active'").first();
+    return json({ ok:true, service:"A1 Decoration Store API", active_products: row?.products ?? 0, instagram: INSTAGRAM_URL });
+  }
+  if (path === "/api/categories" && request.method === "GET") {
+    const sectionParam = cleanText(url.searchParams.get("section") || "", 20).toLowerCase();
+    const section = sectionParam === "decoration" ? "decoration" : (sectionParam === "product" ? "product" : "");
+    let sql = `SELECT c.name, COUNT(p.id) AS product_count,
+      (SELECT p2.image_data FROM products p2 WHERE p2.category=c.name AND p2.status='active'${section ? " AND COALESCE(p2.section,'product')=?" : ""} AND p2.image_data IS NOT NULL AND p2.image_data<>'' ORDER BY p2.id LIMIT 1) AS image_data
+      FROM categories c LEFT JOIN products p ON p.category=c.name AND p.status='active'${section ? " AND COALESCE(p.section,'product')=?" : ""}
+      GROUP BY c.id${section ? " HAVING COUNT(p.id) > 0" : ""} ORDER BY c.sort_order,c.name`;
+    const stmt = env.DB.prepare(sql);
+    const { results } = section ? await stmt.bind(section, section).all() : await stmt.all();
+    return json({ ok:true, section: section || "all", categories: results });
+  }
+  if (path === "/api/products" && request.method === "GET") {
+    const q = cleanText(url.searchParams.get("search") || "", 80);
+    const category = cleanText(url.searchParams.get("category") || "", 60);
+    const sectionParam = cleanText(url.searchParams.get("section") || "", 20).toLowerCase();
+    const section = sectionParam === "decoration" ? "decoration" : (sectionParam === "product" ? "product" : "");
+    let sql = "SELECT * FROM products WHERE status='active'";
+    const binds = [];
+    if (section) { sql += " AND COALESCE(section,'product')=?"; binds.push(section); }
+    if (category && category !== "All") { sql += " AND category=?"; binds.push(category); }
+    if (q) { sql += " AND (name LIKE ? OR category LIKE ? OR description LIKE ?)"; const like = `%${q}%`; binds.push(like,like,like); }
+    sql += " ORDER BY category ASC, name ASC LIMIT 500";
+    const { results } = await env.DB.prepare(sql).bind(...binds).all();
+    return json({ ok:true, products: results.map(r => productRow(r)) });
+  }
+  if (path === "/api/auth/mobile-check" && request.method === "POST") {
+    const body = await readJson(request); if (!body) return json({ok:false,error:"Invalid request"},400);
+    const mobile = normalizeMobile(body.mobile);
+    if (!validMobile(mobile)) return json({ok:false,error:"Enter a valid 10-digit mobile number"},400);
+    const ip = request.headers.get("cf-connecting-ip") || "unknown";
+    const rateKey = await sha256Hex("mobile-check:" + ip + ":" + mobile);
+    if (!(await checkLoginRate(env, rateKey))) return json({ok:false,error:"Too many attempts. Try again after 15 minutes."},429);
+    const existing = await env.DB.prepare("SELECT id FROM users WHERE mobile=? AND role='customer'").bind(mobile).first();
+    return json({ ok:true, exists: !!existing });
+  }
+  if (path === "/api/auth/signup" && request.method === "POST") {
+    const body = await readJson(request); if (!body) return json({ok:false,error:"Invalid request"},400);
+    const name = cleanText(body.name, 80);
+    const mobile = normalizeMobile(body.mobile);
+    const password = String(body.password ?? "");
+    if (name.length < 2) return json({ok:false,error:"Please enter your name"},400);
+    if (!validMobile(mobile)) return json({ok:false,error:"Enter a valid 10-digit mobile number"},400);
+    if (password.length < 6 || password.length > 128) return json({ok:false,error:"Password must be at least 6 characters"},400);
+    const existing = await env.DB.prepare("SELECT id FROM users WHERE mobile=?").bind(mobile).first();
+    if (existing) return json({ok:false,code:"ACCOUNT_EXISTS",error:"This mobile number is already registered. Please login."},409);
+    const { hash, salt } = await hashPassword(password);
+    const inserted = await env.DB.prepare("INSERT INTO users(name,mobile,password_hash,password_salt,role) VALUES(?,?,?,?,'customer') RETURNING id,name,username,mobile,role,created_at")
+      .bind(name,mobile,hash,salt).first();
+    const token = await createSession(env, inserted.id, 30);
+    return json({ ok:true, token, user: publicUser(inserted) }, 201);
+  }
+  if (path === "/api/auth/login" && request.method === "POST") {
+    const body = await readJson(request); if (!body) return json({ok:false,error:"Invalid request"},400);
+    const identifierRaw = cleanText(body.identifier || body.mobile || body.username, 80);
+    const password = String(body.password ?? "");
+    if (!identifierRaw || !password) return json({ok:false,error:"Enter mobile/username and password"},400);
+    const ip = request.headers.get("cf-connecting-ip") || "unknown";
+    const rateKey = await sha256Hex(ip + ":" + identifierRaw.toLowerCase());
+    if (!(await checkLoginRate(env, rateKey))) return json({ok:false,error:"Too many login attempts. Try again after 15 minutes."},429);
+    const mobile = normalizeMobile(identifierRaw);
+    let user = null;
+    if (validMobile(mobile)) user = await env.DB.prepare("SELECT * FROM users WHERE mobile=?").bind(mobile).first();
+    if (!user) user = await env.DB.prepare("SELECT * FROM users WHERE lower(username)=lower(?)").bind(identifierRaw).first();
+    if (!user) {
+      if (validMobile(mobile)) return json({ok:false,code:"ACCOUNT_NOT_FOUND",error:"No account exists for this mobile number yet. Please create an account first."},404);
+      return json({ok:false,error:"Invalid mobile/username or password"},401);
+    }
+    const { hash } = await hashPassword(password, user.password_salt);
+    if (!timingSafeEqual(hash, user.password_hash)) return json({ok:false,error:"Invalid mobile/username or password"},401);
+    await clearLoginRate(env, rateKey);
+    const token = await createSession(env, user.id, user.role === "admin" ? 7 : 30);
+    return json({ ok:true, token, user: publicUser(user) });
+  }
+  if (path === "/api/auth/me" && request.method === "GET") {
+    const user = await currentUser(request, env);
+    if (!user) return json({ok:false,error:"Not logged in"},401);
+    return json({ok:true,user:publicUser(user)});
+  }
+  if (path === "/api/auth/me" && request.method === "DELETE") {
+    const user = await currentUser(request, env);
+    if (!user) return json({ok:false,error:"Not logged in"},401);
+    if (user.role === "admin") return json({ok:false,error:"Admin accounts cannot be deleted from the storefront."},403);
+    const body = await readJson(request); if (!body) return json({ok:false,error:"Invalid request"},400);
+    const password = String(body.password ?? "");
+    const full = await env.DB.prepare("SELECT * FROM users WHERE id=?").bind(user.id).first();
+    const { hash } = await hashPassword(password, full.password_salt);
+    if (!timingSafeEqual(hash, full.password_hash)) return json({ok:false,error:"Password is incorrect."},401);
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM sessions WHERE user_id=?").bind(user.id),
+      env.DB.prepare("DELETE FROM users WHERE id=? AND role='customer'").bind(user.id)
+    ]);
+    return json({ok:true,deleted:true});
+  }
+  if (path === "/api/auth/logout" && request.method === "POST") {
+    const auth = request.headers.get("authorization") || "";
+    if (auth.startsWith("Bearer ")) {
+      const tokenHash = await sha256Hex(auth.slice(7).trim());
+      await env.DB.prepare("DELETE FROM sessions WHERE token_hash=?").bind(tokenHash).run();
+    }
+    return json({ok:true});
+  }
+  if (path === "/api/auth/change-password" && request.method === "POST") {
+    const user = await currentUser(request, env);
+    if (!user) return json({ok:false,error:"Not logged in"},401);
+    if (Number(user.is_developer || 0) === 1) return json({ok:false,code:"DEVELOPER_PASSWORD_LOCKED",error:"The developer password cannot be changed from the admin panel."},403);
+    const body = await readJson(request); if (!body) return json({ok:false,error:"Invalid request"},400);
+    const current = String(body.current_password ?? "");
+    const next = String(body.new_password ?? "");
+    if (next.length < 6 || next.length > 128) return json({ok:false,error:"New password must be at least 6 characters"},400);
+    const full = await env.DB.prepare("SELECT * FROM users WHERE id=?").bind(user.id).first();
+    const { hash } = await hashPassword(current, full.password_salt);
+    if (!timingSafeEqual(hash, full.password_hash)) return json({ok:false,error:"Current password is wrong"},401);
+    const fresh = await hashPassword(next);
+    await env.DB.prepare("UPDATE users SET password_hash=?,password_salt=? WHERE id=?").bind(fresh.hash,fresh.salt,user.id).run();
+    await env.DB.prepare("DELETE FROM sessions WHERE user_id=?").bind(user.id).run();
+    const token = await createSession(env, user.id, user.role === "admin" ? 7 : 30);
+    return json({ok:true,token,user:publicUser(user)});
+  }
+
+  if (path.startsWith("/api/admin/")) {
+    const admin = await requireAdmin(request, env);
+    if (!admin) return json({ok:false,error:"Admin login required"},401);
+    if (path === "/api/admin/stats" && request.method === "GET") {
+      const row = await env.DB.prepare(`SELECT
+        (SELECT COUNT(*) FROM products) AS total_products,
+        (SELECT COUNT(*) FROM products WHERE status='active') AS active_products,
+        (SELECT COUNT(*) FROM products WHERE stock=0) AS out_of_stock,
+        (SELECT COUNT(*) FROM products WHERE COALESCE(section,'product')='decoration') AS decoration_products,
+        (SELECT COUNT(*) FROM products WHERE COALESCE(section,'product')='product') AS product_items,
+        (SELECT COUNT(*) FROM users WHERE role='customer') AS customers`).first();
+      return json({ok:true,stats:row,admin:publicUser(admin)});
+    }
+    if (path === "/api/admin/products" && request.method === "GET") {
+      const { results } = await env.DB.prepare("SELECT * FROM products ORDER BY id DESC LIMIT 500").all();
+      return json({ok:true,products:results.map(r=>productRow(r,true))});
+    }
+    if (path === "/api/admin/customers" && request.method === "GET") {
+      const { results } = await env.DB.prepare("SELECT id,name,mobile,created_at FROM users WHERE role='customer' ORDER BY id DESC LIMIT 500").all();
+      return json({ok:true,customers:results});
+    }
+    const productMatch = path.match(/^\/api\/admin\/products\/(\d+)$/);
+    if ((path === "/api/admin/products" && request.method === "POST") || (productMatch && request.method === "PUT")) {
+      const body = await readJson(request); if (!body) return json({ok:false,error:"Invalid request"},400);
+      const name = cleanText(body.name, 120);
+      const category = cleanText(body.category, 60);
+      const description = cleanText(body.description, 1200);
+      const price = Math.round(Number(body.price));
+      const mrp = Math.round(Number(body.mrp || 0));
+      const stock = Math.round(Number(body.stock || 0));
+      const status = body.status === "inactive" ? "inactive" : "active";
+      let section = body.section === undefined || body.section === null || body.section === "" ? "" : cleanText(body.section, 20).toLowerCase();
+      if (section && section !== "product" && section !== "decoration") return json({ok:false,error:"Section must be Product or Decoration"},400);
+      if (!section && productMatch) {
+        const existing = await env.DB.prepare("SELECT section FROM products WHERE id=?").bind(Number(productMatch[1])).first();
+        section = existing && existing.section === "decoration" ? "decoration" : "product";
+      }
+      if (!section) section = "product";
+      const image = String(body.image_data ?? "");
+      if (name.length < 2) return json({ok:false,error:"Product name is required"},400);
+      if (!category) return json({ok:false,error:"Category is required"},400);
+      if (!Number.isFinite(price) || price < 0 || price > 10000000) return json({ok:false,error:"Enter a valid price"},400);
+      if (!Number.isFinite(mrp) || mrp < 0 || mrp > 10000000) return json({ok:false,error:"Enter a valid MRP"},400);
+      if (!Number.isFinite(stock) || stock < 0 || stock > 1000000) return json({ok:false,error:"Enter valid stock"},400);
+      if (image && !(/^(data:image\/(jpeg|jpg|png|webp|svg\+xml);base64,[A-Za-z0-9+/=]+|\/products\/[A-Za-z0-9._\/-]+\.(jpg|jpeg|png|webp)|https:\/\/[A-Za-z0-9._~:\/?#\[\]@!$&'()*+,;=%-]+)$/.test(image))) return json({ok:false,error:"Only JPG, PNG or WebP product images are allowed"},400);
+      if (image.length > 850000) return json({ok:false,error:"Image is too large after compression. Please choose a smaller photo."},413);
+      await env.DB.prepare("INSERT OR IGNORE INTO categories(name,sort_order) VALUES(?,99)").bind(category).run();
+      let row;
+      if (request.method === "POST") {
+        row = await env.DB.prepare(`INSERT INTO products(name,category,price,mrp,stock,status,section,description,image_data,is_sample)
+          VALUES(?,?,?,?,?,?,?,?,?,0) RETURNING *`).bind(name,category,price,mrp,stock,status,section,description,image).first();
+      } else {
+        row = await env.DB.prepare(`UPDATE products SET name=?,category=?,price=?,mrp=?,stock=?,status=?,section=?,description=?,image_data=?,is_sample=0,updated_at=datetime('now')
+          WHERE id=? RETURNING *`).bind(name,category,price,mrp,stock,status,section,description,image,Number(productMatch[1])).first();
+        if (!row) return json({ok:false,error:"Product not found"},404);
+      }
+      return json({ok:true,product:productRow(row,true)}, request.method === "POST" ? 201 : 200);
+    }
+    if (productMatch && request.method === "DELETE") {
+      const result = await env.DB.prepare("DELETE FROM products WHERE id=?").bind(Number(productMatch[1])).run();
+      if (!result.meta || result.meta.changes === 0) return json({ok:false,error:"Product not found"},404);
+      return json({ok:true,deleted:true});
+    }
+  }
+  return json({ok:false,error:"Not found"},404);
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    try {
+      if (url.pathname.startsWith("/api/")) return await handleApi(request, env, url);
+      if (url.pathname === "/admin" || url.pathname === "/admin/") return html(ADMIN_HTML);
+      if (url.pathname === "/" || url.pathname === "/index.html") return html(STORE_HTML);
+      if (url.pathname === "/favicon.svg") {
+        return new Response(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="22" fill="#4a1020"/><text x="50" y="65" text-anchor="middle" font-family="Georgia" font-size="42" font-weight="700" fill="#f3c969">A1</text></svg>`, {headers:{"content-type":"image/svg+xml","cache-control":"public,max-age=86400"}});
+      }
+      return new Response("Not found", {status:404,headers:{"content-type":"text/plain"}});
+    } catch (err) {
+      console.error(err);
+      if (url.pathname.startsWith("/api/")) return json({ok:false,error:"Server error. Please try again."},500);
+      return new Response("Server error", {status:500});
+    }
+  }
+};

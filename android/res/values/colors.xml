@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="maroon">#5C1220</color>
+    <color name="maroon_dark">#3D0A15</color>
+    <color name="gold">#C9A227</color>
+    <color name="gold_light">#E7C766</color>
+    <color name="cream">#FFF8EC</color>
+    <color name="ic_launcher_background">#FFD6EC</color>
+</resources>

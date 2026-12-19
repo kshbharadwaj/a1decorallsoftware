@@ -1,0 +1,1 @@
+{"name":"a1-decoration-admin","version":"1.0.0","description":"A1 Decoration Admin Panel","main":"main.js","author":"Rudraksh Developer","devDependencies":{"electron":"latest","@electron/packager":"latest"}}
