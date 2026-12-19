@@ -5,6 +5,7 @@
 #define _WIN32_WINNT 0x0A00
 #define NOMINMAX
 #include <windows.h>
+#include <windowsx.h>
 #include <winhttp.h>
 #include <commctrl.h>
 #include <shellapi.h>
@@ -19,6 +20,8 @@
 #include <cmath>
 #include <cstring>
 #include <cstdlib>
+#include <map>
+#include <atomic>
 
 using std::string;
 using std::wstring;
@@ -31,7 +34,7 @@ using std::vector;
 static const wchar_t* kApiHost     = L"a1-decoration-store.bharadwajrudraksh22-f35.workers.dev";
 static const wchar_t* kLiveSite    = L"https://a1decor.pages.dev";
 static const wchar_t* kAppTitle    = L"A1 Decoration Admin";
-static const wchar_t* kVersionText = L"A1 Decoration Admin v1.2 (Native Windows)";
+static const wchar_t* kVersionText = L"A1 Decoration Admin v2.0 (Native Windows)";
 
 // ------------------------------------------------------------------ palette
 struct Palette {
@@ -270,7 +273,7 @@ static HttpResult httpRequest(const wchar_t* method, const wstring& path,
                               const string& bodyUtf8, const wstring& token,
                               const wchar_t* host = kApiHost) {
     HttpResult r;
-    HINTERNET session = WinHttpOpen(L"A1DecorationAdmin/1.2 (Native Windows)",
+    HINTERNET session = WinHttpOpen(L"A1DecorationAdmin/2.0 (Native Windows)",
         WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
     if (!session) { r.error = L"Could not start the network connection."; return r; }
     WinHttpSetTimeouts(session, 15000, 15000, 20000, 30000);
@@ -337,6 +340,10 @@ static vector<Customer> g_customers;
 static vector<MonthLogins> g_monthlyLogins;
 static int g_monthlyPeriod = 0;
 static int g_stockFilter = 0;
+static int g_sortMode = 0; // 0 default 1 name 2 price low 3 price high 4 stock low
+static bool g_showLoginPass = false;
+static bool g_showSetPass = false;
+static long long g_lowCount = 0, g_outCount = 0;
 static bool g_passMsgOk = false;
 static long long stTotal = 0, stActive = 0, stOut = 0, stDecoration = 0, stProductItems = 0, stCustomers = 0;
 static bool g_hasStats = false;
@@ -516,23 +523,30 @@ static wstring photoFileToDataUri(const wstring& path) {
 
 // ------------------------------------------------------------------ fonts
 static HFONT fTitle = nullptr, fHeading = nullptr, fBody = nullptr, fBodyBold = nullptr,
-             fSmall = nullptr, fStatNum = nullptr, fNav = nullptr;
-static HFONT makeFont(int pt, bool bold) {
+             fSmall = nullptr, fSmallBold = nullptr, fStatNum = nullptr, fNav = nullptr,
+             fHero = nullptr, fCardTitle = nullptr, fPrice = nullptr, fSub = nullptr;
+static HFONT makeFontW(int pt, int weight) {
     int h = -MulDiv(pt, (int)lround(96 * g_scale), 72);
-    return CreateFontW(h, 0, 0, 0, bold ? FW_BOLD : FW_NORMAL, FALSE, FALSE, FALSE,
+    return CreateFontW(h, 0, 0, 0, weight, FALSE, FALSE, FALSE,
         DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
         DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI");
 }
 static void rebuildFonts() {
-    HFONT* all[] = { &fTitle, &fHeading, &fBody, &fBodyBold, &fSmall, &fStatNum, &fNav };
+    HFONT* all[] = { &fTitle, &fHeading, &fBody, &fBodyBold, &fSmall, &fSmallBold,
+                     &fStatNum, &fNav, &fHero, &fCardTitle, &fPrice, &fSub };
     for (auto f : all) if (*f) { DeleteObject(*f); *f = nullptr; }
-    fTitle = makeFont(22, true);
-    fHeading = makeFont(19, true);
-    fBody = makeFont(11, false);
-    fBodyBold = makeFont(11, true);
-    fSmall = makeFont(9, false);
-    fStatNum = makeFont(24, true);
-    fNav = makeFont(11, true);
+    fTitle = makeFontW(24, FW_BOLD);
+    fHeading = makeFontW(20, FW_BOLD);
+    fBody = makeFontW(11, FW_NORMAL);
+    fBodyBold = makeFontW(11, FW_SEMIBOLD);
+    fSmall = makeFontW(9, FW_NORMAL);
+    fSmallBold = makeFontW(9, FW_BOLD);
+    fStatNum = makeFontW(23, FW_BOLD);
+    fNav = makeFontW(11, FW_SEMIBOLD);
+    fHero = makeFontW(25, FW_BOLD);
+    fCardTitle = makeFontW(13, FW_BOLD);
+    fPrice = makeFontW(14, FW_BOLD);
+    fSub = makeFontW(11, FW_NORMAL);
 }
 
 // ------------------------------------------------------------------ control ids
@@ -554,8 +568,14 @@ enum {
     ID_SET_DARK, ID_SET_STORE, ID_SET_REFRESH, ID_SET_SIGNOUT, ID_SET_VERSION,
     ID_SET_PASS_CARD, ID_SET_PASS_TITLE, ID_SET_PASS_SUB,
     ID_SET_PASS_LBL_CUR, ID_SET_PASS_CUR, ID_SET_PASS_LBL_NEW, ID_SET_PASS_NEW,
-    ID_SET_PASS_LBL_CONFIRM, ID_SET_PASS_CONFIRM, ID_SET_PASS_MSG, ID_SET_PASS_BTN
+    ID_SET_PASS_LBL_CONFIRM, ID_SET_PASS_CONFIRM, ID_SET_PASS_MSG, ID_SET_PASS_BTN,
+    ID_LOGIN_HERO = 220, ID_DASH_HERO, ID_DASH_SECTION_PRODUCTS, ID_DASH_SECTION_DECORATION,
+    ID_PROD_SORT, ID_PROD_SUB, ID_SET_APP_CARD, ID_SET_PASS_EYE, ID_DASH_CHOOSE_LABEL,
+    ID_FOLDER_CARD_HINT, ID_CUST_CARD_HINT
 };
+static LRESULT CALLBACK hoverSubProc(HWND, UINT, WPARAM, LPARAM, UINT_PTR, DWORD_PTR);
+static LRESULT CALLBACK inputSubProc(HWND, UINT, WPARAM, LPARAM, UINT_PTR, DWORD_PTR);
+static bool isHover(HWND h) { return h && GetPropW(h, L"A1Hover") != nullptr; }
 static HWND ctl(int id) { return GetDlgItem(g_main, id); }
 static void setText(int id, const wstring& t) { if (HWND h = ctl(id)) SetWindowTextW(h, t.c_str()); }
 static wstring getText(HWND h) {
@@ -567,81 +587,434 @@ static wstring getText(HWND h) {
 }
 static HWND mk(HWND parent, const wchar_t* cls, const wchar_t* text, DWORD style,
                int id, HFONT font) {
-    HWND h = CreateWindowExW(0, cls, text, WS_CHILD | style, 0, 0, 10, 10,
+    HWND h = CreateWindowExW(0, cls, text, WS_CHILD | WS_CLIPSIBLINGS | style, 0, 0, 10, 10,
         parent, (HMENU)(INT_PTR)id, GetModuleHandleW(nullptr), nullptr);
     if (font) SendMessageW(h, WM_SETFONT, (WPARAM)font, TRUE);
     return h;
 }
 static HWND mkButton(HWND parent, const wchar_t* text, int id) {
-    return mk(parent, L"BUTTON", text, BS_OWNERDRAW | WS_TABSTOP, id, fBodyBold);
+    HWND h = mk(parent, L"BUTTON", text, BS_OWNERDRAW | WS_TABSTOP, id, fBodyBold);
+    SetWindowSubclass(h, hoverSubProc, 1, 0);
+    return h;
+}
+static HWND mkCombo(HWND parent, int id) {
+    HWND h = mk(parent, L"COMBOBOX", L"",
+        CBS_DROPDOWNLIST | WS_TABSTOP | WS_VSCROLL | CBS_HASSTRINGS, id, fBody);
+    SendMessageW(h, CB_SETITEMHEIGHT, (WPARAM)-1, S(30));
+    SendMessageW(h, CB_SETITEMHEIGHT, 0, S(28));
+    SetWindowSubclass(h, inputSubProc, 2, 0);
+    return h;
 }
 static HWND mkStatic(HWND parent, const wchar_t* text, int id, HFONT font, DWORD extra = 0) {
     return mk(parent, L"STATIC", text, SS_LEFT | extra, id, font);
 }
 static HWND mkEdit(HWND parent, int id, DWORD extra = 0) {
     HWND h = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"",
-        WS_CHILD | WS_TABSTOP | ES_AUTOHSCROLL | extra, 0, 0, 10, 10,
+        WS_CHILD | WS_CLIPSIBLINGS | WS_TABSTOP | ES_AUTOHSCROLL | extra, 0, 0, 10, 10,
         parent, (HMENU)(INT_PTR)id, GetModuleHandleW(nullptr), nullptr);
     SendMessageW(h, WM_SETFONT, (WPARAM)fBody, TRUE);
+    SendMessageW(h, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, MAKELONG(S(8), S(8)));
+    SetWindowSubclass(h, inputSubProc, 2, 0);
     return h;
+}
+static vector<int> g_layoutVisible;
+static bool isPanelId(int id) {
+    return id == ID_LOGIN_CARD || id == ID_LOGIN_HERO || id == ID_DASH_HERO ||
+           (id >= ID_STAT_0 && id <= ID_STAT_5) || id == ID_CUST_MONTH_CARD ||
+           id == ID_SET_CARD || id == ID_SET_PASS_CARD || id == ID_SET_APP_CARD;
 }
 static void place(int id, int x, int y, int w, int h, bool show = true) {
     HWND c = ctl(id);
     if (!c) return;
-    MoveWindow(c, S(x), S(y), S(w), S(h), TRUE);
-    ShowWindow(c, show ? SW_SHOW : SW_HIDE);
+    if (!show) { ShowWindow(c, SW_HIDE); return; }
+    g_layoutVisible.push_back(id);
+    // Decorative panels go to the BACK and are click-through (HTTRANSPARENT);
+    // every real input/button is brought to the FRONT. This fixes the old
+    // bug where the first-created panel covered buttons/checkboxes.
+    // Panels to the back; inputs keep their natural (creation/tab) order.
+    // HWND_TOP here reversed tab order and broke Wine X stacking.
+    if (isPanelId(id))
+        SetWindowPos(c, HWND_BOTTOM, S(x), S(y), S(w), S(h),
+                     SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    else
+        SetWindowPos(c, nullptr, S(x), S(y), S(w), S(h),
+                     SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_NOZORDER);
 }
 static void showCtl(int id, bool show) { if (HWND c = ctl(id)) ShowWindow(c, show ? SW_SHOW : SW_HIDE); }
 
-// ------------------------------------------------------------------ panel (rounded card / stat card)
-struct PanelData { wstring value, label; bool stat = false; bool logo = false; };
+// ------------------------------------------------------------------ premium drawing helpers (GDI+)
+enum IconId { IC_GRID, IC_BOX, IC_FOLDER, IC_USERS, IC_GEAR, IC_REFRESH, IC_EYE, IC_EYE_OFF,
+              IC_PLUS, IC_PENCIL, IC_TRASH, IC_WARN, IC_CHECK, IC_STORE, IC_LOCK, IC_MOON,
+              IC_PHONE, IC_LOGOUT, IC_HEART, IC_TAG, IC_LAYERS, IC_SEARCH };
+static Gdiplus::Color gpCol(COLORREF c, BYTE a = 255) {
+    return Gdiplus::Color(a, GetRValue(c), GetGValue(c), GetBValue(c));
+}
+static void roundPath(Gdiplus::GraphicsPath& path, Gdiplus::RectF r, float rad) {
+    float d = rad * 2;
+    if (d > r.Width) d = r.Width;
+    if (d > r.Height) d = r.Height;
+    path.AddArc(r.X, r.Y, d, d, 180, 90);
+    path.AddArc(r.X + r.Width - d, r.Y, d, d, 270, 90);
+    path.AddArc(r.X + r.Width - d, r.Y + r.Height - d, d, d, 0, 90);
+    path.AddArc(r.X, r.Y + r.Height - d, d, d, 90, 90);
+    path.CloseFigure();
+}
+static void fillRound(Gdiplus::Graphics& g, Gdiplus::RectF r, float rad, Gdiplus::Brush& br) {
+    Gdiplus::GraphicsPath path; roundPath(path, r, rad); g.FillPath(&br, &path);
+}
+static void strokeRound(Gdiplus::Graphics& g, Gdiplus::RectF r, float rad, Gdiplus::Color col, float w = 1.0f) {
+    Gdiplus::GraphicsPath path; roundPath(path, r, rad);
+    Gdiplus::Pen pen(col, w); g.DrawPath(&pen, &path);
+}
+static void cardShadow(Gdiplus::Graphics& g, Gdiplus::RectF r, float rad) {
+    for (int i = 3; i >= 1; i--) {
+        Gdiplus::RectF sr(r.X + i, r.Y + i + 2, r.Width, r.Height);
+        Gdiplus::SolidBrush br(Gdiplus::Color((BYTE)(10 + i * 4), 150, 30, 90));
+        fillRound(g, sr, rad, br);
+    }
+}
+static void gradFill(Gdiplus::Graphics& g, Gdiplus::RectF r, float rad,
+                     COLORREF c1, COLORREF c2, float angle = 35.0f) {
+    Gdiplus::LinearGradientBrush br(r, gpCol(c1), gpCol(c2), angle);
+    fillRound(g, r, rad, br);
+}
+static void drawIcon(Gdiplus::Graphics& g, int icon, Gdiplus::RectF r, Gdiplus::Color col, float wdt = 2.0f) {
+    g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+    Gdiplus::Pen pen(col, wdt);
+    pen.SetStartCap(Gdiplus::LineCapRound); pen.SetEndCap(Gdiplus::LineCapRound);
+    pen.SetLineJoin(Gdiplus::LineJoinRound);
+    float x = r.X, y = r.Y, w = r.Width, h = r.Height;
+    auto L = [&](float x1, float y1, float x2, float y2) {
+        g.DrawLine(&pen, x + x1 * w, y + y1 * h, x + x2 * w, y + y2 * h);
+    };
+    auto RR = [&](float rx, float ry, float rw, float rh, float rad) {
+        Gdiplus::GraphicsPath pth;
+        roundPath(pth, Gdiplus::RectF(x + rx * w, y + ry * h, rw * w, rh * h), rad);
+        g.DrawPath(&pen, &pth);
+    };
+    auto EL = [&](float rx, float ry, float rw, float rh) {
+        g.DrawEllipse(&pen, x + rx * w, y + ry * h, rw * w, rh * h);
+    };
+    switch (icon) {
+        case IC_GRID:
+            RR(0.05f,0.05f,0.40f,0.40f,3); RR(0.55f,0.05f,0.40f,0.40f,3);
+            RR(0.05f,0.55f,0.40f,0.40f,3); RR(0.55f,0.55f,0.40f,0.40f,3); break;
+        case IC_BOX:
+            RR(0.08f,0.22f,0.84f,0.68f,3); L(0.08f,0.42f,0.92f,0.42f); L(0.38f,0.42f,0.38f,0.58f); L(0.62f,0.42f,0.62f,0.58f); break;
+        case IC_FOLDER: {
+            Gdiplus::GraphicsPath pth;
+            pth.AddLine(x+0.05f*w,y+0.85f*h,x+0.05f*w,y+0.22f*h);
+            pth.AddLine(x+0.05f*w,y+0.22f*h,x+0.38f*w,y+0.22f*h);
+            pth.AddLine(x+0.38f*w,y+0.22f*h,x+0.48f*w,y+0.36f*h);
+            pth.AddLine(x+0.48f*w,y+0.36f*h,x+0.95f*w,y+0.36f*h);
+            pth.AddLine(x+0.95f*w,y+0.36f*h,x+0.95f*w,y+0.85f*h);
+            pth.CloseFigure(); g.DrawPath(&pen,&pth); break; }
+        case IC_USERS:
+            EL(0.18f,0.10f,0.36f,0.36f);
+            g.DrawArc(&pen, x+0.05f*w, y+0.52f*h, 0.62f*w, 0.55f*h, 180, 180);
+            EL(0.60f,0.18f,0.30f,0.30f);
+            g.DrawArc(&pen, x+0.55f*w, y+0.56f*h, 0.45f*w, 0.45f*h, 180, 140); break;
+        case IC_GEAR: {
+            EL(0.32f,0.32f,0.36f,0.36f);
+            for (int i = 0; i < 8; i++) {
+                double a = i * 3.14159265 / 4;
+                L(0.5f + 0.34f*(float)cos(a), 0.5f + 0.34f*(float)sin(a),
+                  0.5f + 0.47f*(float)cos(a), 0.5f + 0.47f*(float)sin(a));
+            } break; }
+        case IC_REFRESH:
+            g.DrawArc(&pen, x+0.12f*w, y+0.12f*h, 0.76f*w, 0.76f*h, -40, 290);
+            L(0.88f,0.08f,0.90f,0.34f); L(0.88f,0.08f,0.64f,0.14f); break;
+        case IC_EYE: case IC_EYE_OFF:
+            g.DrawArc(&pen, x+0.02f*w, y+0.18f*h, 0.96f*w, 0.64f*h, 15, 150);
+            g.DrawArc(&pen, x+0.02f*w, y+0.18f*h, 0.96f*w, 0.64f*h, 195, 150);
+            EL(0.36f,0.33f,0.28f,0.34f);
+            if (icon == IC_EYE_OFF) L(0.10f,0.90f,0.90f,0.10f);
+            break;
+        case IC_PLUS: L(0.5f,0.12f,0.5f,0.88f); L(0.12f,0.5f,0.88f,0.5f); break;
+        case IC_PENCIL:
+            L(0.14f,0.86f,0.20f,0.66f); L(0.20f,0.66f,0.68f,0.18f); L(0.68f,0.18f,0.82f,0.32f);
+            L(0.82f,0.32f,0.34f,0.80f); L(0.34f,0.80f,0.14f,0.86f); L(0.60f,0.26f,0.74f,0.40f); break;
+        case IC_TRASH:
+            L(0.12f,0.24f,0.88f,0.24f); L(0.38f,0.24f,0.38f,0.10f); L(0.62f,0.10f,0.62f,0.24f);
+            L(0.20f,0.24f,0.26f,0.90f); L(0.80f,0.24f,0.74f,0.90f); L(0.26f,0.90f,0.74f,0.90f);
+            L(0.42f,0.40f,0.44f,0.74f); L(0.58f,0.40f,0.56f,0.74f); break;
+        case IC_WARN:
+            L(0.5f,0.08f,0.94f,0.88f); L(0.94f,0.88f,0.06f,0.88f); L(0.06f,0.88f,0.5f,0.08f);
+            L(0.5f,0.38f,0.5f,0.64f); L(0.5f,0.74f,0.5f,0.78f); break;
+        case IC_CHECK: L(0.14f,0.54f,0.40f,0.80f); L(0.40f,0.80f,0.88f,0.20f); break;
+        case IC_STORE:
+            L(0.14f,0.38f,0.20f,0.14f); L(0.20f,0.14f,0.80f,0.14f); L(0.80f,0.14f,0.86f,0.38f);
+            g.DrawArc(&pen, x+0.10f*w, y+0.30f*h, 0.26f*w, 0.22f*h, 0, 180);
+            g.DrawArc(&pen, x+0.37f*w, y+0.30f*h, 0.26f*w, 0.22f*h, 0, 180);
+            g.DrawArc(&pen, x+0.64f*w, y+0.30f*h, 0.26f*w, 0.22f*h, 0, 180);
+            L(0.16f,0.48f,0.16f,0.90f); L(0.84f,0.48f,0.84f,0.90f); L(0.16f,0.90f,0.84f,0.90f);
+            RR(0.40f,0.62f,0.20f,0.28f,2); break;
+        case IC_LOCK:
+            RR(0.16f,0.44f,0.68f,0.46f,4);
+            g.DrawArc(&pen, x+0.28f*w, y+0.10f*h, 0.44f*w, 0.55f*h, 180, 180);
+            EL(0.44f,0.58f,0.12f,0.14f); break;
+        case IC_MOON:
+            g.DrawArc(&pen, x+0.14f*w, y+0.08f*h, 0.72f*w, 0.84f*h, 60, 240);
+            g.DrawArc(&pen, x+0.36f*w, y+0.02f*h, 0.62f*w, 0.80f*h, 95, 190); break;
+        case IC_PHONE:
+            RR(0.28f,0.05f,0.44f,0.90f,5); L(0.44f,0.86f,0.56f,0.86f); break;
+        case IC_LOGOUT:
+            L(0.62f,0.14f,0.88f,0.14f); L(0.88f,0.14f,0.88f,0.86f); L(0.88f,0.86f,0.62f,0.86f);
+            L(0.12f,0.5f,0.68f,0.5f); L(0.50f,0.30f,0.70f,0.5f); L(0.50f,0.70f,0.70f,0.5f); break;
+        case IC_HEART: {
+            Gdiplus::GraphicsPath pth;
+            pth.AddBezier(x+0.5f*w,y+0.88f*h, x+0.05f*w,y+0.55f*h, x+0.08f*w,y+0.12f*h, x+0.32f*w,y+0.14f*h);
+            pth.AddBezier(x+0.32f*w,y+0.14f*h, x+0.44f*w,y+0.15f*h, x+0.5f*w,y+0.26f*h, x+0.5f*w,y+0.34f*h);
+            pth.AddBezier(x+0.5f*w,y+0.34f*h, x+0.5f*w,y+0.26f*h, x+0.56f*w,y+0.15f*h, x+0.68f*w,y+0.14f*h);
+            pth.AddBezier(x+0.68f*w,y+0.14f*h, x+0.92f*w,y+0.12f*h, x+0.95f*w,y+0.55f*h, x+0.5f*w,y+0.88f*h);
+            g.DrawPath(&pen,&pth); break; }
+        case IC_TAG:
+            L(0.12f,0.12f,0.55f,0.12f); L(0.55f,0.12f,0.90f,0.47f); L(0.90f,0.47f,0.47f,0.90f);
+            L(0.47f,0.90f,0.12f,0.55f); L(0.12f,0.55f,0.12f,0.12f); EL(0.22f,0.22f,0.12f,0.12f); break;
+        case IC_LAYERS:
+            L(0.5f,0.08f,0.94f,0.32f); L(0.94f,0.32f,0.5f,0.56f); L(0.5f,0.56f,0.06f,0.32f); L(0.06f,0.32f,0.5f,0.08f);
+            L(0.08f,0.58f,0.5f,0.82f); L(0.5f,0.82f,0.92f,0.58f); break;
+        case IC_SEARCH:
+            EL(0.08f,0.08f,0.62f,0.62f); L(0.62f,0.62f,0.92f,0.92f); break;
+    }
+}
+// Text is drawn with GDI DrawText (not GDI+ DrawString): GDI+ text rendered
+// blank under Wine and is font-substitution sensitive, while GDI text with
+// Segoe UI is reliable on Windows and in Wine alike.
+static HFONT gpFont(float pt, bool bold) {
+    static std::map<int, HFONT> cache;
+    int key = (int)lround(pt * 10) * 2 + (bold ? 1 : 0) + (int)lround(g_scale * 100) * 10000;
+    auto it = cache.find(key);
+    if (it != cache.end()) return it->second;
+    int h = -std::max(8, (int)lround(pt * g_scale * 1.28f));
+    HFONT f = CreateFontW(h, 0, 0, 0, bold ? FW_BOLD : FW_NORMAL, FALSE, FALSE, FALSE,
+        DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
+        DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI");
+    cache[key] = f;
+    return f;
+}
+static void gpText(Gdiplus::Graphics& g, const wstring& text, float pt, bool bold,
+                   Gdiplus::RectF r, Gdiplus::Color col,
+                   Gdiplus::StringAlignment ha = Gdiplus::StringAlignmentNear,
+                   Gdiplus::StringAlignment va = Gdiplus::StringAlignmentCenter,
+                   bool wrap = false, bool ellipsis = true) {
+    if (text.empty()) return;
+    HDC dc = g.GetHDC();
+    SetBkMode(dc, TRANSPARENT);
+    SetTextColor(dc, RGB(col.GetR(), col.GetG(), col.GetB()));
+    HGDIOBJ old = SelectObject(dc, gpFont(pt, bold));
+    RECT tr{ (LONG)lround(r.X), (LONG)lround(r.Y),
+             (LONG)lround(r.X + r.Width), (LONG)lround(r.Y + r.Height) };
+    UINT flags = DT_NOPREFIX;
+    flags |= ha == Gdiplus::StringAlignmentCenter ? DT_CENTER
+           : ha == Gdiplus::StringAlignmentFar ? DT_RIGHT : DT_LEFT;
+    if (wrap) {
+        flags |= DT_WORDBREAK;
+        if (va == Gdiplus::StringAlignmentCenter) {
+            RECT calc = tr;
+            DrawTextW(dc, text.c_str(), -1, &calc, flags | DT_CALCRECT);
+            int th = calc.bottom - calc.top;
+            if (th < tr.bottom - tr.top) {
+                int off = ((tr.bottom - tr.top) - th) / 2;
+                tr.top += off;
+            }
+        }
+    } else {
+        flags |= DT_SINGLELINE;
+        if (va == Gdiplus::StringAlignmentCenter) flags |= DT_VCENTER;
+        else if (va == Gdiplus::StringAlignmentFar) flags |= DT_BOTTOM;
+        if (ellipsis) flags |= DT_END_ELLIPSIS;
+    }
+    DrawTextW(dc, text.c_str(), -1, &tr, flags);
+    SelectObject(dc, old);
+    g.ReleaseHDC(dc);
+}
+static float gpMeasure(Gdiplus::Graphics& g, const wstring& text, float pt, bool bold) {
+    HDC dc = g.GetHDC();
+    HGDIOBJ old = SelectObject(dc, gpFont(pt, bold));
+    SIZE sz{};
+    GetTextExtentPoint32W(dc, text.c_str(), (int)text.size(), &sz);
+    SelectObject(dc, old);
+    g.ReleaseHDC(dc);
+    return (float)sz.cx;
+}
+static void drawPill(Gdiplus::Graphics& g, Gdiplus::RectF r, COLORREF fill, const wstring& text,
+                     COLORREF textCol, float pt = 11.0f) {
+    Gdiplus::SolidBrush br(gpCol(fill));
+    fillRound(g, r, r.Height / 2, br);
+    gpText(g, text, pt, true, r, gpCol(textCol), Gdiplus::StringAlignmentCenter);
+}
+
+// hover / input subclasses: hover state, hand cursor, focus ring repaint
+static LRESULT CALLBACK hoverSubProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp,
+                                    UINT_PTR, DWORD_PTR) {
+    if (msg == WM_MOUSEMOVE && !isHover(hwnd)) {
+        SetPropW(hwnd, L"A1Hover", (HANDLE)1);
+        TRACKMOUSEEVENT tme{ sizeof(tme), TME_LEAVE, hwnd, 0 };
+        TrackMouseEvent(&tme);
+        InvalidateRect(hwnd, nullptr, FALSE);
+    } else if (msg == WM_MOUSELEAVE) {
+        RemovePropW(hwnd, L"A1Hover");
+        InvalidateRect(hwnd, nullptr, FALSE);
+    } else if (msg == WM_SETCURSOR) {
+        SetCursor(LoadCursorW(nullptr, IDC_HAND));
+        return TRUE;
+    } else if (msg == WM_SETFOCUS || msg == WM_KILLFOCUS) {
+        InvalidateRect(hwnd, nullptr, FALSE);
+    } else if (msg == WM_NCDESTROY) {
+        RemovePropW(hwnd, L"A1Hover");
+        RemoveWindowSubclass(hwnd, hoverSubProc, 1);
+    }
+    return DefSubclassProc(hwnd, msg, wp, lp);
+}
+static LRESULT CALLBACK inputSubProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp,
+                                    UINT_PTR, DWORD_PTR) {
+    if (msg == WM_SETFOCUS || msg == WM_KILLFOCUS) {
+        if (HWND parent = GetParent(hwnd)) InvalidateRect(parent, nullptr, FALSE);
+    } else if (msg == WM_NCDESTROY) {
+        RemoveWindowSubclass(hwnd, inputSubProc, 2);
+    }
+    return DefSubclassProc(hwnd, msg, wp, lp);
+}
+
+// ------------------------------------------------------------------ panel (decorative, click-through)
+enum PanelKind { PK_CARD, PK_STAT, PK_HERO, PK_LOGIN_HERO, PK_LOGIN_CARD };
+struct PanelData {
+    int kind = PK_CARD;
+    wstring value, label, sub;
+    int icon = IC_BOX;
+    COLORREF accent = RGB(244,51,151);
+};
+static void paintPanel(HWND hwnd, HDC dc) {
+    PanelData* d = (PanelData*)GetWindowLongPtrW(hwnd, GWLP_USERDATA);
+    RECT rc; GetClientRect(hwnd, &rc);
+    int W = rc.right, H = rc.bottom;
+    // double buffer
+    HDC mem = CreateCompatibleDC(dc);
+    HBITMAP bmp = CreateCompatibleBitmap(dc, std::max(1, W), std::max(1, H));
+    HGDIOBJ oldBmp = SelectObject(mem, bmp);
+    FillRect(mem, &rc, g_brBg);
+    {
+        Gdiplus::Graphics g(mem);
+        g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+        g.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
+        g.SetTextRenderingHint(Gdiplus::TextRenderingHintClearTypeGridFit);
+        float pad = (float)S(2);
+        Gdiplus::RectF r(pad, pad, W - pad * 2, H - pad * 2);
+        int kind = d ? d->kind : PK_CARD;
+        if (kind == PK_HERO || kind == PK_LOGIN_HERO) {
+            cardShadow(g, r, (float)S(24));
+            gradFill(g, r, (float)S(24), P().sidebarTop, P().sidebarBottom, 30.0f);
+            // decorative soft circles
+            Gdiplus::SolidBrush c1(Gdiplus::Color(46, 255, 255, 255));
+            Gdiplus::SolidBrush c2(Gdiplus::Color(30, 255, 255, 255));
+            g.FillEllipse(&c1, r.X + r.Width - S(190), r.Y - S(90), (float)S(240), (float)S(240));
+            g.FillEllipse(&c2, r.X + r.Width - S(90), r.Y + r.Height - S(70), (float)S(150), (float)S(150));
+            g.FillEllipse(&c2, r.X - S(50), r.Y + r.Height - S(60), (float)S(130), (float)S(130));
+            if (kind == PK_HERO) {
+                float tx = r.X + S(26);
+                gpText(g, d->value.empty() ? L"Store Dashboard" : d->value, 25, true,
+                       Gdiplus::RectF(tx, r.Y + S(14), r.Width - S(360), (float)S(40)),
+                       Gdiplus::Color(255,255,255,255));
+                gpText(g, d->label, 12.5f, false,
+                       Gdiplus::RectF(tx, r.Y + S(56), r.Width - S(360), (float)S(26)),
+                       Gdiplus::Color(235,255,255,255));
+                if (!d->sub.empty())
+                    drawPill(g, Gdiplus::RectF(tx, r.Y + r.Height - S(36), (float)S(230), (float)S(24)),
+                             RGB(255,255,255), d->sub, P().primaryDark, 11);
+                if (g_logoBmp) {
+                    float sz = (float)S(84);
+                    Gdiplus::RectF lr(r.X + r.Width - S(330), r.Y + (r.Height - sz) / 2, sz, sz);
+                    Gdiplus::SolidBrush wb(Gdiplus::Color(255,255,255,255));
+                    fillRound(g, lr, (float)S(22), wb);
+                    g.DrawImage(g_logoBmp, lr.X + S(6), lr.Y + S(6), sz - S(12), sz - S(12));
+                }
+            } else {
+                // login hero: panda, brand, tagline, feature bullets
+                float cx = r.X + r.Width / 2;
+                if (g_logoBmp) {
+                    float sz = (float)S(150);
+                    Gdiplus::RectF lr(cx - sz / 2, r.Y + S(34), sz, sz);
+                    Gdiplus::SolidBrush wb(Gdiplus::Color(255,255,255,255));
+                    fillRound(g, lr, (float)S(36), wb);
+                    g.DrawImage(g_logoBmp, lr.X + S(10), lr.Y + S(10), sz - S(20), sz - S(20));
+                }
+                gpText(g, L"A1 Decoration", 27, true,
+                       Gdiplus::RectF(r.X + S(20), r.Y + S(200), r.Width - S(40), (float)S(42)),
+                       Gdiplus::Color(255,255,255,255), Gdiplus::StringAlignmentCenter);
+                gpText(g, L"A-One Gifts & Decor  \u00B7  Khatima", 12.5f, false,
+                       Gdiplus::RectF(r.X + S(20), r.Y + S(244), r.Width - S(40), (float)S(24)),
+                       Gdiplus::Color(235,255,255,255), Gdiplus::StringAlignmentCenter);
+                const wchar_t* feats[] = { L"Products & Decoration catalogue",
+                                           L"Folders, stock & Order ID control",
+                                           L"Customers and monthly logins" };
+                for (int i = 0; i < 3; i++) {
+                    float fy = r.Y + S(300) + i * S(40);
+                    Gdiplus::RectF chip(r.X + S(34), fy, r.Width - S(68), (float)S(32));
+                    Gdiplus::SolidBrush cb(Gdiplus::Color(52, 255, 255, 255));
+                    fillRound(g, chip, (float)S(16), cb);
+                    drawIcon(g, IC_CHECK, Gdiplus::RectF(chip.X + S(14), fy + S(8), (float)S(16), (float)S(16)),
+                             Gdiplus::Color(255,255,255,255), 2.4f);
+                    gpText(g, feats[i], 12, true,
+                           Gdiplus::RectF(chip.X + S(40), fy, chip.Width - S(48), (float)S(32)),
+                           Gdiplus::Color(255,255,255,255));
+                }
+                gpText(g, L"a1decor.pages.dev", 11.5f, true,
+                       Gdiplus::RectF(r.X + S(20), r.Y + r.Height - S(42), r.Width - S(40), (float)S(22)),
+                       Gdiplus::Color(220,255,255,255), Gdiplus::StringAlignmentCenter);
+            }
+        } else {
+            cardShadow(g, r, (float)S(20));
+            Gdiplus::SolidBrush cb(gpCol(P().card));
+            fillRound(g, r, (float)S(20), cb);
+            strokeRound(g, r, (float)S(20), gpCol(P().border), 1.2f);
+            if (kind == PK_STAT && d) {
+                float isz = (float)S(44);
+                Gdiplus::RectF ir(r.X + S(16), r.Y + S(14), isz, isz);
+                Gdiplus::SolidBrush ib(gpCol(lerpColor(d->accent, RGB(255,255,255), g_dark ? 0.75 : 0.86)));
+                fillRound(g, ir, (float)S(14), ib);
+                drawIcon(g, d->icon, Gdiplus::RectF(ir.X + S(10), ir.Y + S(10), isz - S(20), isz - S(20)),
+                         gpCol(g_dark ? lerpColor(d->accent, RGB(255,255,255), 0.35) : d->accent), 2.2f);
+                gpText(g, d->value, 24, true,
+                       Gdiplus::RectF(r.X + S(72), r.Y + S(10), r.Width - S(84), (float)S(40)),
+                       gpCol(P().text));
+                gpText(g, d->label, 11.5f, true,
+                       Gdiplus::RectF(r.X + S(17), r.Y + r.Height - S(34), r.Width - S(30), (float)S(24)),
+                       gpCol(P().muted));
+            }
+        }
+    }
+    BitBlt(dc, 0, 0, W, H, mem, 0, 0, SRCCOPY);
+    SelectObject(mem, oldBmp);
+    DeleteObject(bmp);
+    DeleteDC(mem);
+}
 static LRESULT CALLBACK panelProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     PanelData* d = (PanelData*)GetWindowLongPtrW(hwnd, GWLP_USERDATA);
     if (msg == WM_NCCREATE) {
-        d = new PanelData();
-        SetWindowLongPtrW(hwnd, GWLP_USERDATA, (LONG_PTR)d);
+        SetWindowLongPtrW(hwnd, GWLP_USERDATA, (LONG_PTR)new PanelData());
         return DefWindowProcW(hwnd, msg, wp, lp);
     }
+    if (msg == WM_NCHITTEST) return HTTRANSPARENT; // decorative: never block inputs
+    if (msg == WM_ERASEBKGND) return 1;
     if (msg == WM_DESTROY) { delete d; return 0; }
     if (msg == WM_PAINT) {
         PAINTSTRUCT ps; HDC dc = BeginPaint(hwnd, &ps);
-        RECT rc; GetClientRect(hwnd, &rc);
-        FillRect(dc, &rc, g_brBg);
-        HBRUSH cardBrush = CreateSolidBrush(P().card);
-        HPEN pen = CreatePen(PS_SOLID, std::max(1, S(1)), P().border);
-        HGDIOBJ oldB = SelectObject(dc, cardBrush), oldP = SelectObject(dc, pen);
-        int r = S(18);
-        RoundRect(dc, rc.left, rc.top, rc.right - 1, rc.bottom - 1, r, r);
-        SelectObject(dc, oldB); SelectObject(dc, oldP);
-        DeleteObject(cardBrush); DeleteObject(pen);
-        if (d && d->logo && g_logoBmp) {
-            Gdiplus::Graphics g(dc);
-            g.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
-            int size = S(168);
-            int lx = rc.left + (rc.right - rc.left - size) / 2;
-            g.DrawImage(g_logoBmp, lx, rc.top + S(18), size, size);
-        }
-        if (d && d->stat) {
-            SetBkMode(dc, TRANSPARENT);
-            RECT vr = { rc.left + S(16), rc.top + S(10), rc.right - S(10), rc.top + S(52) };
-            SelectObject(dc, fStatNum);
-            SetTextColor(dc, g_dark ? RGB(255,156,203) : P().primaryDark);
-            DrawTextW(dc, d->value.c_str(), -1, &vr, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
-            RECT lr = { rc.left + S(16), rc.top + S(52), rc.right - S(10), rc.bottom - S(6) };
-            SelectObject(dc, fBodyBold);
-            SetTextColor(dc, P().muted);
-            DrawTextW(dc, d->label.c_str(), -1, &lr, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
-        }
+        paintPanel(hwnd, dc);
         EndPaint(hwnd, &ps);
         return 0;
     }
     return DefWindowProcW(hwnd, msg, wp, lp);
 }
-static void setStat(int id, const wstring& label, long long value) {
-    HWND h = ctl(id); if (!h) return;
-    PanelData* d = (PanelData*)GetWindowLongPtrW(h, GWLP_USERDATA);
-    if (d) { d->stat = true; d->label = label; d->value = std::to_wstring(value); }
-    InvalidateRect(h, nullptr, TRUE);
+static PanelData* panelData(int id) {
+    HWND h = ctl(id);
+    return h ? (PanelData*)GetWindowLongPtrW(h, GWLP_USERDATA) : nullptr;
+}
+static void setStat(int id, const wstring& label, long long value, int icon, COLORREF accent) {
+    PanelData* d = panelData(id);
+    if (d) { d->kind = PK_STAT; d->label = label; d->value = std::to_wstring(value);
+             d->icon = icon; d->accent = accent; }
+    if (HWND h = ctl(id)) InvalidateRect(h, nullptr, FALSE);
 }
 
 // ------------------------------------------------------------------ async jobs
@@ -664,8 +1037,9 @@ struct Job {
 static void setBusy(bool busy, const wstring& status = L"") {
     g_busy = busy;
     setText(ID_STATUS, status);
-    int ids[] = { ID_LOGIN_BTN, ID_REFRESH, ID_PROD_ADD, ID_PROD_EDIT, ID_PROD_DELETE,
-                  ID_DASH_ADD, ID_SET_REFRESH, ID_FOLDER_ADD, ID_FOLDER_DELETE, ID_SET_PASS_BTN };
+    int ids[] = { ID_LOGIN_BTN, ID_REFRESH, ID_PROD_ADD, ID_DASH_ADD, ID_SET_REFRESH,
+                  ID_FOLDER_ADD, ID_SET_PASS_BTN, ID_DASH_SECTION_PRODUCTS,
+                  ID_DASH_SECTION_DECORATION, ID_DASH_LOW, ID_DASH_OUT };
     for (int id : ids) if (HWND h = ctl(id)) EnableWindow(h, !busy);
     SetCursor(LoadCursorW(nullptr, busy ? IDC_WAIT : IDC_ARROW));
 }
@@ -701,7 +1075,13 @@ static void startJob(Job* job) {
     if (t) CloseHandle(t);
     else { job->res.error = L"Could not start the request."; PostMessageW(g_main, WM_JOB_DONE, 0, (LPARAM)job); }
 }
+static void applyTab();
 static void refreshAll(const wchar_t* status = L"Loading store data...") {
+#ifdef A1_DEMO_MODE
+    (void)status;
+    if (g_loggedIn) { setText(ID_STATUS, L"Demo data (test build)"); applyTab(); }
+    return;
+#endif
     if (!g_loggedIn || g_busy) return;
     setBusy(true, status);
     Job* job = new Job(); job->kind = JOB_REFRESH;
@@ -718,9 +1098,13 @@ static void fillCustomers();
 static void fillSettings();
 static void showLogin(const wstring& error = L"");
 static void showMain();
-static void openEditor(const Product* existing);
 static void sessionExpired();
-
+#ifdef A1_DEMO_MODE
+static void loadDemoData();
+#endif
+static void gridSetIds(int controlId, int mode, const vector<long long>& ids);
+static int gridSelectedIndex(int controlId);
+static long long gridSelectedId(int controlId);
 static Product productFromJson(const Json& j) {
     Product p;
     p.id = j.i(L"id"); p.name = j.s(L"name"); p.category = j.s(L"category");
@@ -908,33 +1292,7 @@ static void sessionExpired() {
     showLogin(L"Session expired. Please sign in again.");
 }
 
-// ------------------------------------------------------------------ list helpers
-static void listClear(HWND lv) { ListView_DeleteAllItems(lv); }
-static void listAddRow(HWND lv, const vector<wstring>& cols, LPARAM data = 0) {
-    LVITEMW item{};
-    item.mask = LVIF_TEXT | LVIF_PARAM;
-    item.iItem = ListView_GetItemCount(lv);
-    item.pszText = (LPWSTR)cols[0].c_str();
-    item.lParam = data;
-    int idx = ListView_InsertItem(lv, &item);
-    for (size_t c = 1; c < cols.size(); c++)
-        ListView_SetItemText(lv, idx, (int)c, (LPWSTR)cols[c].c_str());
-}
-static void styleList(HWND lv) {
-    ListView_SetExtendedListViewStyle(lv, LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER);
-    ListView_SetBkColor(lv, P().card);
-    ListView_SetTextBkColor(lv, P().card);
-    ListView_SetTextColor(lv, P().text);
-}
-static void fitColumns(int listId, const vector<int>& base, int totalUnscaled) {
-    HWND lv = ctl(listId); if (!lv) return;
-    int sum = 0; for (int b : base) sum += b;
-    if (sum <= 0) return;
-    for (size_t i = 0; i < base.size(); i++) {
-        int w = (int)lround((double)base[i] / sum * totalUnscaled);
-        ListView_SetColumnWidth(lv, (int)i, S(w));
-    }
-}
+// ------------------------------------------------------------------ filtering
 static vector<const Product*> visibleProducts() {
     vector<const Product*> out;
     wstring q = lowerW(trim(getText(ctl(ID_PROD_SEARCH))));
@@ -953,67 +1311,74 @@ static vector<const Product*> visibleProducts() {
         }
         out.push_back(&p);
     }
+    if (g_sortMode == 1)
+        std::sort(out.begin(), out.end(), [](const Product* a, const Product* b){
+            return lowerW(a->name) < lowerW(b->name); });
+    else if (g_sortMode == 2)
+        std::sort(out.begin(), out.end(), [](const Product* a, const Product* b){ return a->price < b->price; });
+    else if (g_sortMode == 3)
+        std::sort(out.begin(), out.end(), [](const Product* a, const Product* b){ return a->price > b->price; });
+    else if (g_sortMode == 4)
+        std::sort(out.begin(), out.end(), [](const Product* a, const Product* b){ return a->stock < b->stock; });
     return out;
 }
-static vector<wstring> productCols(const Product& p) {
-    return { p.name, p.category, p.sku,
-             p.section == L"decoration" ? L"Decoration" : L"Product",
-             money(p.price), p.mrp > p.price ? money(p.mrp) : L"-",
-             std::to_wstring(p.stock),
-             p.status == L"active" ? L"Active" : L"Inactive" };
-}
 static void fillProducts() {
-    HWND lv = ctl(ID_PROD_LIST);
-    listClear(lv);
     auto vis = visibleProducts();
-    g_visibleProductIds.clear();
-    for (auto* p : vis) {
-        listAddRow(lv, productCols(*p), (LPARAM)p->id);
-        g_visibleProductIds.push_back(p->id);
-    }
+    vector<long long> ids;
+    for (auto* pr : vis) ids.push_back(pr->id);
+    g_visibleProductIds = ids;
+    gridSetIds(ID_PROD_LIST, 0, ids);
     setText(ID_PROD_COUNT, std::to_wstring(vis.size()) + L" of " +
             std::to_wstring(g_products.size()) + L" products");
     if (g_stockFilter == 1) setText(ID_PROD_HEADING, L"Low Stock");
     else if (g_stockFilter == 2) setText(ID_PROD_HEADING, L"Out of Stock");
-    else setText(ID_PROD_HEADING, g_categoryFilter.empty() ? L"Products" : g_categoryFilter);
+    else if (!g_categoryFilter.empty()) setText(ID_PROD_HEADING, g_categoryFilter);
+    else if (g_sectionFilter == 1) setText(ID_PROD_HEADING, L"Products");
+    else if (g_sectionFilter == 2) setText(ID_PROD_HEADING, L"Decoration");
+    else setText(ID_PROD_HEADING, L"All Products");
+    setText(ID_PROD_SUB, L"Tap a card to select it. Edit and Delete are on every card.");
+    bool hasSel = gridSelectedId(ID_PROD_LIST) >= 0;
+    if (HWND h = ctl(ID_PROD_EDIT)) EnableWindow(h, hasSel && !g_busy);
+    if (HWND h = ctl(ID_PROD_DELETE)) EnableWindow(h, hasSel && !g_busy);
 }
 static void fillDashboard() {
-    setText(ID_DASH_SUB, L"Welcome back, " + displayName() + L". Here is your store at a glance.");
+    if (PanelData* hero = panelData(ID_DASH_HERO)) {
+        hero->kind = PK_HERO;
+        hero->value = L"Welcome back, " + displayName();
+        hero->label = L"Products, folders, stock and customers at a glance.";
+        hero->sub = L"Live store \u00B7 a1decor.pages.dev";
+        if (HWND h = ctl(ID_DASH_HERO)) InvalidateRect(h, nullptr, FALSE);
+    }
     long long total = g_hasStats ? stTotal : (long long)g_products.size();
-    setStat(ID_STAT_0, L"Total Products", total);
-    setStat(ID_STAT_1, L"Live Products", stActive);
-    setStat(ID_STAT_2, L"Categories", (long long)g_categories.size());
-    setStat(ID_STAT_3, L"Customers", g_hasStats ? stCustomers : (long long)g_customers.size());
-    setStat(ID_STAT_4, L"Products Section", g_hasStats ? stProductItems : total - stDecoration);
-    setStat(ID_STAT_5, L"Decoration Items", stDecoration);
-    long long lowCount = 0, outCount = 0;
-    for (auto& p : g_products) {
-        if (p.status != L"active") continue;
-        if (p.stock == 0) outCount++;
-        else if (p.stock <= 5) lowCount++;
+    setStat(ID_STAT_0, L"Total Products", total, IC_BOX, RGB(244,51,151));
+    setStat(ID_STAT_1, L"Live Products", stActive, IC_CHECK, RGB(27,158,87));
+    setStat(ID_STAT_2, L"Categories", (long long)g_categories.size(), IC_FOLDER, RGB(124,58,237));
+    setStat(ID_STAT_3, L"Customers", g_hasStats ? stCustomers : (long long)g_customers.size(),
+            IC_USERS, RGB(2,132,199));
+    setStat(ID_STAT_4, L"Products Section", g_hasStats ? stProductItems : total - stDecoration,
+            IC_TAG, RGB(234,88,12));
+    setStat(ID_STAT_5, L"Decoration Items", stDecoration, IC_HEART, RGB(219,39,119));
+    g_lowCount = 0; g_outCount = 0;
+    for (auto& pr : g_products) {
+        if (pr.status != L"active") continue;
+        if (pr.stock == 0) g_outCount++;
+        else if (pr.stock <= 5) g_lowCount++;
     }
-    setText(ID_DASH_LOW, L"Low Stock:  " + std::to_wstring(lowCount) +
-            L" product(s)  (1-5 pieces left)  -  tap to view");
-    setText(ID_DASH_OUT, L"Out of Stock:  " + std::to_wstring(outCount) +
-            L" product(s)  (needs restocking)  -  tap to view");
-    setText(ID_DASH_WARN, outCount > 0
-        ? std::to_wstring(outCount) + L" product(s) are out of stock."
-        : (lowCount > 0 ? std::to_wstring(lowCount) + L" product(s) are low on stock." : L""));
-    HWND lv = ctl(ID_DASH_LIST);
-    listClear(lv);
-    int shown = 0;
-    for (auto& p : g_products) {
-        if (shown++ >= 8) break;
-        listAddRow(lv, productCols(p), (LPARAM)p.id);
-    }
+    if (HWND h = ctl(ID_DASH_LOW)) InvalidateRect(h, nullptr, FALSE);
+    if (HWND h = ctl(ID_DASH_OUT)) InvalidateRect(h, nullptr, FALSE);
+    if (HWND h = ctl(ID_DASH_SECTION_PRODUCTS)) InvalidateRect(h, nullptr, FALSE);
+    if (HWND h = ctl(ID_DASH_SECTION_DECORATION)) InvalidateRect(h, nullptr, FALSE);
+    vector<long long> recent;
+    for (size_t i = 0; i < g_products.size() && recent.size() < 8; i++)
+        recent.push_back(g_products[i].id);
+    gridSetIds(ID_DASH_LIST, 1, recent);
 }
 static void fillFolders() {
-    HWND lv = ctl(ID_FOLDER_LIST);
-    listClear(lv);
-    for (auto& c : g_categories)
-        listAddRow(lv, { c.name,
-                         c.section == L"decoration" ? L"Decoration" : L"Products",
-                         std::to_wstring(c.count) + L" items" }, (LPARAM)c.id);
+    vector<long long> ids;
+    for (size_t i = 0; i < g_categories.size(); i++) ids.push_back((long long)i);
+    gridSetIds(ID_FOLDER_LIST, 2, ids);
+    bool hasSel = gridSelectedIndex(ID_FOLDER_LIST) >= 0;
+    if (HWND h = ctl(ID_FOLDER_DELETE)) EnableWindow(h, hasSel && !g_busy);
 }
 static wstring monthKeyIst(int monthsAgo) {
     SYSTEMTIME utc; GetSystemTime(&utc);
@@ -1064,12 +1429,9 @@ static void fillMonthlyLogins() {
 static void fillCustomers() {
     setText(ID_CUST_SUB, std::to_wstring(g_customers.size()) + L" registered customers.");
     fillMonthlyLogins();
-    HWND lv = ctl(ID_CUST_LIST);
-    listClear(lv);
-    for (auto& c : g_customers) {
-        wstring joined = c.created.size() >= 10 ? c.created.substr(0, 10) : c.created;
-        listAddRow(lv, { c.name, c.mobile, joined });
-    }
+    vector<long long> ids;
+    for (size_t i = 0; i < g_customers.size(); i++) ids.push_back((long long)i);
+    gridSetIds(ID_CUST_LIST, 3, ids);
 }
 static void fillSettings() {
     setText(ID_SET_NAME, displayName());
@@ -1079,7 +1441,585 @@ static void fillSettings() {
         L"Store:  A1 Decoration\r\n"
         L"Live Website:  a1decor.pages.dev\r\n"
         L"Access:  " + accessText());
-    SendMessageW(ctl(ID_SET_DARK), BM_SETCHECK, g_dark ? BST_CHECKED : BST_UNCHECKED, 0);
+    setText(ID_SET_DARK, g_dark ? L"On" : L"Off");
+    if (HWND h = ctl(ID_SET_DARK)) InvalidateRect(h, nullptr, FALSE);
+}
+
+// ------------------------------------------------------------------ thumbnails
+#define WM_THUMB_READY (WM_APP + 20)
+#define WM_GRID_EDIT (WM_APP + 21)
+#define WM_GRID_DELETE (WM_APP + 22)
+#define WM_GRID_OPEN_FOLDER (WM_APP + 23)
+#define WM_GRID_WHATSAPP (WM_APP + 24)
+#define WM_GRID_SELECT (WM_APP + 25)
+struct Thumb { Gdiplus::Bitmap* bmp = nullptr; int state = 0; wstring key; }; // 0 none 1 loading 2 done 3 failed
+static std::map<long long, Thumb> g_thumbs;
+static std::atomic<int> g_thumbInFlight{0};
+static wstring thumbKey(const Product& p) {
+    wstring k = std::to_wstring(p.imageData.size()) + L":";
+    if (!p.imageData.empty()) {
+        k += p.imageData.substr(0, 24);
+        k += p.imageData.substr(p.imageData.size() > 24 ? p.imageData.size() - 24 : 0);
+    }
+    return k;
+}
+static Gdiplus::Bitmap* downscaleBmp(Gdiplus::Bitmap* src, int maxDim) {
+    if (!src) return nullptr;
+    int w = (int)src->GetWidth(), h = (int)src->GetHeight();
+    if (w <= maxDim && h <= maxDim) return src;
+    double sc = (double)maxDim / std::max(w, h);
+    int nw = std::max(1, (int)lround(w * sc)), nh = std::max(1, (int)lround(h * sc));
+    auto* dst = new Gdiplus::Bitmap(nw, nh, PixelFormat32bppARGB);
+    Gdiplus::Graphics g(dst);
+    g.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
+    g.DrawImage(src, 0, 0, nw, nh);
+    delete src;
+    if (dst->GetLastStatus() != Gdiplus::Ok) { delete dst; return nullptr; }
+    return dst;
+}
+struct ThumbJob { HWND target; long long id; wstring imageData; wstring key; };
+struct ThumbDone { long long id; wstring key; vector<BYTE> bytes; };
+// Worker threads only fetch bytes. All GDI+ decode happens on the UI thread:
+// GDI+ from worker threads can stall painting (seen as black editor window
+// and dead inputs under Wine, and it is not worth the risk on Windows).
+static DWORD WINAPI thumbThread(LPVOID param) {
+    std::unique_ptr<ThumbJob> job((ThumbJob*)param);
+    vector<BYTE> bytes;
+    const wstring& img = job->imageData;
+    if (img.rfind(L"data:image", 0) == 0) {
+        size_t comma = img.find(L',');
+        if (comma != wstring::npos) bytes = base64Decode(wideToUtf8(img.substr(comma + 1)));
+    } else if (img.rfind(L"https://", 0) == 0) {
+        size_t slash = img.find(L'/', 8);
+        wstring host = img.substr(8, slash == wstring::npos ? wstring::npos : slash - 8);
+        wstring path = slash == wstring::npos ? L"/" : img.substr(slash);
+        HttpResult r = httpRequest(L"GET", path, "", host == kApiHost ? g_token : L"", host.c_str());
+        if (r.status == 200 && r.body.size() <= 12 * 1024 * 1024)
+            bytes.assign(r.body.begin(), r.body.end());
+    } else if (!img.empty() && img[0] == L'/') {
+        HttpResult r = httpRequest(L"GET", img, "", g_token);
+        if (r.status == 200 && r.body.size() <= 12 * 1024 * 1024)
+            bytes.assign(r.body.begin(), r.body.end());
+    }
+    g_thumbInFlight--;
+    auto* done = new ThumbDone{ job->id, job->key, std::move(bytes) };
+    if (!PostMessageW(job->target, WM_THUMB_READY, 0, (LPARAM)done)) delete done;
+    return 0;
+}
+static void requestThumb(HWND target, const Product& p) {
+    if (p.imageData.empty()) return;
+    wstring key = thumbKey(p);
+    Thumb& t = g_thumbs[p.id];
+    if (t.key == key && t.state != 0) return;
+    if (g_thumbInFlight >= 4) return; // retry on next paint
+    delete t.bmp; t.bmp = nullptr; t.state = 1; t.key = key;
+    auto* job = new ThumbJob{ target, p.id, p.imageData, key };
+    g_thumbInFlight++;
+    HANDLE th = CreateThread(nullptr, 0, thumbThread, job, 0, nullptr);
+    if (th) CloseHandle(th);
+    else { g_thumbInFlight--; t.state = 3; delete job; }
+}
+static wstring orderIdOf(const Product& p) {
+    if (!p.sku.empty()) return p.sku;
+    wstring low = lowerW(p.description);
+    size_t pos = low.find(L"order id:");
+    if (pos == wstring::npos) return L"";
+    size_t a = pos + 9;
+    while (a < p.description.size() && iswspace(p.description[a])) a++;
+    size_t b = a;
+    while (b < p.description.size() && p.description[b] != L'.' && p.description[b] != L'\n') b++;
+    return trim(p.description.substr(a, b - a));
+}
+
+// ------------------------------------------------------------------ card grid / rows control
+// mode: 0 product grid, 1 product rows (dashboard recent), 2 folder cards, 3 customer rows
+struct GridData {
+    int mode = 0;
+    vector<long long> ids; // product ids (mode 0/1) or indices (mode 2/3)
+    int selected = -1, hover = -1, hoverBtn = 0;
+    int scrollY = 0, contentH = 0;
+    int downIndex = -1, downBtn = 0;
+};
+static GridData* gridData(HWND h) { return h ? (GridData*)GetWindowLongPtrW(h, GWLP_USERDATA) : nullptr; }
+struct GridGeom { int cols, cardW, cardH, gap, pad; };
+static GridGeom gridGeom(HWND hwnd, GridData* d) {
+    RECT rc; GetClientRect(hwnd, &rc);
+    int W = rc.right / (g_scale > 0 ? g_scale : 1);
+    GridGeom gm; gm.gap = 16; gm.pad = 4;
+    int avail = std::max(200, W - gm.pad * 2);
+    if (d->mode == 0) {
+        gm.cols = std::max(1, (avail + gm.gap) / (252 + gm.gap));
+        gm.cardW = (avail - (gm.cols - 1) * gm.gap) / gm.cols;
+        gm.cardH = 344;
+    } else if (d->mode == 2) {
+        gm.cols = std::max(1, (avail + gm.gap) / (232 + gm.gap));
+        gm.cardW = (avail - (gm.cols - 1) * gm.gap) / gm.cols;
+        gm.cardH = 158;
+    } else {
+        gm.cols = 1; gm.cardW = avail;
+        gm.cardH = d->mode == 1 ? 98 : 84;
+    }
+    return gm;
+}
+static RECT gridCardRect(HWND hwnd, GridData* d, int index) {
+    GridGeom gm = gridGeom(hwnd, d);
+    int col = index % gm.cols, row = index / gm.cols;
+    int x = gm.pad + col * (gm.cardW + gm.gap);
+    int y = gm.pad + row * (gm.cardH + gm.gap) - d->scrollY;
+    RECT r{ S(x), S(y), S(x + gm.cardW), S(y + gm.cardH) };
+    return r;
+}
+static void gridUpdateScroll(HWND hwnd, GridData* d) {
+    GridGeom gm = gridGeom(hwnd, d);
+    int rows = d->ids.empty() ? 0 : (int)((d->ids.size() + gm.cols - 1) / gm.cols);
+    d->contentH = rows ? gm.pad * 2 + rows * gm.cardH + (rows - 1) * gm.gap : 0;
+    RECT rc; GetClientRect(hwnd, &rc);
+    int viewH = (int)(rc.bottom / (g_scale > 0 ? g_scale : 1));
+    int maxScroll = std::max(0, d->contentH - viewH);
+    d->scrollY = std::max(0, std::min(d->scrollY, maxScroll));
+    SCROLLINFO si{}; si.cbSize = sizeof(si);
+    si.fMask = SIF_RANGE | SIF_PAGE | SIF_POS;
+    si.nMin = 0; si.nMax = std::max(0, d->contentH - 1);
+    si.nPage = (UINT)std::max(1, viewH); si.nPos = d->scrollY;
+    SetScrollInfo(hwnd, SB_VERT, &si, TRUE);
+    EnableScrollBar(hwnd, SB_VERT, maxScroll > 0 ? ESB_ENABLE_BOTH : ESB_DISABLE_BOTH);
+}
+static const Product* productById(long long id) {
+    for (auto& p : g_products) if (p.id == id) return &p;
+    return nullptr;
+}
+static void drawThumbOrPlaceholder(Gdiplus::Graphics& g, HWND hwnd, const Product& p,
+                                   Gdiplus::RectF r, float rad) {
+    Gdiplus::GraphicsPath clip; roundPath(clip, r, rad);
+    Gdiplus::Region oldClip; g.GetClip(&oldClip);
+    g.SetClip(&clip, Gdiplus::CombineModeReplace);
+    Thumb& t = g_thumbs[p.id];
+    if (t.bmp && t.key == thumbKey(p)) {
+        float bw = (float)t.bmp->GetWidth(), bh = (float)t.bmp->GetHeight();
+        float sc = std::max(r.Width / bw, r.Height / bh);
+        float dw = bw * sc, dh = bh * sc;
+        g.DrawImage(t.bmp, r.X + (r.Width - dw) / 2, r.Y + (r.Height - dh) / 2, dw, dh);
+    } else {
+        gradFill(g, r, 0, lerpColor(P().primary, RGB(255,255,255), 0.72),
+                 lerpColor(P().primaryDark, RGB(255,255,255), 0.45), 35.0f);
+        if (g_logoBmp) {
+            float sz = std::min(r.Width, r.Height) * 0.62f;
+            Gdiplus::RectF lr(r.X + (r.Width - sz) / 2, r.Y + (r.Height - sz) / 2 - S(8), sz, sz);
+            Gdiplus::SolidBrush wb(Gdiplus::Color(235,255,255,255));
+            fillRound(g, lr, (float)S(18), wb);
+            g.DrawImage(g_logoBmp, lr.X + S(5), lr.Y + S(5), sz - S(10), sz - S(10));
+        }
+        gpText(g, p.imageData.empty() ? L"No photo" : L"Loading photo...", 11, true,
+               Gdiplus::RectF(r.X, r.Y + r.Height - S(26), r.Width, (float)S(20)),
+               gpCol(P().primaryDark), Gdiplus::StringAlignmentCenter);
+        if (!p.imageData.empty()) requestThumb(hwnd, p);
+    }
+    g.SetClip(&oldClip, Gdiplus::CombineModeReplace);
+}
+static void drawMiniButton(Gdiplus::Graphics& g, Gdiplus::RectF r, const wchar_t* text,
+                           int icon, bool primary, bool danger, bool hover) {
+    if (primary) {
+        gradFill(g, r, r.Height / 2, hover ? P().primary : lerpColor(P().primary, RGB(255,255,255), 0.08),
+                 P().primaryDark, 20.0f);
+    } else {
+        Gdiplus::SolidBrush br(gpCol(hover ? P().soft : P().card));
+        fillRound(g, r, r.Height / 2, br);
+        strokeRound(g, r, r.Height / 2, gpCol(danger ? lerpColor(P().red, RGB(255,255,255), 0.45) : P().border), 1.2f);
+    }
+    COLORREF tc = primary ? RGB(255,255,255) : (danger ? P().red : (g_dark ? RGB(255,156,203) : P().primaryDark));
+    float tw = gpMeasure(g, text, 12, true);
+    float total = S(18) + S(6) + tw;
+    float ix = r.X + (r.Width - total) / 2;
+    drawIcon(g, icon, Gdiplus::RectF(ix, r.Y + (r.Height - S(18)) / 2, (float)S(18), (float)S(18)),
+             gpCol(tc), 2.1f);
+    gpText(g, text, 12, true, Gdiplus::RectF(ix + S(24), r.Y, tw + S(4), r.Height), gpCol(tc));
+}
+static void stockPill(Gdiplus::Graphics& g, const Product& p, float right, float y) {
+    wstring text; COLORREF fill, tc;
+    if (p.status != L"active") { text = L"Inactive"; fill = g_dark ? RGB(74,36,57) : RGB(240,230,236); tc = P().muted; }
+    else if (p.stock == 0) { text = L"Out of Stock"; fill = g_dark ? RGB(90,26,26) : RGB(255,226,226); tc = P().red; }
+    else if (p.stock <= 5) { text = L"Low Stock \u00B7 " + std::to_wstring(p.stock);
+        fill = g_dark ? RGB(92,58,16) : RGB(255,240,214); tc = g_dark ? RGB(255,190,90) : RGB(176,92,0); }
+    else { text = L"In Stock \u00B7 " + std::to_wstring(p.stock);
+        fill = g_dark ? RGB(18,70,44) : RGB(220,248,232); tc = P().green; }
+    float w = gpMeasure(g, text, 10.5f, true) + S(26);
+    drawPill(g, Gdiplus::RectF(right - w, y, w, (float)S(24)), fill, text, tc, 10.5f);
+}
+static void paintGrid(HWND hwnd, HDC dc) {
+    GridData* d = gridData(hwnd);
+    RECT rc; GetClientRect(hwnd, &rc);
+    int W = rc.right, H = rc.bottom;
+    HDC mem = CreateCompatibleDC(dc);
+    HBITMAP bmp = CreateCompatibleBitmap(dc, std::max(1, W), std::max(1, H));
+    HGDIOBJ oldBmp = SelectObject(mem, bmp);
+    FillRect(mem, &rc, g_brBg);
+    if (d) {
+        gridUpdateScroll(hwnd, d);
+        Gdiplus::Graphics g(mem);
+        g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+        g.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
+        g.SetTextRenderingHint(Gdiplus::TextRenderingHintClearTypeGridFit);
+        if (d->ids.empty()) {
+            const wchar_t* msg = d->mode == 2 ? L"No folders yet. Tap + Add New Folder to create one."
+                : d->mode == 3 ? L"No customers yet."
+                : L"No products match. Try another search or filter, or add a new product.";
+            float cw = std::min<float>((float)W - S(40), (float)S(560));
+            Gdiplus::RectF card((W - cw) / 2, (float)S(36), cw, (float)S(150));
+            cardShadow(g, card, (float)S(22));
+            Gdiplus::SolidBrush cb(gpCol(P().card)); fillRound(g, card, (float)S(22), cb);
+            strokeRound(g, card, (float)S(22), gpCol(P().border), 1.2f);
+            if (g_logoBmp) {
+                float sz = (float)S(62);
+                g.DrawImage(g_logoBmp, card.X + (card.Width - sz) / 2, card.Y + S(16), sz, sz);
+            }
+            gpText(g, msg, 12.5f, true,
+                   Gdiplus::RectF(card.X + S(24), card.Y + S(88), card.Width - S(48), (float)S(48)),
+                   gpCol(P().muted), Gdiplus::StringAlignmentCenter,
+                   Gdiplus::StringAlignmentCenter, true);
+        }
+        for (int i = 0; i < (int)d->ids.size(); i++) {
+            RECT cr = gridCardRect(hwnd, d, i);
+            if (cr.bottom < 0 || cr.top > H) continue;
+            Gdiplus::RectF r((float)cr.left + S(2), (float)cr.top + S(2),
+                             (float)(cr.right - cr.left) - S(4), (float)(cr.bottom - cr.top) - S(4));
+            bool sel = i == d->selected, hov = i == d->hover;
+            cardShadow(g, r, (float)S(20));
+            Gdiplus::SolidBrush cb(gpCol(P().card)); fillRound(g, r, (float)S(20), cb);
+            strokeRound(g, r, (float)S(20),
+                        gpCol(sel ? P().primary : (hov ? lerpColor(P().primary, RGB(255,255,255), 0.45) : P().border)),
+                        sel ? 2.4f : 1.2f);
+            if (d->mode == 0 || d->mode == 1) {
+                const Product* pp = productById(d->ids[i]);
+                if (!pp) continue;
+                const Product& p = *pp;
+                wstring oid = orderIdOf(p);
+                if (d->mode == 0) {
+                    Gdiplus::RectF photo(r.X + S(10), r.Y + S(10), r.Width - S(20), (float)S(134));
+                    drawThumbOrPlaceholder(g, hwnd, p, photo, (float)S(16));
+                    // section badge on photo
+                    wstring sec = p.section == L"decoration" ? L"Decoration" : L"Product";
+                    float sw = gpMeasure(g, sec, 11, true) + S(22);
+                    drawPill(g, Gdiplus::RectF(photo.X + S(10), photo.Y + S(10), sw, (float)S(24)),
+                             p.section == L"decoration" ? P().primaryDark : RGB(255,255,255), sec,
+                             p.section == L"decoration" ? RGB(255,255,255) : P().primaryDark, 11);
+                    float ty = photo.Y + photo.Height + S(10);
+                    gpText(g, p.name, 13.5f, true,
+                           Gdiplus::RectF(r.X + S(16), ty, r.Width - S(32), (float)S(42)),
+                           gpCol(P().text), Gdiplus::StringAlignmentNear,
+                           Gdiplus::StringAlignmentNear, true);
+                    gpText(g, p.category, 11.5f, false,
+                           Gdiplus::RectF(r.X + S(16), ty + S(42), r.Width - S(32), (float)S(20)),
+                           gpCol(P().muted));
+                    float cy = ty + S(64);
+                    if (!oid.empty()) {
+                        float ow = gpMeasure(g, L"Order ID: " + oid, 10.5f, true) + S(26);
+                        drawPill(g, Gdiplus::RectF(r.X + S(16), cy, ow, (float)S(24)),
+                                 P().soft, L"Order ID: " + oid, P().primaryDark, 10.5f);
+                    }
+                    stockPill(g, p, r.X + r.Width - S(16), cy);
+                    float py = cy + S(32);
+                    gpText(g, money(p.price), 16, true,
+                           Gdiplus::RectF(r.X + S(16), py, r.Width * 0.45f, (float)S(28)),
+                           gpCol(g_dark ? RGB(255,156,203) : P().primaryDark));
+                    if (p.mrp > p.price && p.mrp > 0) {
+                        int off = (int)lround(100.0 * (p.mrp - p.price) / p.mrp);
+                        wstring mrp = money(p.mrp) + L"  " + std::to_wstring(off) + L"% off";
+                        gpText(g, mrp, 11.5f, true,
+                               Gdiplus::RectF(r.X + r.Width * 0.42f, py + S(4), r.Width * 0.58f - S(16), (float)S(22)),
+                               gpCol(P().green), Gdiplus::StringAlignmentFar);
+                    }
+                    float by = r.Y + r.Height - S(50);
+                    float bw = (r.Width - S(32) - S(10)) / 2;
+                    drawMiniButton(g, Gdiplus::RectF(r.X + S(16), by, bw, (float)S(38)),
+                                   L"Edit", IC_PENCIL, true, false, hov && d->hoverBtn == 1);
+                    drawMiniButton(g, Gdiplus::RectF(r.X + S(26) + bw, by, bw, (float)S(38)),
+                                   L"Delete", IC_TRASH, false, true, hov && d->hoverBtn == 2);
+                } else {
+                    Gdiplus::RectF photo(r.X + S(12), r.Y + S(12), (float)S(72), (float)S(72));
+                    drawThumbOrPlaceholder(g, hwnd, p, photo, (float)S(16));
+                    float tx = r.X + S(100);
+                    float tw = std::max<float>((float)S(140), r.Width - S(100) - S(300));
+                    gpText(g, p.name, 13.5f, true,
+                           Gdiplus::RectF(tx, r.Y + S(14), tw, (float)S(24)), gpCol(P().text));
+                    wstring meta = p.category + (oid.empty() ? L"" : L"   \u00B7   Order ID: " + oid) +
+                                   (p.section == L"decoration" ? L"   \u00B7   Decoration" : L"   \u00B7   Product");
+                    gpText(g, meta, 11.5f, false,
+                           Gdiplus::RectF(tx, r.Y + S(40), tw, (float)S(20)), gpCol(P().muted));
+                    gpText(g, money(p.price), 15, true,
+                           Gdiplus::RectF(tx, r.Y + S(60), (float)S(150), (float)S(26)),
+                           gpCol(g_dark ? RGB(255,156,203) : P().primaryDark));
+                    if (p.mrp > p.price && p.mrp > 0) {
+                        int off = (int)lround(100.0 * (p.mrp - p.price) / p.mrp);
+                        gpText(g, money(p.mrp) + L"  " + std::to_wstring(off) + L"% off", 11.5f, true,
+                               Gdiplus::RectF(tx + S(110), r.Y + S(64), (float)S(170), (float)S(20)),
+                               gpCol(P().green));
+                    }
+                    stockPill(g, p, r.X + r.Width - S(226), r.Y + S(16));
+                    float by = r.Y + (r.Height - S(40)) / 2;
+                    drawMiniButton(g, Gdiplus::RectF(r.X + r.Width - S(208), by, (float)S(92), (float)S(40)),
+                                   L"Edit", IC_PENCIL, true, false, hov && d->hoverBtn == 1);
+                    drawMiniButton(g, Gdiplus::RectF(r.X + r.Width - S(106), by, (float)S(92), (float)S(40)),
+                                   L"Delete", IC_TRASH, false, true, hov && d->hoverBtn == 2);
+                }
+            } else if (d->mode == 2) {
+                int idx = (int)d->ids[i];
+                if (idx < 0 || idx >= (int)g_categories.size()) continue;
+                const Category& c = g_categories[idx];
+                Gdiplus::RectF ir(r.X + S(18), r.Y + S(18), (float)S(58), (float)S(58));
+                gradFill(g, ir, (float)S(18), lerpColor(P().primary, RGB(255,255,255), 0.78),
+                         lerpColor(P().primary, RGB(255,255,255), 0.55), 35.0f);
+                drawIcon(g, IC_FOLDER, Gdiplus::RectF(ir.X + S(13), ir.Y + S(13), (float)S(32), (float)S(32)),
+                         gpCol(P().primaryDark), 2.4f);
+                wstring sec = c.section == L"decoration" ? L"Decoration" : L"Products";
+                float sw = gpMeasure(g, sec, 11, true) + S(22);
+                drawPill(g, Gdiplus::RectF(r.X + r.Width - S(16) - sw, r.Y + S(18), sw, (float)S(24)),
+                         c.section == L"decoration" ? P().primaryDark : P().soft, sec,
+                         c.section == L"decoration" ? RGB(255,255,255) : P().primaryDark, 11);
+                gpText(g, c.name, 15, true,
+                       Gdiplus::RectF(r.X + S(18), r.Y + S(88), r.Width - S(36), (float)S(28)),
+                       gpCol(P().text));
+                gpText(g, std::to_wstring(c.count) + L" items   \u00B7   Double-click to open", 11.5f, false,
+                       Gdiplus::RectF(r.X + S(18), r.Y + S(118), r.Width - S(36), (float)S(22)),
+                       gpCol(P().muted));
+            } else {
+                int idx = (int)d->ids[i];
+                if (idx < 0 || idx >= (int)g_customers.size()) continue;
+                const Customer& c = g_customers[idx];
+                wstring initials;
+                for (size_t k = 0; k < c.name.size() && initials.size() < 2; k++)
+                    if (k == 0 || c.name[k - 1] == L' ') initials += towupper(c.name[k]);
+                if (initials.empty()) initials = L"C";
+                Gdiplus::RectF av(r.X + S(16), r.Y + (r.Height - S(52)) / 2, (float)S(52), (float)S(52));
+                gradFill(g, av, (float)S(26), P().sidebarTop, P().sidebarBottom, 35.0f);
+                gpText(g, initials, 15, true, av, Gdiplus::Color(255,255,255,255),
+                       Gdiplus::StringAlignmentCenter);
+                float tx = r.X + S(84);
+                gpText(g, c.name.empty() ? L"Customer" : c.name, 13.5f, true,
+                       Gdiplus::RectF(tx, r.Y + S(14), r.Width - S(320), (float)S(24)), gpCol(P().text));
+                wstring joined = c.created.size() >= 10 ? c.created.substr(0, 10) : c.created;
+                gpText(g, c.mobile + (joined.empty() ? L"" : L"   \u00B7   Joined " + joined), 11.5f, false,
+                       Gdiplus::RectF(tx, r.Y + S(42), r.Width - S(320), (float)S(20)), gpCol(P().muted));
+                drawMiniButton(g, Gdiplus::RectF(r.X + r.Width - S(178), r.Y + (r.Height - S(42)) / 2,
+                                                 (float)S(162), (float)S(42)),
+                               L"WhatsApp", IC_PHONE, true, false, hov && d->hoverBtn == 1);
+            }
+        }
+    }
+    BitBlt(dc, 0, 0, W, H, mem, 0, 0, SRCCOPY);
+    SelectObject(mem, oldBmp);
+    DeleteObject(bmp);
+    DeleteDC(mem);
+}
+static int gridHit(HWND hwnd, GridData* d, int mx, int my, int& btn) {
+    btn = 0;
+    for (int i = 0; i < (int)d->ids.size(); i++) {
+        RECT cr = gridCardRect(hwnd, d, i);
+        POINT pt{ mx, my };
+        if (!PtInRect(&cr, pt)) continue;
+        int x = (mx - cr.left) / (g_scale > 0 ? g_scale : 1);
+        int y = (my - cr.top) / (g_scale > 0 ? g_scale : 1);
+        int cw = (cr.right - cr.left) / (g_scale > 0 ? g_scale : 1);
+        int ch = (cr.bottom - cr.top) / (g_scale > 0 ? g_scale : 1);
+        if (d->mode == 0) {
+            if (y >= ch - 52 && y <= ch - 10) {
+                float bw = (cw - 42) / 2.0f;
+                if (x >= 16 && x <= 16 + bw) btn = 1;
+                else if (x >= 26 + bw && x <= cw - 16) btn = 2;
+            }
+        } else if (d->mode == 1) {
+            if (y >= (ch - 42) / 2 && y <= (ch + 42) / 2) {
+                if (x >= cw - 210 && x <= cw - 114) btn = 1;
+                else if (x >= cw - 108 && x <= cw - 12) btn = 2;
+            }
+        } else if (d->mode == 3) {
+            if (x >= cw - 180 && x <= cw - 14 && y >= (ch - 44) / 2 && y <= (ch + 44) / 2) btn = 1;
+        }
+        return i;
+    }
+    return -1;
+}
+static void gridSelect(HWND hwnd, GridData* d, int index, bool notify = true) {
+    d->selected = index;
+    InvalidateRect(hwnd, nullptr, FALSE);
+    if (notify && GetParent(hwnd))
+        PostMessageW(GetParent(hwnd), WM_GRID_SELECT, (WPARAM)GetDlgCtrlID(hwnd), (LPARAM)index);
+}
+static LRESULT CALLBACK gridProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    GridData* d = gridData(hwnd);
+    switch (msg) {
+        case WM_NCCREATE:
+            SetWindowLongPtrW(hwnd, GWLP_USERDATA, (LONG_PTR)new GridData());
+            return DefWindowProcW(hwnd, msg, wp, lp);
+        case WM_DESTROY: delete d; return 0;
+        case WM_ERASEBKGND: return 1;
+        case WM_PAINT: {
+            PAINTSTRUCT ps; HDC dc = BeginPaint(hwnd, &ps);
+            paintGrid(hwnd, dc);
+            EndPaint(hwnd, &ps);
+            return 0;
+        }
+        case WM_THUMB_READY: {
+            std::unique_ptr<ThumbDone> done((ThumbDone*)lp);
+            Thumb& t = g_thumbs[done->id];
+            if (t.key == done->key) {
+                Gdiplus::Bitmap* bmp = done->bytes.empty() ? nullptr
+                    : downscaleBmp(bitmapFromBytes(done->bytes.data(), done->bytes.size()), 480);
+                delete t.bmp; t.bmp = bmp;
+                t.state = t.bmp ? 2 : 3;
+            }
+            InvalidateRect(hwnd, nullptr, FALSE);
+            // more thumbnails may now fit under the concurrency cap
+            if (HWND other = ctl(ID_DASH_LIST); other && other != hwnd)
+                InvalidateRect(other, nullptr, FALSE);
+            if (HWND other = ctl(ID_PROD_LIST); other && other != hwnd)
+                InvalidateRect(other, nullptr, FALSE);
+            return 0;
+        }
+        case WM_SIZE:
+            if (d) { gridUpdateScroll(hwnd, d); InvalidateRect(hwnd, nullptr, FALSE); }
+            return 0;
+        case WM_MOUSEMOVE: {
+            if (!d) break;
+            int btn; int idx = gridHit(hwnd, d, LOWORD(lp), HIWORD(lp), btn);
+            if (idx != d->hover || btn != d->hoverBtn) {
+                d->hover = idx; d->hoverBtn = btn;
+                InvalidateRect(hwnd, nullptr, FALSE);
+            }
+            TRACKMOUSEEVENT tme{ sizeof(tme), TME_LEAVE, hwnd, 0 };
+            TrackMouseEvent(&tme);
+            SetCursor(LoadCursorW(nullptr, idx >= 0 ? IDC_HAND : IDC_ARROW));
+            return 0;
+        }
+        case WM_MOUSELEAVE:
+            if (d && d->hover != -1) { d->hover = -1; d->hoverBtn = 0; InvalidateRect(hwnd, nullptr, FALSE); }
+            return 0;
+        case WM_LBUTTONDOWN: {
+            if (!d) break;
+            SetFocus(hwnd);
+            int btn; int idx = gridHit(hwnd, d, LOWORD(lp), HIWORD(lp), btn);
+            d->downIndex = idx; d->downBtn = btn;
+            if (idx >= 0) gridSelect(hwnd, d, idx);
+            return 0;
+        }
+        case WM_LBUTTONUP: {
+            if (!d) break;
+            int btn; int idx = gridHit(hwnd, d, LOWORD(lp), HIWORD(lp), btn);
+            if (idx >= 0 && idx == d->downIndex && btn != 0 && btn == d->downBtn) {
+                HWND parent = GetParent(hwnd);
+                long long id = d->ids[idx];
+                if (d->mode == 0 || d->mode == 1)
+                    PostMessageW(parent, btn == 1 ? WM_GRID_EDIT : WM_GRID_DELETE, 0, (LPARAM)id);
+                else if (d->mode == 3 && btn == 1)
+                    PostMessageW(parent, WM_GRID_WHATSAPP, 0, (LPARAM)id);
+            }
+            d->downIndex = -1; d->downBtn = 0;
+            return 0;
+        }
+        case WM_LBUTTONDBLCLK: {
+            if (!d) break;
+            int btn; int idx = gridHit(hwnd, d, LOWORD(lp), HIWORD(lp), btn);
+            if (idx >= 0) {
+                gridSelect(hwnd, d, idx);
+                HWND parent = GetParent(hwnd);
+                long long id = d->ids[idx];
+                if (d->mode == 0 || d->mode == 1) PostMessageW(parent, WM_GRID_EDIT, 0, (LPARAM)id);
+                else if (d->mode == 2) PostMessageW(parent, WM_GRID_OPEN_FOLDER, 0, (LPARAM)id);
+                else if (d->mode == 3) PostMessageW(parent, WM_GRID_WHATSAPP, 0, (LPARAM)id);
+            }
+            return 0;
+        }
+        case WM_MOUSEWHEEL: {
+            if (!d) break;
+            int delta = GET_WHEEL_DELTA_WPARAM(wp);
+            d->scrollY -= delta / 2;
+            gridUpdateScroll(hwnd, d);
+            InvalidateRect(hwnd, nullptr, FALSE);
+            return 0;
+        }
+        case WM_VSCROLL: {
+            if (!d) break;
+            RECT rc; GetClientRect(hwnd, &rc);
+            int page = std::max(60, (int)(rc.bottom / (g_scale > 0 ? g_scale : 1)) - 40);
+            switch (LOWORD(wp)) {
+                case SB_LINEUP: d->scrollY -= 48; break;
+                case SB_LINEDOWN: d->scrollY += 48; break;
+                case SB_PAGEUP: d->scrollY -= page; break;
+                case SB_PAGEDOWN: d->scrollY += page; break;
+                case SB_THUMBTRACK: case SB_THUMBPOSITION: {
+                    SCROLLINFO si{}; si.cbSize = sizeof(si); si.fMask = SIF_TRACKPOS;
+                    GetScrollInfo(hwnd, SB_VERT, &si);
+                    d->scrollY = si.nTrackPos; break; }
+                case SB_TOP: d->scrollY = 0; break;
+                case SB_BOTTOM: d->scrollY = d->contentH; break;
+            }
+            gridUpdateScroll(hwnd, d);
+            InvalidateRect(hwnd, nullptr, FALSE);
+            return 0;
+        }
+        case WM_KEYDOWN: {
+            if (!d || d->ids.empty()) break;
+            GridGeom gm = gridGeom(hwnd, d);
+            int sel = d->selected < 0 ? 0 : d->selected;
+            bool handled = true;
+            switch (wp) {
+                case VK_RIGHT: sel = std::min((int)d->ids.size() - 1, sel + 1); break;
+                case VK_LEFT: sel = std::max(0, sel - 1); break;
+                case VK_DOWN: sel = std::min((int)d->ids.size() - 1, sel + gm.cols); break;
+                case VK_UP: sel = std::max(0, sel - gm.cols); break;
+                case VK_HOME: sel = 0; break;
+                case VK_END: sel = (int)d->ids.size() - 1; break;
+                case VK_RETURN: {
+                    HWND parent = GetParent(hwnd);
+                    long long id = d->ids[sel];
+                    if (d->mode == 0 || d->mode == 1) PostMessageW(parent, WM_GRID_EDIT, 0, (LPARAM)id);
+                    else if (d->mode == 2) PostMessageW(parent, WM_GRID_OPEN_FOLDER, 0, (LPARAM)id);
+                    else PostMessageW(parent, WM_GRID_WHATSAPP, 0, (LPARAM)id);
+                    return 0; }
+                case VK_DELETE:
+                    if ((d->mode == 0 || d->mode == 1) && d->selected >= 0)
+                        PostMessageW(GetParent(hwnd), WM_GRID_DELETE, 0, (LPARAM)d->ids[d->selected]);
+                    return 0;
+                default: handled = false; break;
+            }
+            if (handled) {
+                gridSelect(hwnd, d, sel);
+                RECT cr = gridCardRect(hwnd, d, sel);
+                RECT rc; GetClientRect(hwnd, &rc);
+                if (cr.top < 0) d->scrollY += (int)(cr.top / (g_scale > 0 ? g_scale : 1)) - 8;
+                else if (cr.bottom > rc.bottom)
+                    d->scrollY += (int)((cr.bottom - rc.bottom) / (g_scale > 0 ? g_scale : 1)) + 8;
+                gridUpdateScroll(hwnd, d);
+                InvalidateRect(hwnd, nullptr, FALSE);
+                return 0;
+            }
+            break;
+        }
+        case WM_GETDLGCODE: return DLGC_WANTARROWS;
+    }
+    return DefWindowProcW(hwnd, msg, wp, lp);
+}
+static void gridSetIds(int controlId, int mode, const vector<long long>& ids) {
+    HWND h = ctl(controlId);
+    GridData* d = gridData(h);
+    if (!d) return;
+    long long keepId = (d->selected >= 0 && d->selected < (int)d->ids.size())
+        ? d->ids[d->selected] : -1;
+    d->mode = mode;
+    d->ids = ids;
+    d->selected = -1;
+    for (int i = 0; i < (int)ids.size(); i++)
+        if (ids[i] == keepId) { d->selected = i; break; }
+    gridUpdateScroll(h, d);
+    InvalidateRect(h, nullptr, FALSE);
+}
+static int gridSelectedIndex(int controlId) {
+    GridData* d = gridData(ctl(controlId));
+    return d ? d->selected : -1;
+}
+static long long gridSelectedId(int controlId) {
+    GridData* d = gridData(ctl(controlId));
+    if (!d || d->selected < 0 || d->selected >= (int)d->ids.size()) return -1;
+    return d->ids[d->selected];
 }
 
 // ------------------------------------------------------------------ layout
@@ -1087,141 +2027,163 @@ enum {
     ID_LOGIN_TITLE = 200, ID_LOGIN_SUB, ID_LOGIN_LBL_USER, ID_LOGIN_LBL_PASS, ID_LOGIN_FOOTER,
     ID_SET_LBL_DARK, ID_PROD_LBL_SEARCH
 };
-static const int kSidebarW = 216;
-static void hideAllContent() {
-    int ids[] = { ID_LOGIN_CARD, ID_LOGIN_TITLE, ID_LOGIN_SUB, ID_LOGIN_LBL_USER, ID_LOGIN_LBL_PASS,
-        ID_LOGIN_USER, ID_LOGIN_PASS, ID_LOGIN_SHOW, ID_LOGIN_REMEMBER, ID_LOGIN_BTN, ID_LOGIN_ERROR,
-        ID_LOGIN_FOOTER,
-        ID_NAV_DASH, ID_NAV_PRODUCTS, ID_NAV_FOLDERS, ID_NAV_CUSTOMERS, ID_NAV_SETTINGS,
-        ID_SIGNOUT, ID_REFRESH, ID_STATUS,
-        ID_DASH_HEADING, ID_DASH_SUB, ID_DASH_WARN, ID_DASH_ADD, ID_DASH_RECENT_LABEL, ID_DASH_LIST,
-    ID_DASH_LOW, ID_DASH_OUT,
-        ID_STAT_0, ID_STAT_1, ID_STAT_2, ID_STAT_3, ID_STAT_4, ID_STAT_5,
-        ID_PROD_HEADING, ID_PROD_SEARCH, ID_PROD_SECTION, ID_PROD_CATEGORY, ID_PROD_ADD,
-        ID_PROD_EDIT, ID_PROD_DELETE, ID_PROD_LIST, ID_PROD_COUNT, ID_PROD_STOCK_CLEAR,
-        ID_FOLDER_LIST, ID_FOLDER_HEADING, ID_FOLDER_SUB, ID_FOLDER_ADD, ID_FOLDER_DELETE,
-        ID_CUST_LIST, ID_CUST_HEADING, ID_CUST_SUB, ID_CUST_WHATSAPP,
+static const int kSidebarW = 232;
+static const int kAllControlIds[] = {
+    ID_LOGIN_CARD, ID_LOGIN_HERO, ID_LOGIN_TITLE, ID_LOGIN_SUB, ID_LOGIN_LBL_USER, ID_LOGIN_LBL_PASS,
+    ID_LOGIN_USER, ID_LOGIN_PASS, ID_LOGIN_SHOW, ID_LOGIN_REMEMBER, ID_LOGIN_BTN, ID_LOGIN_ERROR,
+    ID_LOGIN_FOOTER,
+    ID_NAV_DASH, ID_NAV_PRODUCTS, ID_NAV_FOLDERS, ID_NAV_CUSTOMERS, ID_NAV_SETTINGS,
+    ID_SIGNOUT, ID_REFRESH, ID_STATUS,
+    ID_DASH_HEADING, ID_DASH_SUB, ID_DASH_WARN, ID_DASH_ADD, ID_DASH_RECENT_LABEL, ID_DASH_LIST,
+    ID_DASH_LOW, ID_DASH_OUT, ID_DASH_HERO, ID_DASH_SECTION_PRODUCTS, ID_DASH_SECTION_DECORATION,
+    ID_DASH_CHOOSE_LABEL,
+    ID_STAT_0, ID_STAT_1, ID_STAT_2, ID_STAT_3, ID_STAT_4, ID_STAT_5,
+    ID_PROD_HEADING, ID_PROD_SUB, ID_PROD_SEARCH, ID_PROD_SECTION, ID_PROD_CATEGORY, ID_PROD_SORT,
+    ID_PROD_ADD, ID_PROD_EDIT, ID_PROD_DELETE, ID_PROD_LIST, ID_PROD_COUNT, ID_PROD_STOCK_CLEAR,
+    ID_FOLDER_LIST, ID_FOLDER_HEADING, ID_FOLDER_SUB, ID_FOLDER_ADD, ID_FOLDER_DELETE,
+    ID_CUST_LIST, ID_CUST_HEADING, ID_CUST_SUB, ID_CUST_WHATSAPP,
     ID_CUST_MONTH_CARD, ID_CUST_MONTH_TITLE, ID_CUST_MONTH_SUB,
     ID_CUST_MONTH_THIS, ID_CUST_MONTH_PREV, ID_CUST_MONTH_HEADING, ID_CUST_MONTH_DETAILS,
-        ID_SET_HEADING, ID_SET_CARD, ID_SET_NAME, ID_SET_TYPE, ID_SET_DETAILS, ID_SET_LBL_DARK,
-        ID_SET_DARK, ID_SET_STORE, ID_SET_REFRESH, ID_SET_SIGNOUT, ID_SET_VERSION,
-    ID_SET_PASS_CARD, ID_SET_PASS_TITLE, ID_SET_PASS_SUB,
+    ID_SET_HEADING, ID_SET_CARD, ID_SET_NAME, ID_SET_TYPE, ID_SET_DETAILS, ID_SET_LBL_DARK,
+    ID_SET_DARK, ID_SET_STORE, ID_SET_REFRESH, ID_SET_SIGNOUT, ID_SET_VERSION, ID_SET_APP_CARD,
+    ID_SET_PASS_CARD, ID_SET_PASS_TITLE, ID_SET_PASS_SUB, ID_SET_PASS_EYE,
     ID_SET_PASS_LBL_CUR, ID_SET_PASS_CUR, ID_SET_PASS_LBL_NEW, ID_SET_PASS_NEW,
-    ID_SET_PASS_LBL_CONFIRM, ID_SET_PASS_CONFIRM, ID_SET_PASS_MSG, ID_SET_PASS_BTN };
-    for (int id : ids) showCtl(id, false);
-}
+    ID_SET_PASS_LBL_CONFIRM, ID_SET_PASS_CONFIRM, ID_SET_PASS_MSG, ID_SET_PASS_BTN
+};
 static void layout() {
     RECT rc; GetClientRect(g_main, &rc);
     int W = (int)(rc.right / g_scale), H = (int)(rc.bottom / g_scale);
-    hideAllContent();
+    g_layoutVisible.clear();
     if (!g_loggedIn) {
-        int cardW = 430, cardH = 600;
-        int cx = std::max(16, (W - cardW) / 2), cy = std::max(16, (H - cardH) / 2);
-        place(ID_LOGIN_CARD, cx, cy, cardW, cardH);
-        place(ID_LOGIN_TITLE, cx + 40, cy + 196, cardW - 80, 36);
-        place(ID_LOGIN_SUB, cx + 40, cy + 234, cardW - 80, 24);
-        place(ID_LOGIN_LBL_USER, cx + 40, cy + 272, cardW - 80, 20);
-        place(ID_LOGIN_USER, cx + 40, cy + 294, cardW - 80, 34);
-        place(ID_LOGIN_LBL_PASS, cx + 40, cy + 338, cardW - 80, 20);
-        place(ID_LOGIN_PASS, cx + 40, cy + 360, cardW - 80, 34);
-        place(ID_LOGIN_SHOW, cx + 40, cy + 402, 170, 24);
-        place(ID_LOGIN_REMEMBER, cx + cardW - 190, cy + 402, 150, 24);
-        place(ID_LOGIN_ERROR, cx + 40, cy + 430, cardW - 80, 40);
-        place(ID_LOGIN_BTN, cx + 40, cy + 476, cardW - 80, 48);
-        place(ID_LOGIN_FOOTER, cx + 40, cy + 536, cardW - 80, 22);
-        InvalidateRect(g_main, nullptr, TRUE);
-        return;
-    }
-    // sidebar
-    int navIds[] = { ID_NAV_DASH, ID_NAV_PRODUCTS, ID_NAV_FOLDERS, ID_NAV_CUSTOMERS, ID_NAV_SETTINGS };
-    for (int i = 0; i < 5; i++)
-        place(navIds[i], 14, 150 + i * 56, kSidebarW - 28, 46);
-    place(ID_SIGNOUT, 14, H - 70, kSidebarW - 28, 44);
-    // content
-    int x = kSidebarW + 28, cw = std::max(320, W - kSidebarW - 56);
-    place(ID_REFRESH, W - 28 - 120, 24, 120, 40);
-    place(ID_STATUS, x, H - 34, cw, 22);
-    if (g_tab == 0) {
-        place(ID_DASH_HEADING, x, 22, cw - 140, 38);
-        place(ID_DASH_SUB, x, 62, cw, 24);
-        int gap = 14, sw = (cw - gap * 2) / 3, sh = 84;
-        int statIds[] = { ID_STAT_0, ID_STAT_1, ID_STAT_2, ID_STAT_3, ID_STAT_4, ID_STAT_5 };
-        for (int i = 0; i < 6; i++)
-            place(statIds[i], x + (i % 3) * (sw + gap), 100 + (i / 3) * (sh + gap), sw, sh);
-        int y = 100 + 2 * (sh + gap) + 2;
-        int stockW = (cw - gap) / 2;
-        place(ID_DASH_LOW, x, y, stockW, 54);
-        place(ID_DASH_OUT, x + stockW + gap, y, cw - stockW - gap, 54);
-        place(ID_DASH_WARN, x, y + 62, cw, 24);
-        place(ID_DASH_ADD, x, y + 90, 240, 44);
-        place(ID_DASH_RECENT_LABEL, x, y + 148, cw, 28);
-        place(ID_DASH_LIST, x, y + 180, cw, std::max(80, H - (y + 180) - 44));
-        fitColumns(ID_DASH_LIST, {300,170,110,110,90,90,70,90}, cw - 4);
-    } else if (g_tab == 1) {
-        place(ID_PROD_HEADING, x, 22, cw - 140, 38);
-        place(ID_PROD_SEARCH, x, 72, std::min(360, cw - 430), 34);
-        place(ID_PROD_SECTION, x + std::min(360, cw - 430) + 12, 72, 170, 200);
-        place(ID_PROD_CATEGORY, x + std::min(360, cw - 430) + 194, 72, 220, 200);
-        place(ID_PROD_ADD, x, 120, 210, 44);
-        place(ID_PROD_EDIT, x + 222, 120, 150, 44);
-        place(ID_PROD_DELETE, x + 384, 120, 150, 44);
-        place(ID_PROD_COUNT, x + 546, 132, 220, 24);
-        place(ID_PROD_STOCK_CLEAR, x + cw - 210, 120, 210, 44, g_stockFilter != 0);
-        place(ID_PROD_LIST, x, 178, cw, std::max(120, H - 178 - 44));
-        fitColumns(ID_PROD_LIST, {300,170,110,110,90,90,70,90}, cw - 4);
-    } else if (g_tab == 2) {
-        place(ID_FOLDER_HEADING, x, 22, cw - 140, 38);
-        place(ID_FOLDER_SUB, x, 62, cw, 24);
-        place(ID_FOLDER_ADD, x, 96, 230, 46);
-        place(ID_FOLDER_DELETE, x + 244, 96, 200, 46);
-        place(ID_FOLDER_LIST, x, 158, cw, std::max(120, H - 158 - 44));
-        fitColumns(ID_FOLDER_LIST, {420,160,140}, cw - 4);
-    } else if (g_tab == 3) {
-        place(ID_CUST_HEADING, x, 22, cw - 140, 38);
-        place(ID_CUST_SUB, x, 62, cw, 24);
-        int cardW = std::min(cw, 760);
-        place(ID_CUST_MONTH_CARD, x, 92, cardW, 198);
-        place(ID_CUST_MONTH_TITLE, x + 24, 104, cardW - 48, 28);
-        place(ID_CUST_MONTH_SUB, x + 24, 132, cardW - 48, 22);
-        place(ID_CUST_MONTH_THIS, x + 24, 158, 170, 38);
-        place(ID_CUST_MONTH_PREV, x + 204, 158, 190, 38);
-        place(ID_CUST_MONTH_HEADING, x + 24, 202, cardW - 48, 34);
-        place(ID_CUST_MONTH_DETAILS, x + 24, 236, cardW - 48, 50);
-        place(ID_CUST_WHATSAPP, x, 302, 220, 44);
-        place(ID_CUST_LIST, x, 358, cw, std::max(100, H - 358 - 44));
-        fitColumns(ID_CUST_LIST, {320,200,160}, cw - 4);
+        int totalW = std::min(W - 48, 900), cardH = std::min(H - 40, 560);
+        int cx = std::max(16, (W - totalW) / 2), cy = std::max(16, (H - cardH) / 2);
+        int heroW = totalW * 42 / 100;
+        int fx = cx + heroW, fw = totalW - heroW;
+        place(ID_LOGIN_HERO, cx, cy, heroW, cardH);
+        place(ID_LOGIN_CARD, fx, cy, fw, cardH);
+        int ix = fx + 44, iw = fw - 88;
+        place(ID_LOGIN_TITLE, ix, cy + 40, iw, 38);
+        place(ID_LOGIN_SUB, ix, cy + 80, iw, 24);
+        place(ID_LOGIN_LBL_USER, ix, cy + 126, iw, 20);
+        place(ID_LOGIN_USER, ix, cy + 148, iw, 44);
+        place(ID_LOGIN_LBL_PASS, ix, cy + 208, iw, 20);
+        place(ID_LOGIN_PASS, ix, cy + 230, iw - 104, 44);
+        place(ID_LOGIN_SHOW, ix + iw - 96, cy + 230, 96, 44);
+        place(ID_LOGIN_REMEMBER, ix, cy + 288, 190, 28);
+        place(ID_LOGIN_ERROR, ix, cy + 322, iw, 42);
+        place(ID_LOGIN_BTN, ix, cy + 372, iw, 52);
+        place(ID_LOGIN_FOOTER, ix, cy + 438, iw, 22);
     } else {
-        place(ID_SET_HEADING, x, 22, cw - 140, 38);
-        bool showPass = !g_isDeveloper;
-        int cardW = showPass ? std::min(520, (cw - 16) / 2) : std::min(560, cw);
-        int cardH = 348;
-        place(ID_SET_CARD, x, 78, cardW, cardH);
-        place(ID_SET_NAME, x + 28, 100, cardW - 56, 34);
-        place(ID_SET_TYPE, x + 28, 136, cardW - 56, 24);
-        place(ID_SET_DETAILS, x + 28, 176, cardW - 56, 110);
-        place(ID_SET_LBL_DARK, x + 28, 368, 220, 26);
-        place(ID_SET_DARK, x + cardW - 120, 366, 92, 28);
-        if (showPass) {
-            int px = x + cardW + 16;
-            place(ID_SET_PASS_CARD, px, 78, cardW, cardH);
-            place(ID_SET_PASS_TITLE, px + 28, 100, cardW - 56, 30);
-            place(ID_SET_PASS_SUB, px + 28, 132, cardW - 56, 22);
-            place(ID_SET_PASS_LBL_CUR, px + 28, 162, cardW - 56, 20);
-            place(ID_SET_PASS_CUR, px + 28, 184, cardW - 56, 34);
-            place(ID_SET_PASS_LBL_NEW, px + 28, 226, cardW - 56, 20);
-            place(ID_SET_PASS_NEW, px + 28, 248, cardW - 56, 34);
-            place(ID_SET_PASS_LBL_CONFIRM, px + 28, 290, cardW - 56, 20);
-            place(ID_SET_PASS_CONFIRM, px + 28, 312, cardW - 56, 34);
-            place(ID_SET_PASS_MSG, px + 28, 352, cardW - 56, 24);
-            place(ID_SET_PASS_BTN, px + 28, 380, cardW - 56, 38);
+        int navIds[] = { ID_NAV_DASH, ID_NAV_PRODUCTS, ID_NAV_FOLDERS, ID_NAV_CUSTOMERS, ID_NAV_SETTINGS };
+        for (int i = 0; i < 5; i++)
+            place(navIds[i], 16, 138 + i * 58, kSidebarW - 32, 48);
+        place(ID_SIGNOUT, 16, H - 64, kSidebarW - 32, 46);
+        int x = kSidebarW + 28, cw = std::max(340, W - kSidebarW - 56);
+        place(ID_REFRESH, W - 28 - 132, 22, 132, 42);
+        place(ID_STATUS, x, H - 32, cw, 22);
+        if (g_tab == 0) {
+            place(ID_DASH_HERO, x, 18, cw, 118);
+            place(ID_DASH_ADD, x + cw - 228, 84, 192, 42);
+            int gap = 14, sw = (cw - gap * 2) / 3, sh = 92;
+            int statIds[] = { ID_STAT_0, ID_STAT_1, ID_STAT_2, ID_STAT_3, ID_STAT_4, ID_STAT_5 };
+            for (int i = 0; i < 6; i++)
+                place(statIds[i], x + (i % 3) * (sw + gap), 150 + (i / 3) * (sh + gap), sw, sh);
+            int y = 150 + 2 * (sh + gap) + 4;
+            place(ID_DASH_CHOOSE_LABEL, x, y, cw, 26);
+            int halfW = (cw - gap) / 2;
+            place(ID_DASH_SECTION_PRODUCTS, x, y + 30, halfW, 66);
+            place(ID_DASH_SECTION_DECORATION, x + halfW + gap, y + 30, cw - halfW - gap, 66);
+            place(ID_DASH_LOW, x, y + 108, halfW, 62);
+            place(ID_DASH_OUT, x + halfW + gap, y + 108, cw - halfW - gap, 62);
+            place(ID_DASH_RECENT_LABEL, x, y + 184, cw, 28);
+            place(ID_DASH_LIST, x, y + 214, cw, std::max(90, H - (y + 214) - 40));
+        } else if (g_tab == 1) {
+            place(ID_PROD_HEADING, x, 20, cw - 150, 38);
+            place(ID_PROD_SUB, x, 58, cw - 150, 22);
+            int searchW = std::max(200, cw - 170 - 220 - 190 - 36);
+            place(ID_PROD_SEARCH, x, 92, searchW, 42);
+            place(ID_PROD_SECTION, x + searchW + 12, 92, 170, 300);
+            place(ID_PROD_CATEGORY, x + searchW + 194, 92, 220, 320);
+            place(ID_PROD_SORT, x + searchW + 426, 92, 190, 300);
+            place(ID_PROD_ADD, x, 146, 216, 46);
+            place(ID_PROD_EDIT, x + 228, 146, 160, 46);
+            place(ID_PROD_DELETE, x + 400, 146, 140, 46);
+            place(ID_PROD_COUNT, x + 556, 158, 200, 24);
+            place(ID_PROD_STOCK_CLEAR, x + cw - 216, 146, 216, 46, g_stockFilter != 0);
+            place(ID_PROD_LIST, x, 206, cw, std::max(120, H - 206 - 40));
+        } else if (g_tab == 2) {
+            place(ID_FOLDER_HEADING, x, 20, cw - 150, 38);
+            place(ID_FOLDER_SUB, x, 58, cw, 22);
+            place(ID_FOLDER_ADD, x, 92, 232, 46);
+            place(ID_FOLDER_DELETE, x + 244, 92, 200, 46);
+            place(ID_FOLDER_LIST, x, 152, cw, std::max(120, H - 152 - 40));
+        } else if (g_tab == 3) {
+            place(ID_CUST_HEADING, x, 20, cw - 150, 38);
+            place(ID_CUST_SUB, x, 58, cw, 22);
+            int cardW = std::min(cw, 780);
+            place(ID_CUST_MONTH_CARD, x, 90, cardW, 196);
+            place(ID_CUST_MONTH_TITLE, x + 26, 104, cardW - 52, 28);
+            place(ID_CUST_MONTH_SUB, x + 26, 132, cardW - 52, 22);
+            place(ID_CUST_MONTH_THIS, x + 26, 160, 176, 40);
+            place(ID_CUST_MONTH_PREV, x + 214, 160, 196, 40);
+            place(ID_CUST_MONTH_HEADING, x + 26, 206, 320, 34);
+            place(ID_CUST_MONTH_DETAILS, x + 360, 202, cardW - 386, 72);
+            place(ID_CUST_WHATSAPP, x, 300, 232, 46);
+            place(ID_CUST_LIST, x, 358, cw, std::max(100, H - 358 - 40));
+        } else {
+            place(ID_SET_HEADING, x, 20, cw - 150, 38);
+            bool showPass = !g_isDeveloper;
+            int cardW = std::min(520, (cw - 16) / 2);
+            int cardH = 372;
+            place(ID_SET_CARD, x, 76, cardW, cardH);
+            place(ID_SET_NAME, x + 30, 104, cardW - 60, 36);
+            place(ID_SET_TYPE, x + 30, 142, cardW - 60, 24);
+            place(ID_SET_DETAILS, x + 30, 186, cardW - 60, 116);
+            place(ID_SET_LBL_DARK, x + 30, 382, 220, 28);
+            place(ID_SET_DARK, x + cardW - 138, 376, 108, 40);
+            if (showPass) {
+                int px = x + cardW + 16;
+                place(ID_SET_PASS_CARD, px, 76, cardW, cardH);
+                place(ID_SET_PASS_TITLE, px + 30, 98, cardW - 60, 30);
+                place(ID_SET_PASS_SUB, px + 30, 128, cardW - 60, 22);
+                place(ID_SET_PASS_LBL_CUR, px + 30, 158, cardW - 60, 20);
+                place(ID_SET_PASS_CUR, px + 30, 180, cardW - 60, 40);
+                place(ID_SET_PASS_LBL_NEW, px + 30, 228, cardW - 60, 20);
+                place(ID_SET_PASS_NEW, px + 30, 250, cardW - 60, 40);
+                place(ID_SET_PASS_LBL_CONFIRM, px + 30, 298, cardW - 60, 20);
+                place(ID_SET_PASS_CONFIRM, px + 30, 320, cardW - 164, 40);
+                place(ID_SET_PASS_EYE, px + cardW - 126, 320, 96, 40);
+                place(ID_SET_PASS_MSG, px + 30, 366, cardW - 60, 24);
+                place(ID_SET_PASS_BTN, px + 30, 394, cardW - 60, 42);
+            } else {
+                int px = x + cardW + 16;
+                place(ID_SET_APP_CARD, px, 76, cardW, cardH);
+            }
+            int by = 76 + cardH + 18;
+            place(ID_SET_STORE, x, by, 248, 48);
+            place(ID_SET_REFRESH, x + 262, by, 208, 48);
+            place(ID_SET_SIGNOUT, x, by + 62, 248, 48);
+            place(ID_SET_VERSION, x + 262, by + 76, 380, 22);
         }
-        int by = 78 + cardH + 18;
-        place(ID_SET_STORE, x, by, 240, 46);
-        place(ID_SET_REFRESH, x + 254, by, 200, 46);
-        place(ID_SET_SIGNOUT, x, by + 60, 240, 46);
-        place(ID_SET_VERSION, x + 254, by + 72, 360, 22);
     }
-    InvalidateRect(g_main, nullptr, TRUE);
+    int navAll[] = { ID_NAV_DASH, ID_NAV_PRODUCTS, ID_NAV_FOLDERS, ID_NAV_CUSTOMERS, ID_NAV_SETTINGS };
+    for (int id : navAll) if (HWND h = ctl(id)) InvalidateRect(h, nullptr, FALSE);
+    // Hide only controls that are not part of the current view.
+    // (Never hide-then-show everything: that killed focus/selection in
+    //  the field the user was typing in on every resize/refresh.)
+    for (int id : kAllControlIds) {
+        bool visible = false;
+        for (int v : g_layoutVisible) if (v == id) { visible = true; break; }
+        if (!visible) {
+            showCtl(id, false);
+            // Move hidden decorative panels offscreen: under Wine a hidden
+            // panel's X window could still swallow clicks over that strip.
+            if (isPanelId(id)) if (HWND h = ctl(id))
+                SetWindowPos(h, nullptr, -10000, -10000, 1, 1,
+                             SWP_NOACTIVATE | SWP_NOZORDER | SWP_HIDEWINDOW);
+        }
+    }
+    InvalidateRect(g_main, nullptr, FALSE);
 }
 static void applyTab() {
     if (!g_loggedIn) return;
@@ -1246,20 +2208,44 @@ static void showMain() {
 
 // ------------------------------------------------------------------ drawing helpers
 static void drawRoundButton(HDC dc, RECT rc, COLORREF fill, COLORREF textColor,
-                            const wstring& text, HFONT font, COLORREF cornerBg, bool border = false) {
+                            const wstring& text, HFONT font, COLORREF cornerBg,
+                            bool border = false, int icon = -1, bool hover = false,
+                            bool pressed = false, bool gradient = false) {
     HBRUSH bg = CreateSolidBrush(cornerBg);
     FillRect(dc, &rc, bg); DeleteObject(bg);
-    HBRUSH brush = CreateSolidBrush(fill);
-    HPEN pen = CreatePen(PS_SOLID, std::max(1, S(1)), border ? P().border : fill);
-    HGDIOBJ ob = SelectObject(dc, brush), op = SelectObject(dc, pen);
-    int r = S(14);
-    RoundRect(dc, rc.left, rc.top, rc.right - 1, rc.bottom - 1, r, r);
-    SelectObject(dc, ob); SelectObject(dc, op);
-    DeleteObject(brush); DeleteObject(pen);
+    Gdiplus::Graphics g(dc);
+    g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+    g.SetTextRenderingHint(Gdiplus::TextRenderingHintClearTypeGridFit);
+    Gdiplus::RectF r((float)rc.left + 1, (float)rc.top + 1,
+                     (float)(rc.right - rc.left) - 2, (float)(rc.bottom - rc.top) - 2);
+    float rad = std::min<float>((float)S(16), r.Height / 2);
+    if (gradient && !pressed) {
+        Gdiplus::RectF sr(r.X, r.Y + S(3), r.Width, r.Height);
+        Gdiplus::SolidBrush sh(Gdiplus::Color(70, 190, 30, 110));
+        fillRound(g, sr, rad, sh);
+        gradFill(g, r, rad, hover ? lerpColor(fill, RGB(255,255,255), 0.14) : fill,
+                 P().primaryDark, 20.0f);
+    } else {
+        COLORREF f = hover && !pressed ? lerpColor(fill, RGB(255,255,255), g_dark ? 0.10 : 0.35) : fill;
+        Gdiplus::SolidBrush br(gpCol(f));
+        fillRound(g, r, rad, br);
+        if (border) strokeRound(g, r, rad, gpCol(P().border), 1.2f);
+    }
     SetBkMode(dc, TRANSPARENT);
     SelectObject(dc, font);
     SetTextColor(dc, textColor);
-    DrawTextW(dc, text.c_str(), -1, &rc, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+    if (icon >= 0) {
+        SIZE sz{}; GetTextExtentPoint32W(dc, text.c_str(), (int)text.size(), &sz);
+        int total = S(20) + S(8) + sz.cx;
+        int ix = rc.left + ((rc.right - rc.left) - total) / 2;
+        int iy = rc.top + ((rc.bottom - rc.top) - S(20)) / 2;
+        drawIcon(g, icon, Gdiplus::RectF((float)ix, (float)iy, (float)S(20), (float)S(20)),
+                 gpCol(textColor), 2.1f);
+        RECT tr{ ix + S(28), rc.top, rc.right, rc.bottom };
+        DrawTextW(dc, text.c_str(), -1, &tr, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+    } else {
+        DrawTextW(dc, text.c_str(), -1, &rc, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+    }
 }
 static bool isNavId(int id) {
     return id == ID_NAV_DASH || id == ID_NAV_PRODUCTS || id == ID_NAV_FOLDERS ||
@@ -1272,48 +2258,97 @@ static int navTabForId(int id) {
         default: return 4;
     }
 }
+static int navIconForId(int id) {
+    switch (id) {
+        case ID_NAV_DASH: return IC_GRID; case ID_NAV_PRODUCTS: return IC_BOX;
+        case ID_NAV_FOLDERS: return IC_FOLDER; case ID_NAV_CUSTOMERS: return IC_USERS;
+        default: return IC_GEAR;
+    }
+}
 static void paintMain(HWND hwnd, HDC dc) {
     RECT rc; GetClientRect(hwnd, &rc);
-    FillRect(dc, &rc, g_brBg);
-    if (!g_loggedIn) return;
-    // sidebar gradient
-    int sw = S(kSidebarW);
-    for (int y = 0; y < rc.bottom; y += 4) {
-        double t = rc.bottom ? (double)y / rc.bottom : 0;
-        HBRUSH b = CreateSolidBrush(lerpColor(P().sidebarTop, P().sidebarBottom, t));
-        RECT strip{ 0, y, sw, std::min((long)rc.bottom, (long)y + 4) };
-        FillRect(dc, &strip, b);
-        DeleteObject(b);
-    }
-    if (g_logoBmp) {
-        Gdiplus::Graphics g(dc);
+    int W = rc.right, H = rc.bottom;
+    HDC mem = CreateCompatibleDC(dc);
+    HBITMAP bmp = CreateCompatibleBitmap(dc, std::max(1, W), std::max(1, H));
+    HGDIOBJ oldBmp = SelectObject(mem, bmp);
+    FillRect(mem, &rc, g_brBg);
+    {
+        Gdiplus::Graphics g(mem);
+        g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
         g.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
-        int size = S(64);
-        // white rounded backing so panda logo reads on pink
-        HBRUSH wb = CreateSolidBrush(RGB(255,255,255));
-        HPEN wp = CreatePen(PS_SOLID, 1, RGB(255,255,255));
-        HGDIOBJ ob = SelectObject(dc, wb), op = SelectObject(dc, wp);
-        RoundRect(dc, S(16), S(16), S(16) + size, S(16) + size, S(16), S(16));
-        SelectObject(dc, ob); SelectObject(dc, op);
-        DeleteObject(wb); DeleteObject(wp);
-        g.DrawImage(g_logoBmp, S(20), S(20), size - S(8), size - S(8));
+        g.SetTextRenderingHint(Gdiplus::TextRenderingHintClearTypeGridFit);
+        if (!g_loggedIn) {
+            // soft pink backdrop decorations behind the split login card
+            Gdiplus::SolidBrush c1(gpCol(lerpColor(P().primary, RGB(255,255,255), g_dark ? 0.72 : 0.82), 120));
+            Gdiplus::SolidBrush c2(gpCol(lerpColor(P().primary, RGB(255,255,255), g_dark ? 0.80 : 0.90), 120));
+            g.FillEllipse(&c1, (float)-S(140), (float)-S(160), (float)S(420), (float)S(420));
+            g.FillEllipse(&c2, (float)W - S(260), (float)H - S(240), (float)S(440), (float)S(440));
+            g.FillEllipse(&c2, (float)W - S(180), (float)-S(120), (float)S(300), (float)S(300));
+        } else {
+            int sw = S(kSidebarW);
+            Gdiplus::RectF side(0, 0, (float)sw, (float)H);
+            Gdiplus::LinearGradientBrush sbr(side, gpCol(P().sidebarTop), gpCol(P().sidebarBottom), 55.0f);
+            g.FillRectangle(&sbr, side);
+            Gdiplus::SolidBrush c1(Gdiplus::Color(38, 255, 255, 255));
+            Gdiplus::SolidBrush c2(Gdiplus::Color(24, 255, 255, 255));
+            g.FillEllipse(&c1, (float)sw - S(90), (float)-S(70), (float)S(180), (float)S(180));
+            g.FillEllipse(&c2, (float)-S(70), (float)H - S(300), (float)S(190), (float)S(190));
+            // logo squircle
+            float lsz = (float)S(62);
+            Gdiplus::RectF lr((float)S(18), (float)S(20), lsz, lsz);
+            Gdiplus::SolidBrush wb(Gdiplus::Color(255,255,255,255));
+            fillRound(g, lr, (float)S(18), wb);
+            if (g_logoBmp) g.DrawImage(g_logoBmp, lr.X + S(5), lr.Y + S(5), lsz - S(10), lsz - S(10));
+            gpText(g, L"A1 Decoration", 15, true,
+                   Gdiplus::RectF((float)S(92), (float)S(26), (float)sw - S(100), (float)S(28)),
+                   Gdiplus::Color(255,255,255,255));
+            gpText(g, L"Admin Panel", 11.5f, false,
+                   Gdiplus::RectF((float)S(92), (float)S(54), (float)sw - S(100), (float)S(22)),
+                   Gdiplus::Color(230,255,255,255));
+            gpText(g, L"MENU", 10, true,
+                   Gdiplus::RectF((float)S(22), (float)S(106), (float)sw - S(40), (float)S(20)),
+                   Gdiplus::Color(200,255,255,255));
+            // account card above sign out
+            Gdiplus::RectF ac((float)S(16), (float)H - S(150), (float)sw - S(32), (float)S(72));
+            Gdiplus::SolidBrush ab(Gdiplus::Color(52, 255, 255, 255));
+            fillRound(g, ac, (float)S(18), ab);
+            strokeRound(g, ac, (float)S(18), Gdiplus::Color(70,255,255,255), 1.0f);
+            wstring initials;
+            wstring dn = displayName();
+            for (size_t k = 0; k < dn.size() && initials.size() < 2; k++)
+                if (k == 0 || dn[k - 1] == L' ') initials += towupper(dn[k]);
+            if (initials.empty()) initials = L"A1";
+            Gdiplus::RectF av(ac.X + S(12), ac.Y + S(12), (float)S(48), (float)S(48));
+            Gdiplus::SolidBrush avb(Gdiplus::Color(255,255,255,255));
+            fillRound(g, av, (float)S(24), avb);
+            gpText(g, initials, 14, true, av, gpCol(P().primaryDark),
+                   Gdiplus::StringAlignmentCenter);
+            gpText(g, dn, 12.5f, true,
+                   Gdiplus::RectF(ac.X + S(70), ac.Y + S(12), ac.Width - S(80), (float)S(24)),
+                   Gdiplus::Color(255,255,255,255));
+            gpText(g, accountTypeText() + L" Account", 11, false,
+                   Gdiplus::RectF(ac.X + S(70), ac.Y + S(38), ac.Width - S(80), (float)S(20)),
+                   Gdiplus::Color(230,255,255,255));
+        }
+        // pink focus ring around the focused edit/combo (drawn behind it)
+        HWND focus = GetFocus();
+        if (focus && GetParent(focus) == hwnd) {
+            wchar_t cls[64] = L"";
+            GetClassNameW(focus, cls, 64);
+            if (wcscmp(cls, L"Edit") == 0 || wcscmp(cls, L"ComboBox") == 0) {
+                RECT fr; GetWindowRect(focus, &fr);
+                POINT tl{ fr.left, fr.top }; ScreenToClient(hwnd, &tl);
+                Gdiplus::RectF ring((float)tl.x - S(3), (float)tl.y - S(3),
+                                    (float)(fr.right - fr.left) + S(6),
+                                    (float)(fr.bottom - fr.top) + S(6));
+                strokeRound(g, ring, (float)S(8), gpCol(P().primary), 2.2f);
+            }
+        }
     }
-    SetBkMode(dc, TRANSPARENT);
-    SelectObject(dc, fBodyBold);
-    SetTextColor(dc, RGB(255,255,255));
-    RECT t1{ S(92), S(24), sw - S(8), S(52) };
-    DrawTextW(dc, L"A1 Decoration", -1, &t1, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
-    SelectObject(dc, fSmall);
-    RECT t2{ S(92), S(52), sw - S(8), S(76) };
-    DrawTextW(dc, L"Admin Panel", -1, &t2, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
-    // account block above sign out
-    RECT a1{ S(16), rc.bottom - S(128), sw - S(12), rc.bottom - S(102) };
-    SelectObject(dc, fBodyBold);
-    DrawTextW(dc, displayName().c_str(), -1, &a1, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-    RECT a2{ S(16), rc.bottom - S(102), sw - S(12), rc.bottom - S(78) };
-    SelectObject(dc, fSmall);
-    wstring sub = accountTypeText() + L" Account";
-    DrawTextW(dc, sub.c_str(), -1, &a2, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+    BitBlt(dc, 0, 0, W, H, mem, 0, 0, SRCCOPY);
+    SelectObject(mem, oldBmp);
+    DeleteObject(bmp);
+    DeleteDC(mem);
 }
 
 // ------------------------------------------------------------------ product editor
@@ -1331,17 +2366,27 @@ static LRESULT CALLBACK photoProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, (LONG_PTR)new PhotoData());
         return DefWindowProcW(hwnd, msg, wp, lp);
     }
+    if (msg == WM_NCHITTEST) return HTTRANSPARENT;
+    if (msg == WM_ERASEBKGND) return 1;
     if (msg == WM_DESTROY) { if (d) { delete d->bmp; delete d; } return 0; }
     if (msg == WM_PAINT) {
         PAINTSTRUCT ps; HDC dc = BeginPaint(hwnd, &ps);
         RECT rc; GetClientRect(hwnd, &rc);
         FillRect(dc, &rc, g_brBg);
-        HBRUSH b = CreateSolidBrush(P().soft);
-        HPEN pen = CreatePen(PS_SOLID, std::max(1, S(1)), P().border);
-        HGDIOBJ ob = SelectObject(dc, b), op = SelectObject(dc, pen);
-        RoundRect(dc, rc.left, rc.top, rc.right - 1, rc.bottom - 1, S(16), S(16));
-        SelectObject(dc, ob); SelectObject(dc, op);
-        DeleteObject(b); DeleteObject(pen);
+        {
+            Gdiplus::Graphics gg(dc);
+            gg.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+            Gdiplus::RectF rr((float)rc.left + 2, (float)rc.top + 2,
+                              (float)(rc.right - rc.left) - 4, (float)(rc.bottom - rc.top) - 4);
+            cardShadow(gg, rr, (float)S(18));
+            Gdiplus::SolidBrush cb(gpCol(P().soft));
+            fillRound(gg, rr, (float)S(18), cb);
+            strokeRound(gg, rr, (float)S(18), gpCol(P().border), 1.2f);
+            if (!(d && d->bmp) && g_logoBmp) {
+                float sz = (float)S(84);
+                gg.DrawImage(g_logoBmp, rr.X + (rr.Width - sz) / 2, rr.Y + S(34), sz, sz);
+            }
+        }
         if (d && d->bmp) {
             Gdiplus::Graphics g(dc);
             g.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
@@ -1353,8 +2398,8 @@ static LRESULT CALLBACK photoProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             SetBkMode(dc, TRANSPARENT);
             SelectObject(dc, fBody);
             SetTextColor(dc, P().muted);
-            wstring note = (d && !d->note.empty()) ? d->note : L"No photo";
-            RECT tr = rc; InflateRect(&tr, -S(14), -S(10));
+            wstring note = (d && !d->note.empty()) ? d->note : L"No photo yet";
+            RECT tr = rc; InflateRect(&tr, -S(14), -S(10)); tr.top += S(96);
             DrawTextW(dc, note.c_str(), -1, &tr, DT_CENTER | DT_WORDBREAK | DT_VCENTER);
         }
         EndPaint(hwnd, &ps);
@@ -1390,8 +2435,8 @@ static wstring extractOrderId(const wstring& desc, wstring& restOut) {
     restOut = trim(desc.substr(0, pos) + L" " + desc.substr(segEnd));
     return oid;
 }
+struct PhotoDone { vector<BYTE> bytes; };
 static DWORD WINAPI photoFetchThread(LPVOID param) {
-    // param: heap wstring imageData (path or https URL); posts bitmap to editor
     std::unique_ptr<wstring> holder((wstring*)param);
     wstring img = *holder;
     HttpResult r;
@@ -1399,16 +2444,16 @@ static DWORD WINAPI photoFetchThread(LPVOID param) {
         size_t slash = img.find(L'/', 8);
         wstring host = img.substr(8, slash == wstring::npos ? wstring::npos : slash - 8);
         wstring path = slash == wstring::npos ? L"/" : img.substr(slash);
-        r = httpRequest(L"GET", path, "", L"", host.c_str());
+        r = httpRequest(L"GET", path, "", host == kApiHost ? g_token : L"", host.c_str());
     } else if (!img.empty() && img[0] == L'/') {
-        r = httpRequest(L"GET", img, "", L"");
+        r = httpRequest(L"GET", img, "", g_token);
     }
-    Gdiplus::Bitmap* bmp = nullptr;
-    if (r.status == 200 && !r.body.empty())
-        bmp = bitmapFromBytes((BYTE*)r.body.data(), r.body.size());
-    if (g_editor && g_editor->hwnd)
-        PostMessageW(g_editor->hwnd, WM_PHOTO_READY, 0, (LPARAM)bmp);
-    else delete bmp;
+    auto* done = new PhotoDone();
+    if (r.status == 200 && r.body.size() <= 12 * 1024 * 1024)
+        done->bytes.assign(r.body.begin(), r.body.end());
+    if (!g_editor || !g_editor->hwnd ||
+        !PostMessageW(g_editor->hwnd, WM_PHOTO_READY, 0, (LPARAM)done))
+        delete done;
     return 0;
 }
 static void editorSetPhotoBitmap(Gdiplus::Bitmap* bmp, const wstring& note = L"") {
@@ -1503,18 +2548,42 @@ static LRESULT CALLBACK editorProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             PAINTSTRUCT ps; HDC dc = BeginPaint(hwnd, &ps);
             RECT rc; GetClientRect(hwnd, &rc);
             FillRect(dc, &rc, g_brBg);
+            Gdiplus::Graphics g(dc);
+            g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+            Gdiplus::RectF hdr(0, 0, (float)rc.right, (float)S(58));
+            Gdiplus::LinearGradientBrush hb(hdr, gpCol(P().sidebarTop), gpCol(P().sidebarBottom), 20.0f);
+            g.FillRectangle(&hb, hdr);
+            Gdiplus::SolidBrush c1(Gdiplus::Color(40,255,255,255));
+            g.FillEllipse(&c1, (float)rc.right - S(110), (float)-S(60), (float)S(150), (float)S(150));
+            if (g_logoBmp) {
+                float sz = (float)S(42);
+                Gdiplus::RectF lr((float)rc.right - S(62), (float)S(8), sz, sz);
+                Gdiplus::SolidBrush wb(Gdiplus::Color(255,255,255,255));
+                fillRound(g, lr, (float)S(12), wb);
+                g.DrawImage(g_logoBmp, lr.X + 3, lr.Y + 3, sz - 6, sz - 6);
+            }
             EndPaint(hwnd, &ps);
             return 0;
         }
-        case WM_PHOTO_READY:
-            editorSetPhotoBitmap((Gdiplus::Bitmap*)lp);
+        case WM_PHOTO_READY: {
+            std::unique_ptr<PhotoDone> done((PhotoDone*)lp);
+            Gdiplus::Bitmap* bmp = done->bytes.empty() ? nullptr
+                : bitmapFromBytes(done->bytes.data(), done->bytes.size());
+            editorSetPhotoBitmap(bmp, bmp ? L"" : L"Photo could not be loaded.");
             return 0;
+        }
         case WM_CTLCOLORBTN:
         case WM_CTLCOLORSTATIC: {
             HDC dc = (HDC)wp;
             SetBkMode(dc, TRANSPARENT);
             int id = GetDlgCtrlID((HWND)lp);
-            SetTextColor(dc, id == ED_TITLE ? P().text : P().muted);
+            if (id == ED_TITLE) {
+                SetTextColor(dc, RGB(255,255,255));
+                return (LRESULT)GetStockObject(NULL_BRUSH);
+            }
+            SetTextColor(dc, id == ED_LBL_NAME || id == ED_LBL_CATEGORY || id == ED_LBL_SECTION ||
+                             id == ED_LBL_ORDERID || id == ED_LBL_PRICE || id == ED_LBL_MRP ||
+                             id == ED_LBL_STOCK || id == ED_LBL_DESC ? P().text : P().muted);
             return (LRESULT)g_brBg;
         }
         case WM_CTLCOLOREDIT: {
@@ -1528,14 +2597,22 @@ static LRESULT CALLBACK editorProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             if (di->CtlType != ODT_BUTTON) break;
             wstring text = getText(di->hwndItem);
             bool pressed = (di->itemState & ODS_SELECTED) != 0;
+            bool hover = isHover(di->hwndItem);
             if (di->CtlID == ED_SAVE)
                 drawRoundButton(di->hDC, di->rcItem, pressed ? P().primaryDark : P().primary,
-                                RGB(255,255,255), text, fBodyBold, P().bg);
+                                RGB(255,255,255), text, fBodyBold, P().bg, false,
+                                IC_CHECK, hover, pressed, true);
             else if (di->CtlID == ED_DELETE)
-                drawRoundButton(di->hDC, di->rcItem, P().card, P().red, text, fBodyBold, P().bg, true);
+                drawRoundButton(di->hDC, di->rcItem, P().card, P().red, text, fBodyBold,
+                                P().bg, true, IC_TRASH, hover, pressed);
+            else if (di->CtlID == ED_CHOOSE)
+                drawRoundButton(di->hDC, di->rcItem, pressed ? P().border : P().soft,
+                                g_dark ? RGB(255,156,203) : P().primaryDark, text, fBodyBold,
+                                P().bg, false, IC_PLUS, hover, pressed);
             else
                 drawRoundButton(di->hDC, di->rcItem, pressed ? P().border : P().soft,
-                                g_dark ? RGB(255,156,203) : P().primaryDark, text, fBodyBold, P().bg);
+                                g_dark ? RGB(255,156,203) : P().primaryDark, text, fBodyBold,
+                                P().bg, false, -1, hover, pressed);
             return TRUE;
         }
         case WM_COMMAND: {
@@ -1652,10 +2729,15 @@ static void openEditor(const Product* existing) {
         WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU, x, y, w, h,
         g_main, nullptr, GetModuleHandleW(nullptr), nullptr);
     state.hwnd = hwnd;
+    ShowWindow(hwnd, SW_SHOW);
+    UpdateWindow(hwnd);
     auto ed = [&](const wchar_t* cls, const wchar_t* text, DWORD style, int id, HFONT font) {
-        HWND c = CreateWindowExW(0, cls, text, WS_CHILD | WS_VISIBLE | style, 0, 0, 10, 10,
+        HWND c = CreateWindowExW(0, cls, text,
+            WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | style, 0, 0, 10, 10,
             hwnd, (HMENU)(INT_PTR)id, GetModuleHandleW(nullptr), nullptr);
         if (font) SendMessageW(c, WM_SETFONT, (WPARAM)font, TRUE);
+        if (wcscmp(cls, L"BUTTON") == 0 && (style & BS_OWNERDRAW))
+            SetWindowSubclass(c, hoverSubProc, 1, 0);
         return c;
     };
     ed(L"STATIC", existing ? L"Edit Product" : L"Add Product", SS_LEFT, ED_TITLE, fHeading);
@@ -1670,11 +2752,16 @@ static void openEditor(const Product* existing) {
         WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL, 0, 0, 10, 10,
         hwnd, (HMENU)ED_NAME, GetModuleHandleW(nullptr), nullptr);
     SendMessageW(nameEd, WM_SETFONT, (WPARAM)fBody, TRUE);
+    SendMessageW(nameEd, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, MAKELONG(S(8), S(8)));
+    SetWindowSubclass(nameEd, inputSubProc, 2, 0);
     ed(L"STATIC", L"Category Folder *", SS_LEFT, ED_LBL_CATEGORY, fBodyBold);
     HWND catCombo = CreateWindowExW(0, L"COMBOBOX", L"",
         WS_CHILD | WS_VISIBLE | WS_TABSTOP | CBS_DROPDOWNLIST | WS_VSCROLL,
         0, 0, 10, 10, hwnd, (HMENU)ED_CATEGORY, GetModuleHandleW(nullptr), nullptr);
     SendMessageW(catCombo, WM_SETFONT, (WPARAM)fBody, TRUE);
+    SendMessageW(catCombo, CB_SETITEMHEIGHT, (WPARAM)-1, S(30));
+    SendMessageW(catCombo, CB_SETITEMHEIGHT, 0, S(28));
+    SetWindowSubclass(catCombo, inputSubProc, 2, 0);
     ed(L"BUTTON", L"+ Create New Folder", BS_OWNERDRAW | WS_TABSTOP, ED_CREATE_FOLDER, fBodyBold);
     ed(L"STATIC", L"Section - where should this item appear?", SS_LEFT, ED_LBL_SECTION, fBodyBold);
     ed(L"BUTTON", L"Product", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, ED_RADIO_PRODUCT, fBodyBold);
@@ -1687,12 +2774,16 @@ static void openEditor(const Product* existing) {
             WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL | ES_NUMBER, 0, 0, 10, 10,
             hwnd, (HMENU)(INT_PTR)id, GetModuleHandleW(nullptr), nullptr);
         SendMessageW(c, WM_SETFONT, (WPARAM)fBody, TRUE);
+        SendMessageW(c, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, MAKELONG(S(8), S(8)));
+        SetWindowSubclass(c, inputSubProc, 2, 0);
         return c;
     };
     HWND oidEd = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"",
         WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL, 0, 0, 10, 10,
         hwnd, (HMENU)ED_ORDERID, GetModuleHandleW(nullptr), nullptr);
     SendMessageW(oidEd, WM_SETFONT, (WPARAM)fBody, TRUE);
+    SendMessageW(oidEd, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, MAKELONG(S(8), S(8)));
+    SetWindowSubclass(oidEd, inputSubProc, 2, 0);
     ed(L"BUTTON", L"Product is Live", BS_AUTOCHECKBOX | WS_TABSTOP, ED_LIVE, fBodyBold);
     ed(L"STATIC", L"Selling Price", SS_LEFT, ED_LBL_PRICE, fBodyBold);
     HWND priceEd = numEdit(ED_PRICE);
@@ -1705,6 +2796,8 @@ static void openEditor(const Product* existing) {
         WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_MULTILINE | ES_AUTOVSCROLL | WS_VSCROLL,
         0, 0, 10, 10, hwnd, (HMENU)ED_DESC, GetModuleHandleW(nullptr), nullptr);
     SendMessageW(descEd, WM_SETFONT, (WPARAM)fBody, TRUE);
+    SendMessageW(descEd, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, MAKELONG(S(8), S(8)));
+    SetWindowSubclass(descEd, inputSubProc, 2, 0);
     ed(L"BUTTON", existing ? L"Save Changes" : L"Add Product", BS_OWNERDRAW | WS_TABSTOP, ED_SAVE, fBodyBold);
     ed(L"BUTTON", L"Cancel", BS_OWNERDRAW | WS_TABSTOP, ED_CANCEL, fBodyBold);
     ed(L"BUTTON", L"Delete Product", BS_OWNERDRAW | WS_TABSTOP, ED_DELETE, fBodyBold);
@@ -1754,6 +2847,28 @@ static void openEditor(const Product* existing) {
 }
 static void handleEditorDone(EditorState* state) {
     std::unique_ptr<EditorState> guard(state);
+#ifdef A1_DEMO_MODE
+    if (state->action == 1) {
+        Json j;
+        if (parseJson(state->bodyUtf8, j)) {
+            Product pr = productFromJson(j);
+            pr.id = state->productId > 0 ? state->productId : 900 + (long long)g_products.size();
+            pr.sku = orderIdOf(pr);
+            bool replaced = false;
+            for (auto& q : g_products) if (q.id == pr.id) { q = pr; replaced = true; }
+            if (!replaced) g_products.insert(g_products.begin(), pr);
+            g_thumbs.erase(pr.id);
+        }
+        setText(ID_STATUS, L"Demo: product saved.");
+        g_tab = 1; applyTab();
+    } else if (state->action == 2) {
+        g_products.erase(std::remove_if(g_products.begin(), g_products.end(),
+            [&](const Product& q){ return q.id == state->productId; }), g_products.end());
+        setText(ID_STATUS, L"Demo: product deleted.");
+        applyTab();
+    }
+    return;
+#endif
     if (state->action == 1) {
         setBusy(true, state->productId > 0 ? L"Saving product..." : L"Adding product...");
         Job* job = new Job(); job->kind = JOB_SAVE;
@@ -1781,9 +2896,18 @@ struct FolderDlgState {
 static FolderDlgState* g_folderDlg = nullptr;
 static DWORD WINAPI folderCreateThread(LPVOID param) {
     FolderDlgState* st = (FolderDlgState*)param;
+#ifdef A1_DEMO_MODE
+    st->res.status = 201;
+    wstring body = L"{\"ok\":true,\"folder\":{\"id\":99,\"name\":\"" +
+        jsonEscape(st->name) + L"\",\"section\":\"" + st->section + L"\"}}";
+    st->res.body = wideToUtf8(body);
+    PostMessageW(st->hwnd, WM_FOLDER_DONE, 0, 0);
+    return 0;
+#else
     wstring body = L"{\"name\":\"" + jsonEscape(st->name) +
                    L"\",\"section\":\"" + st->section + L"\"}";
     st->res = httpRequest(L"POST", L"/api/admin/folders", wideToUtf8(body), g_token);
+#endif
     PostMessageW(st->hwnd, WM_FOLDER_DONE, 0, 0);
     return 0;
 }
@@ -1812,6 +2936,18 @@ static LRESULT CALLBACK folderDlgProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             PAINTSTRUCT ps; HDC dc = BeginPaint(hwnd, &ps);
             RECT rc; GetClientRect(hwnd, &rc);
             FillRect(dc, &rc, g_brBg);
+            Gdiplus::Graphics g(dc);
+            g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+            Gdiplus::RectF hdr(0, 0, (float)rc.right, (float)S(58));
+            Gdiplus::LinearGradientBrush hb(hdr, gpCol(P().sidebarTop), gpCol(P().sidebarBottom), 20.0f);
+            g.FillRectangle(&hb, hdr);
+            if (g_logoBmp) {
+                float sz = (float)S(42);
+                Gdiplus::RectF lr((float)rc.right - S(62), (float)S(8), sz, sz);
+                Gdiplus::SolidBrush wb(Gdiplus::Color(255,255,255,255));
+                fillRound(g, lr, (float)S(12), wb);
+                g.DrawImage(g_logoBmp, lr.X + 3, lr.Y + 3, sz - 6, sz - 6);
+            }
             EndPaint(hwnd, &ps);
             return 0;
         }
@@ -1820,7 +2956,11 @@ static LRESULT CALLBACK folderDlgProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             HDC dc = (HDC)wp;
             SetBkMode(dc, TRANSPARENT);
             int id = GetDlgCtrlID((HWND)lp);
-            SetTextColor(dc, id == FD_TITLE ? P().text : (id == FD_ERROR ? P().red : P().muted));
+            if (id == FD_TITLE) {
+                SetTextColor(dc, RGB(255,255,255));
+                return (LRESULT)GetStockObject(NULL_BRUSH);
+            }
+            SetTextColor(dc, id == FD_ERROR ? P().red : P().text);
             return (LRESULT)g_brBg;
         }
         case WM_CTLCOLOREDIT: {
@@ -1835,13 +2975,16 @@ static LRESULT CALLBACK folderDlgProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             wstring text = getText(di->hwndItem);
             bool pressed = (di->itemState & ODS_SELECTED) != 0;
             bool disabled = (di->itemState & ODS_DISABLED) != 0;
+            bool hover = isHover(di->hwndItem) && !disabled;
             if (di->CtlID == FD_CREATE)
                 drawRoundButton(di->hDC, di->rcItem,
                     disabled ? P().border : (pressed ? P().primaryDark : P().primary),
-                    RGB(255,255,255), text, fBodyBold, P().bg);
+                    RGB(255,255,255), text, fBodyBold, P().bg, false, IC_FOLDER,
+                    hover, pressed, !disabled);
             else
                 drawRoundButton(di->hDC, di->rcItem, pressed ? P().border : P().soft,
-                    g_dark ? RGB(255,156,203) : P().primaryDark, text, fBodyBold, P().bg);
+                    g_dark ? RGB(255,156,203) : P().primaryDark, text, fBodyBold, P().bg,
+                    false, -1, hover, pressed);
             return TRUE;
         }
         case WM_FOLDER_DONE: {
@@ -1946,10 +3089,12 @@ static void openFolderDialog(HWND owner, bool fromEditor, const wstring& default
     st->hwnd = hwnd;
     auto fd = [&](const wchar_t* cls, const wchar_t* text, DWORD style, int id, HFONT font,
                   int cx, int cy, int cw2, int ch) {
-        HWND c = CreateWindowExW(0, cls, text, WS_CHILD | WS_VISIBLE | style,
+        HWND c = CreateWindowExW(0, cls, text, WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | style,
             S(cx), S(cy), S(cw2), S(ch), hwnd, (HMENU)(INT_PTR)id,
             GetModuleHandleW(nullptr), nullptr);
         if (font) SendMessageW(c, WM_SETFONT, (WPARAM)font, TRUE);
+        if (wcscmp(cls, L"BUTTON") == 0 && (style & BS_OWNERDRAW))
+            SetWindowSubclass(c, hoverSubProc, 1, 0);
         return c;
     };
     fd(L"STATIC", L"Create New Folder", SS_LEFT, FD_TITLE, fHeading, 28, 22, 404, 34);
@@ -1958,6 +3103,8 @@ static void openFolderDialog(HWND owner, bool fromEditor, const wstring& default
         WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL, S(28), S(94), S(404), S(36),
         hwnd, (HMENU)FD_NAME, GetModuleHandleW(nullptr), nullptr);
     SendMessageW(nameEd, WM_SETFONT, (WPARAM)fBody, TRUE);
+    SendMessageW(nameEd, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, MAKELONG(S(8), S(8)));
+    SetWindowSubclass(nameEd, inputSubProc, 2, 0);
     SendMessageW(nameEd, EM_SETCUEBANNER, TRUE, (LPARAM)L"e.g. Bags");
     SendMessageW(nameEd, EM_SETLIMITTEXT, 60, 0);
     fd(L"STATIC", L"Section - where should this folder appear?", SS_LEFT, FD_LBL_SECTION,
@@ -1992,6 +3139,14 @@ static void doLogin() {
         return;
     }
     setText(ID_LOGIN_ERROR, L"");
+#ifdef A1_DEMO_MODE
+    (void)pass;
+    loadDemoData();
+    SetWindowTextW(ctl(ID_LOGIN_PASS), L"");
+    showMain();
+    setText(ID_STATUS, L"Demo data (test build)");
+    return;
+#endif
     setBusy(true, L"Signing in...");
     Job* job = new Job();
     job->kind = JOB_LOGIN; job->identifier = id; job->password = pass;
@@ -2016,6 +3171,10 @@ static void doSignOut() {
     SendMessageW(ctl(ID_PROD_SECTION), CB_SETCURSEL, 0, 0);
     showLogin();
     setText(ID_LOGIN_ERROR, L"You have been signed out.");
+#ifdef A1_DEMO_MODE
+    (void)token;
+    return;
+#endif
     // best-effort server logout in background
     struct Arg { wstring token; };
     auto* arg = new Arg{ token };
@@ -2026,33 +3185,32 @@ static void doSignOut() {
     }, arg, 0, nullptr);
     if (t) CloseHandle(t); else delete arg;
 }
-static const Product* selectedProduct(HWND lv) {
-    int sel = ListView_GetNextItem(lv, -1, LVNI_SELECTED);
-    if (sel < 0) return nullptr;
-    LVITEMW item{}; item.mask = LVIF_PARAM; item.iItem = sel;
-    if (!ListView_GetItem(lv, &item)) return nullptr;
-    for (auto& p : g_products) if (p.id == (long long)item.lParam) return &p;
+static const Product* selectedProduct() {
+    long long id = gridSelectedId(ID_PROD_LIST);
+    if (id < 0) return nullptr;
+    for (auto& pr : g_products) if (pr.id == id) return &pr;
     return nullptr;
 }
 static void createControls(HWND hwnd) {
-    // login
+    // ---- login (split hero + form card; panels are click-through, inputs on top)
+    mk(hwnd, L"A1Panel", L"", 0, ID_LOGIN_HERO, nullptr);
+    if (PanelData* pd = panelData(ID_LOGIN_HERO)) pd->kind = PK_LOGIN_HERO;
     mk(hwnd, L"A1Panel", L"", 0, ID_LOGIN_CARD, nullptr);
-    if (PanelData* pd = (PanelData*)GetWindowLongPtrW(ctl(ID_LOGIN_CARD), GWLP_USERDATA)) pd->logo = true;
-    HWND title = mkStatic(hwnd, L"A1 Decoration", ID_LOGIN_TITLE, fTitle, SS_CENTER);
-    (void)title;
-    mkStatic(hwnd, L"Admin Panel", ID_LOGIN_SUB, fBody, SS_CENTER);
+    if (PanelData* pd = panelData(ID_LOGIN_CARD)) pd->kind = PK_LOGIN_CARD;
+    mkStatic(hwnd, L"Welcome back", ID_LOGIN_TITLE, fTitle);
+    mkStatic(hwnd, L"Sign in to manage your A1 Decoration store.", ID_LOGIN_SUB, fBody);
     mkStatic(hwnd, L"Username", ID_LOGIN_LBL_USER, fBodyBold);
     mkEdit(hwnd, ID_LOGIN_USER);
     mkStatic(hwnd, L"Password", ID_LOGIN_LBL_PASS, fBodyBold);
     mkEdit(hwnd, ID_LOGIN_PASS, ES_PASSWORD);
-    mk(hwnd, L"BUTTON", L"Show password", BS_AUTOCHECKBOX | WS_TABSTOP, ID_LOGIN_SHOW, fBody);
-    mk(hwnd, L"BUTTON", L"Remember me", BS_AUTOCHECKBOX | WS_TABSTOP, ID_LOGIN_REMEMBER, fBody);
+    mkButton(hwnd, L"Show", ID_LOGIN_SHOW); // eye toggle button
+    mk(hwnd, L"BUTTON", L"Remember me on this PC", BS_AUTOCHECKBOX | WS_TABSTOP, ID_LOGIN_REMEMBER, fBody);
     mkStatic(hwnd, L"", ID_LOGIN_ERROR, fBodyBold);
     mkButton(hwnd, L"Sign In", ID_LOGIN_BTN);
-    mkStatic(hwnd, L"a1decor.pages.dev", ID_LOGIN_FOOTER, fSmall, SS_CENTER);
+    mkStatic(hwnd, L"Secure admin access  \u00B7  a1decor.pages.dev", ID_LOGIN_FOOTER, fSmall, SS_CENTER);
     SendMessageW(ctl(ID_LOGIN_USER), EM_SETCUEBANNER, TRUE, (LPARAM)L"Admin username");
     SendMessageW(ctl(ID_LOGIN_PASS), EM_SETCUEBANNER, TRUE, (LPARAM)L"Password");
-    // sidebar nav
+    // ---- sidebar nav
     mkButton(hwnd, L"Dashboard", ID_NAV_DASH);
     mkButton(hwnd, L"Products", ID_NAV_PRODUCTS);
     mkButton(hwnd, L"Folders", ID_NAV_FOLDERS);
@@ -2061,61 +3219,76 @@ static void createControls(HWND hwnd) {
     mkButton(hwnd, L"Sign Out", ID_SIGNOUT);
     mkButton(hwnd, L"Refresh", ID_REFRESH);
     mkStatic(hwnd, L"", ID_STATUS, fSmall);
-    // dashboard
+    // ---- dashboard
+    mk(hwnd, L"A1Panel", L"", 0, ID_DASH_HERO, nullptr);
+    if (PanelData* pd = panelData(ID_DASH_HERO)) pd->kind = PK_HERO;
     mkStatic(hwnd, L"Store Dashboard", ID_DASH_HEADING, fHeading);
     mkStatic(hwnd, L"", ID_DASH_SUB, fBody);
+    mkStatic(hwnd, L"", ID_DASH_WARN, fBodyBold);
     int statIds[] = { ID_STAT_0, ID_STAT_1, ID_STAT_2, ID_STAT_3, ID_STAT_4, ID_STAT_5 };
     for (int id : statIds) mk(hwnd, L"A1Panel", L"", 0, id, nullptr);
-    mkStatic(hwnd, L"", ID_DASH_WARN, fBodyBold);
+    mkStatic(hwnd, L"Choose Section", ID_DASH_CHOOSE_LABEL, fCardTitle);
+    mkButton(hwnd, L"Products", ID_DASH_SECTION_PRODUCTS);
+    mkButton(hwnd, L"Decoration", ID_DASH_SECTION_DECORATION);
     mkButton(hwnd, L"Low Stock", ID_DASH_LOW);
     mkButton(hwnd, L"Out of Stock", ID_DASH_OUT);
-    mkButton(hwnd, L"+  Add New Product", ID_DASH_ADD);
-    mkStatic(hwnd, L"Recent Products", ID_DASH_RECENT_LABEL, fBodyBold);
-    // products
-    mkStatic(hwnd, L"Products", ID_PROD_HEADING, fHeading);
+    mkButton(hwnd, L"Add New Product", ID_DASH_ADD);
+    mkStatic(hwnd, L"Recent Products", ID_DASH_RECENT_LABEL, fCardTitle);
+    // ---- products
+    mkStatic(hwnd, L"All Products", ID_PROD_HEADING, fHeading);
+    mkStatic(hwnd, L"", ID_PROD_SUB, fBody);
     mkEdit(hwnd, ID_PROD_SEARCH);
-    SendMessageW(ctl(ID_PROD_SEARCH), EM_SETCUEBANNER, TRUE, (LPARAM)L"Search products or Order ID");
-    HWND section = mk(hwnd, L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_TABSTOP | WS_VSCROLL, ID_PROD_SECTION, fBody);
-    SendMessageW(section, CB_ADDSTRING, 0, (LPARAM)L"All");
+    SendMessageW(ctl(ID_PROD_SEARCH), EM_SETCUEBANNER, TRUE, (LPARAM)L"Search name, category or Order ID");
+    HWND section = mkCombo(hwnd, ID_PROD_SECTION);
+    SendMessageW(section, CB_ADDSTRING, 0, (LPARAM)L"All Sections");
     SendMessageW(section, CB_ADDSTRING, 0, (LPARAM)L"Products");
     SendMessageW(section, CB_ADDSTRING, 0, (LPARAM)L"Decoration");
     SendMessageW(section, CB_SETCURSEL, 0, 0);
-    HWND cat = mk(hwnd, L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_TABSTOP | WS_VSCROLL, ID_PROD_CATEGORY, fBody);
+    HWND cat = mkCombo(hwnd, ID_PROD_CATEGORY);
     SendMessageW(cat, CB_ADDSTRING, 0, (LPARAM)L"All Categories");
     SendMessageW(cat, CB_SETCURSEL, 0, 0);
-    mkButton(hwnd, L"+  Add New Product", ID_PROD_ADD);
+    HWND sort = mkCombo(hwnd, ID_PROD_SORT);
+    SendMessageW(sort, CB_ADDSTRING, 0, (LPARAM)L"Sort: Default");
+    SendMessageW(sort, CB_ADDSTRING, 0, (LPARAM)L"Sort: Name A-Z");
+    SendMessageW(sort, CB_ADDSTRING, 0, (LPARAM)L"Sort: Price Low-High");
+    SendMessageW(sort, CB_ADDSTRING, 0, (LPARAM)L"Sort: Price High-Low");
+    SendMessageW(sort, CB_ADDSTRING, 0, (LPARAM)L"Sort: Stock Low First");
+    SendMessageW(sort, CB_SETCURSEL, 0, 0);
+    mkButton(hwnd, L"Add New Product", ID_PROD_ADD);
     mkButton(hwnd, L"Edit Product", ID_PROD_EDIT);
     mkButton(hwnd, L"Delete", ID_PROD_DELETE);
     mkStatic(hwnd, L"", ID_PROD_COUNT, fBody);
     mkButton(hwnd, L"Show All Products", ID_PROD_STOCK_CLEAR);
-    // folders / customers
+    // ---- folders / customers
     mkStatic(hwnd, L"Category Folders", ID_FOLDER_HEADING, fHeading);
-    mkStatic(hwnd, L"Double-click a folder to manage only the products inside it.", ID_FOLDER_SUB, fBody);
-    mkButton(hwnd, L"+  Add New Folder", ID_FOLDER_ADD);
+    mkStatic(hwnd, L"Select a folder card, or double-click it to manage only the products inside.",
+             ID_FOLDER_SUB, fBody);
+    mkButton(hwnd, L"Add New Folder", ID_FOLDER_ADD);
     mkButton(hwnd, L"Delete Folder", ID_FOLDER_DELETE);
     mkStatic(hwnd, L"Customers", ID_CUST_HEADING, fHeading);
     mkStatic(hwnd, L"", ID_CUST_SUB, fBody);
     mkButton(hwnd, L"WhatsApp Customer", ID_CUST_WHATSAPP);
     mk(hwnd, L"A1Panel", L"", 0, ID_CUST_MONTH_CARD, nullptr);
-    mkStatic(hwnd, L"Monthly Logins", ID_CUST_MONTH_TITLE, fBodyBold);
+    mkStatic(hwnd, L"Monthly Logins", ID_CUST_MONTH_TITLE, fCardTitle);
     mkStatic(hwnd, L"Owner and Developer sign-ins for the selected month.", ID_CUST_MONTH_SUB, fBody);
     mkButton(hwnd, L"This Month", ID_CUST_MONTH_THIS);
     mkButton(hwnd, L"Previous Month", ID_CUST_MONTH_PREV);
     mkStatic(hwnd, L"", ID_CUST_MONTH_HEADING, fHeading);
     mkStatic(hwnd, L"", ID_CUST_MONTH_DETAILS, fBody);
-    // settings
+    // ---- settings
     mkStatic(hwnd, L"Settings", ID_SET_HEADING, fHeading);
     mk(hwnd, L"A1Panel", L"", 0, ID_SET_CARD, nullptr);
+    mk(hwnd, L"A1Panel", L"", 0, ID_SET_APP_CARD, nullptr);
     mkStatic(hwnd, L"", ID_SET_NAME, fHeading);
     mkStatic(hwnd, L"", ID_SET_TYPE, fBody);
     mkStatic(hwnd, L"", ID_SET_DETAILS, fBody);
     mkStatic(hwnd, L"Dark Mode", ID_SET_LBL_DARK, fBodyBold);
-    mk(hwnd, L"BUTTON", L"On", BS_AUTOCHECKBOX | WS_TABSTOP, ID_SET_DARK, fBody);
+    mkButton(hwnd, L"Off", ID_SET_DARK); // toggle switch button
     mkButton(hwnd, L"Open Live Store", ID_SET_STORE);
     mkButton(hwnd, L"Refresh Data", ID_SET_REFRESH);
     mkButton(hwnd, L"Sign Out", ID_SET_SIGNOUT);
     mk(hwnd, L"A1Panel", L"", 0, ID_SET_PASS_CARD, nullptr);
-    mkStatic(hwnd, L"Change Password", ID_SET_PASS_TITLE, fBodyBold);
+    mkStatic(hwnd, L"Change Password", ID_SET_PASS_TITLE, fCardTitle);
     mkStatic(hwnd, L"Owner can change their own password here.", ID_SET_PASS_SUB, fBody);
     mkStatic(hwnd, L"Current Password", ID_SET_PASS_LBL_CUR, fBodyBold);
     mkEdit(hwnd, ID_SET_PASS_CUR, ES_PASSWORD);
@@ -2123,41 +3296,29 @@ static void createControls(HWND hwnd) {
     mkEdit(hwnd, ID_SET_PASS_NEW, ES_PASSWORD);
     mkStatic(hwnd, L"Confirm New Password", ID_SET_PASS_LBL_CONFIRM, fBodyBold);
     mkEdit(hwnd, ID_SET_PASS_CONFIRM, ES_PASSWORD);
+    mkButton(hwnd, L"Show", ID_SET_PASS_EYE);
     mkStatic(hwnd, L"", ID_SET_PASS_MSG, fBodyBold);
     mkButton(hwnd, L"Change Password", ID_SET_PASS_BTN);
     mkStatic(hwnd, L"", ID_SET_VERSION, fSmall);
     setText(ID_SET_VERSION, kVersionText);
-    // listviews
-    auto makeList = [&](int id, const vector<std::pair<const wchar_t*, int>>& cols) {
-        HWND lv = CreateWindowExW(0, WC_LISTVIEWW, L"",
-            WS_CHILD | WS_TABSTOP | LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS,
-            0, 0, 10, 10, hwnd, (HMENU)(INT_PTR)id, GetModuleHandleW(nullptr), nullptr);
-        SendMessageW(lv, WM_SETFONT, (WPARAM)fBody, TRUE);
-        styleList(lv);
-        for (size_t i = 0; i < cols.size(); i++) {
-            LVCOLUMNW col{};
-            col.mask = LVCF_TEXT | LVCF_WIDTH;
-            col.pszText = (LPWSTR)cols[i].first;
-            col.cx = S(cols[i].second);
-            ListView_InsertColumn(lv, (int)i, &col);
-        }
-        return lv;
+    // ---- card grids (replace the old plain tables)
+    auto makeGrid = [&](int id, int mode) {
+        HWND h = CreateWindowExW(0, L"A1Grid", L"",
+            WS_CHILD | WS_CLIPSIBLINGS | WS_TABSTOP | WS_VSCROLL, 0, 0, 10, 10,
+            hwnd, (HMENU)(INT_PTR)id, GetModuleHandleW(nullptr), nullptr);
+        if (GridData* d = gridData(h)) d->mode = mode;
+        return h;
     };
-    vector<std::pair<const wchar_t*, int>> prodCols = {
-        {L"Product", 300}, {L"Category", 170}, {L"Order ID", 110}, {L"Section", 110},
-        {L"Price", 90}, {L"MRP", 90}, {L"Stock", 70}, {L"Status", 90} };
-    makeList(ID_DASH_LIST, prodCols);
-    makeList(ID_PROD_LIST, prodCols);
-    makeList(ID_FOLDER_LIST, { {L"Folder", 420}, {L"Section", 160}, {L"Items", 140} });
-    makeList(ID_CUST_LIST, { {L"Customer", 320}, {L"Mobile", 200}, {L"Joined", 160} });
+    makeGrid(ID_DASH_LIST, 1);
+    makeGrid(ID_PROD_LIST, 0);
+    makeGrid(ID_FOLDER_LIST, 2);
+    makeGrid(ID_CUST_LIST, 3);
 }
 static void applyThemeToControls() {
     rebuildBrushes();
-    int lists[] = { ID_DASH_LIST, ID_PROD_LIST, ID_FOLDER_LIST, ID_CUST_LIST };
-    for (int id : lists) styleList(ctl(id));
-    InvalidateRect(g_main, nullptr, TRUE);
+    InvalidateRect(g_main, nullptr, FALSE);
     EnumChildWindows(g_main, [](HWND child, LPARAM) -> BOOL {
-        InvalidateRect(child, nullptr, TRUE);
+        InvalidateRect(child, nullptr, FALSE);
         return TRUE;
     }, 0);
 }
@@ -2213,8 +3374,8 @@ static LRESULT CALLBACK mainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             else if (id == ID_CUST_MONTH_HEADING) color = g_dark ? RGB(255,156,203) : P().primaryDark;
             else if (id == ID_DASH_SUB || id == ID_FOLDER_SUB || id == ID_CUST_SUB ||
                      id == ID_STATUS || id == ID_LOGIN_SUB || id == ID_LOGIN_FOOTER ||
-                     id == ID_PROD_COUNT || id == ID_SET_TYPE || id == ID_SET_VERSION ||
-                     id == ID_CUST_MONTH_SUB || id == ID_SET_PASS_SUB)
+                     id == ID_PROD_COUNT || id == ID_PROD_SUB || id == ID_SET_TYPE ||
+                     id == ID_SET_VERSION || id == ID_CUST_MONTH_SUB || id == ID_SET_PASS_SUB)
                 color = P().muted;
             SetTextColor(dc, color);
             // login/settings card children sit on card color
@@ -2245,111 +3406,261 @@ static LRESULT CALLBACK mainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             wstring text = getText(di->hwndItem);
             bool pressed = (di->itemState & ODS_SELECTED) != 0;
             bool disabled = (di->itemState & ODS_DISABLED) != 0;
-            if (isNavId(id)) {
-                bool active = navTabForId(id) == g_tab;
+            bool hover = isHover(di->hwndItem) && !disabled;
+            RECT rc = di->rcItem;
+            auto sidebarCorner = [&]() {
                 RECT wr; GetWindowRect(di->hwndItem, &wr);
                 POINT pt{ wr.left, wr.top }; ScreenToClient(hwnd, &pt);
                 RECT client; GetClientRect(hwnd, &client);
                 double t = client.bottom ? (double)(pt.y + (wr.bottom - wr.top) / 2) / client.bottom : 0;
-                COLORREF corner = lerpColor(P().sidebarTop, P().sidebarBottom, t);
-                if (active)
-                    drawRoundButton(di->hDC, di->rcItem, RGB(255,255,255), P().primaryDark, text, fNav, corner);
-                else
-                    drawRoundButton(di->hDC, di->rcItem, pressed ? lerpColor(corner, RGB(255,255,255), 0.25) : corner,
-                                    RGB(255,255,255), text, fNav, corner);
+                return lerpColor(P().sidebarTop, P().sidebarBottom, t);
+            };
+            if (isNavId(id)) {
+                bool active = navTabForId(id) == g_tab;
+                COLORREF corner = sidebarCorner();
+                HBRUSH bg = CreateSolidBrush(corner); FillRect(di->hDC, &rc, bg); DeleteObject(bg);
+                Gdiplus::Graphics g(di->hDC);
+                g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+                g.SetTextRenderingHint(Gdiplus::TextRenderingHintClearTypeGridFit);
+                Gdiplus::RectF r((float)rc.left + 1, (float)rc.top + 1,
+                                 (float)(rc.right - rc.left) - 2, (float)(rc.bottom - rc.top) - 2);
+                if (active) {
+                    Gdiplus::SolidBrush wb(Gdiplus::Color(255,255,255,255));
+                    fillRound(g, r, r.Height / 2, wb);
+                } else if (hover || pressed) {
+                    Gdiplus::SolidBrush hb(Gdiplus::Color(pressed ? 90 : 56, 255, 255, 255));
+                    fillRound(g, r, r.Height / 2, hb);
+                }
+                COLORREF tc = active ? P().primaryDark : RGB(255,255,255);
+                drawIcon(g, navIconForId(id),
+                         Gdiplus::RectF(r.X + S(20), r.Y + (r.Height - S(22)) / 2, (float)S(22), (float)S(22)),
+                         gpCol(tc), 2.1f);
+                gpText(g, text, 13, true,
+                       Gdiplus::RectF(r.X + S(56), r.Y, r.Width - S(64), r.Height), gpCol(tc));
+                if ((di->itemState & ODS_FOCUS) && !active)
+                    strokeRound(g, r, r.Height / 2, Gdiplus::Color(160,255,255,255), 1.6f);
                 return TRUE;
             }
             if (id == ID_SIGNOUT) {
-                RECT wr; GetWindowRect(di->hwndItem, &wr);
-                POINT pt{ wr.left, wr.top }; ScreenToClient(hwnd, &pt);
-                RECT client; GetClientRect(hwnd, &client);
-                double t = client.bottom ? (double)(pt.y + (wr.bottom - wr.top) / 2) / client.bottom : 0;
-                COLORREF corner = lerpColor(P().sidebarTop, P().sidebarBottom, t);
-                drawRoundButton(di->hDC, di->rcItem, RGB(255,255,255), P().primaryDark, text, fBodyBold, corner);
+                drawRoundButton(di->hDC, rc, RGB(255,255,255), P().primaryDark, text,
+                                fBodyBold, sidebarCorner(), false, IC_LOGOUT, hover, pressed);
                 return TRUE;
             }
-            bool onCard = id == ID_LOGIN_BTN || id == ID_CUST_MONTH_THIS ||
-                          id == ID_CUST_MONTH_PREV || id == ID_SET_PASS_BTN;
+            bool onCard = id == ID_LOGIN_BTN || id == ID_LOGIN_SHOW || id == ID_CUST_MONTH_THIS ||
+                          id == ID_CUST_MONTH_PREV || id == ID_SET_PASS_BTN || id == ID_SET_PASS_EYE ||
+                          id == ID_SET_DARK;
             COLORREF corner = onCard ? P().card : P().bg;
+            if (id == ID_DASH_SECTION_PRODUCTS || id == ID_DASH_SECTION_DECORATION) {
+                bool deco = id == ID_DASH_SECTION_DECORATION;
+                long long count = deco ? stDecoration
+                    : (g_hasStats ? stProductItems : (long long)g_products.size() - stDecoration);
+                HBRUSH bg = CreateSolidBrush(P().bg); FillRect(di->hDC, &rc, bg); DeleteObject(bg);
+                Gdiplus::Graphics g(di->hDC);
+                g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+                g.SetTextRenderingHint(Gdiplus::TextRenderingHintClearTypeGridFit);
+                Gdiplus::RectF r((float)rc.left + S(2), (float)rc.top + S(2),
+                                 (float)(rc.right - rc.left) - S(4), (float)(rc.bottom - rc.top) - S(4));
+                cardShadow(g, r, r.Height / 2);
+                if (deco) gradFill(g, r, r.Height / 2, P().primary, P().primaryDark, 20.0f);
+                else {
+                    Gdiplus::SolidBrush cb(gpCol(P().card)); fillRound(g, r, r.Height / 2, cb);
+                    strokeRound(g, r, r.Height / 2,
+                                gpCol(hover ? P().primary : P().border), hover ? 2.0f : 1.2f);
+                }
+                COLORREF tc = deco ? RGB(255,255,255) : P().text;
+                COLORREF mc = deco ? RGB(255,225,242) : P().muted;
+                Gdiplus::RectF ir(r.X + S(18), r.Y + (r.Height - S(42)) / 2, (float)S(42), (float)S(42));
+                Gdiplus::SolidBrush ib(deco ? Gdiplus::Color(56,255,255,255)
+                                            : gpCol(lerpColor(P().primary, RGB(255,255,255), 0.84)));
+                fillRound(g, ir, (float)S(21), ib);
+                drawIcon(g, deco ? IC_HEART : IC_BOX,
+                         Gdiplus::RectF(ir.X + S(10), ir.Y + S(10), (float)S(22), (float)S(22)),
+                         gpCol(deco ? RGB(255,255,255) : P().primaryDark), 2.1f);
+                gpText(g, deco ? L"Decoration" : L"Products", 15, true,
+                       Gdiplus::RectF(r.X + S(74), r.Y + S(10), r.Width - S(150), (float)S(26)), gpCol(tc));
+                gpText(g, std::to_wstring(count) + L" items  \u00B7  tap to open", 11.5f, false,
+                       Gdiplus::RectF(r.X + S(74), r.Y + S(36), r.Width - S(150), (float)S(20)), gpCol(mc));
+                gpText(g, L"\u203A", 22, true,
+                       Gdiplus::RectF(r.X + r.Width - S(48), r.Y, (float)S(32), r.Height),
+                       gpCol(mc), Gdiplus::StringAlignmentCenter);
+                return TRUE;
+            }
             if (id == ID_DASH_LOW || id == ID_DASH_OUT) {
                 bool low = id == ID_DASH_LOW;
-                COLORREF fill = low ? (g_dark ? RGB(74,48,16) : RGB(255,243,224))
-                                    : (g_dark ? RGB(74,22,22) : RGB(255,232,232));
-                COLORREF tc = low ? (g_dark ? RGB(255,190,90) : RGB(180,95,0))
+                long long count = low ? g_lowCount : g_outCount;
+                HBRUSH bg = CreateSolidBrush(P().bg); FillRect(di->hDC, &rc, bg); DeleteObject(bg);
+                Gdiplus::Graphics g(di->hDC);
+                g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+                g.SetTextRenderingHint(Gdiplus::TextRenderingHintClearTypeGridFit);
+                Gdiplus::RectF r((float)rc.left + S(2), (float)rc.top + S(2),
+                                 (float)(rc.right - rc.left) - S(4), (float)(rc.bottom - rc.top) - S(4));
+                cardShadow(g, r, (float)S(20));
+                COLORREF fill = low ? (g_dark ? RGB(74,48,16) : RGB(255,246,230))
+                                    : (g_dark ? RGB(74,22,22) : RGB(255,238,238));
+                COLORREF tc = low ? (g_dark ? RGB(255,190,90) : RGB(176,92,0))
                                   : (g_dark ? RGB(255,140,130) : P().red);
-                drawRoundButton(di->hDC, di->rcItem, pressed ? P().border : fill,
-                                tc, text, fBodyBold, P().bg, true);
+                Gdiplus::SolidBrush cb(gpCol(fill)); fillRound(g, r, (float)S(20), cb);
+                strokeRound(g, r, (float)S(20),
+                            gpCol(hover ? tc : lerpColor(tc, RGB(255,255,255), 0.55)), hover ? 2.0f : 1.2f);
+                drawIcon(g, IC_WARN,
+                         Gdiplus::RectF(r.X + S(18), r.Y + (r.Height - S(30)) / 2, (float)S(30), (float)S(30)),
+                         gpCol(tc), 2.2f);
+                gpText(g, std::to_wstring(count), 21, true,
+                       Gdiplus::RectF(r.X + S(62), r.Y + S(6), (float)S(80), (float)S(32)), gpCol(tc));
+                gpText(g, low ? L"Low Stock (1-5 left) \u2014 tap to view"
+                              : L"Out of Stock \u2014 tap to view", 12, true,
+                       Gdiplus::RectF(r.X + S(62), r.Y + S(36), r.Width - S(78), (float)S(20)), gpCol(tc));
+                return TRUE;
+            }
+            if (id == ID_LOGIN_SHOW || id == ID_SET_PASS_EYE) {
+                bool showing = id == ID_LOGIN_SHOW ? g_showLoginPass : g_showSetPass;
+                drawRoundButton(di->hDC, rc, P().soft,
+                                g_dark ? RGB(255,156,203) : P().primaryDark,
+                                showing ? L"Hide" : L"Show", fBodyBold, corner, true,
+                                showing ? IC_EYE_OFF : IC_EYE, hover, pressed);
+                return TRUE;
+            }
+            if (id == ID_SET_DARK) {
+                HBRUSH bg = CreateSolidBrush(P().card); FillRect(di->hDC, &rc, bg); DeleteObject(bg);
+                Gdiplus::Graphics g(di->hDC);
+                g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+                g.SetTextRenderingHint(Gdiplus::TextRenderingHintClearTypeGridFit);
+                Gdiplus::RectF track((float)rc.left + S(2), (float)rc.top + S(6),
+                                     (float)S(58), (float)(rc.bottom - rc.top) - S(12));
+                if (g_dark) gradFill(g, track, track.Height / 2, P().primary, P().primaryDark, 20.0f);
+                else {
+                    Gdiplus::SolidBrush tb(gpCol(P().soft)); fillRound(g, track, track.Height / 2, tb);
+                    strokeRound(g, track, track.Height / 2, gpCol(P().border), 1.2f);
+                }
+                float knob = track.Height - S(6);
+                float kx = g_dark ? track.X + track.Width - knob - S(3) : track.X + S(3);
+                Gdiplus::SolidBrush kb(Gdiplus::Color(255,255,255,255));
+                g.FillEllipse(&kb, kx, track.Y + S(3), knob, knob);
+                drawIcon(g, IC_MOON, Gdiplus::RectF(kx + knob * 0.24f, track.Y + S(3) + knob * 0.24f,
+                                                    knob * 0.52f, knob * 0.52f),
+                         gpCol(P().primaryDark), 1.8f);
+                gpText(g, g_dark ? L"On" : L"Off", 12.5f, true,
+                       Gdiplus::RectF(track.X + track.Width + S(10), (float)rc.top,
+                                      (float)(rc.right - rc.left) - track.Width - S(14),
+                                      (float)(rc.bottom - rc.top)),
+                       gpCol(P().text));
                 return TRUE;
             }
             if (id == ID_CUST_MONTH_THIS || id == ID_CUST_MONTH_PREV) {
                 bool active = (id == ID_CUST_MONTH_THIS) == (g_monthlyPeriod == 0);
                 if (active)
-                    drawRoundButton(di->hDC, di->rcItem, pressed ? P().primaryDark : P().primary,
-                                    RGB(255,255,255), text, fBodyBold, corner);
+                    drawRoundButton(di->hDC, rc, pressed ? P().primaryDark : P().primary,
+                                    RGB(255,255,255), text, fBodyBold, corner, false, -1,
+                                    hover, pressed, true);
                 else
-                    drawRoundButton(di->hDC, di->rcItem, pressed ? P().border : P().soft,
-                                    g_dark ? RGB(255,156,203) : P().primaryDark, text, fBodyBold, corner);
+                    drawRoundButton(di->hDC, rc, pressed ? P().border : P().soft,
+                                    g_dark ? RGB(255,156,203) : P().primaryDark, text,
+                                    fBodyBold, corner, false, -1, hover, pressed);
                 return TRUE;
             }
-            if (id == ID_LOGIN_BTN || id == ID_DASH_ADD || id == ID_PROD_ADD || id == ID_SET_SIGNOUT ||
-                id == ID_FOLDER_ADD || id == ID_SET_PASS_BTN)
-                drawRoundButton(di->hDC, di->rcItem,
+            int icon = -1;
+            if (id == ID_REFRESH || id == ID_SET_REFRESH) icon = IC_REFRESH;
+            else if (id == ID_DASH_ADD || id == ID_PROD_ADD || id == ID_FOLDER_ADD) icon = IC_PLUS;
+            else if (id == ID_PROD_EDIT) icon = IC_PENCIL;
+            else if (id == ID_PROD_DELETE || id == ID_FOLDER_DELETE) icon = IC_TRASH;
+            else if (id == ID_SET_STORE) icon = IC_STORE;
+            else if (id == ID_CUST_WHATSAPP) icon = IC_PHONE;
+            else if (id == ID_SET_SIGNOUT) icon = IC_LOGOUT;
+            else if (id == ID_SET_PASS_BTN) icon = IC_LOCK;
+            else if (id == ID_LOGIN_BTN) icon = IC_CHECK;
+            if (id == ID_LOGIN_BTN || id == ID_DASH_ADD || id == ID_PROD_ADD ||
+                id == ID_FOLDER_ADD || id == ID_SET_PASS_BTN || id == ID_CUST_WHATSAPP)
+                drawRoundButton(di->hDC, rc,
                     disabled ? P().border : (pressed ? P().primaryDark : P().primary),
-                    RGB(255,255,255), text, fBodyBold, corner);
+                    RGB(255,255,255), text, fBodyBold,
+                    id == ID_DASH_ADD ? P().primaryDark : corner,
+                    false, icon, hover, pressed, !disabled);
             else if (id == ID_PROD_DELETE || id == ID_FOLDER_DELETE)
-                drawRoundButton(di->hDC, di->rcItem, P().card, disabled ? P().muted : P().red,
-                                text, fBodyBold, corner, true);
+                drawRoundButton(di->hDC, rc, P().card, disabled ? P().muted : P().red,
+                                text, fBodyBold, corner, true, icon, hover, pressed);
             else
-                drawRoundButton(di->hDC, di->rcItem,
+                drawRoundButton(di->hDC, rc,
                     disabled ? P().soft : (pressed ? P().border : P().soft),
                     disabled ? P().muted : (g_dark ? RGB(255,156,203) : P().primaryDark),
-                    text, fBodyBold, corner);
+                    text, fBodyBold, corner, false, icon, hover, pressed);
             return TRUE;
         }
-        case WM_NOTIFY: {
-            auto* hdr = (NMHDR*)lp;
-            if (hdr->code == NM_DBLCLK) {
-                if (hdr->idFrom == ID_PROD_LIST || hdr->idFrom == ID_DASH_LIST) {
-                    if (const Product* p = selectedProduct(hdr->hwndFrom)) {
-                        Product copy = *p;
-                        openEditor(&copy);
-                    }
-                } else if (hdr->idFrom == ID_FOLDER_LIST) {
-                    int sel = ListView_GetNextItem(hdr->hwndFrom, -1, LVNI_SELECTED);
-                    if (sel >= 0 && sel < (int)g_categories.size()) {
-                        g_categoryFilter = g_categories[sel].name;
-                        g_stockFilter = 0;
-                        HWND combo = ctl(ID_PROD_CATEGORY);
-                        int idx = (int)SendMessageW(combo, CB_FINDSTRINGEXACT, -1,
-                                                    (LPARAM)g_categoryFilter.c_str());
-                        SendMessageW(combo, CB_SETCURSEL, idx >= 0 ? idx : 0, 0);
-                        g_tab = 1;
-                        applyTab();
-                    }
+        case WM_GRID_SELECT: {
+            if (wp == ID_PROD_LIST) {
+                bool hasSel = gridSelectedId(ID_PROD_LIST) >= 0;
+                EnableWindow(ctl(ID_PROD_EDIT), hasSel && !g_busy);
+                EnableWindow(ctl(ID_PROD_DELETE), hasSel && !g_busy);
+            } else if (wp == ID_FOLDER_LIST) {
+                EnableWindow(ctl(ID_FOLDER_DELETE),
+                             gridSelectedIndex(ID_FOLDER_LIST) >= 0 && !g_busy);
+            }
+            return 0;
+        }
+        case WM_GRID_EDIT: {
+            if (const Product* pr = productById((long long)lp)) {
+                Product copy = *pr;
+                openEditor(&copy);
+            }
+            return 0;
+        }
+        case WM_GRID_DELETE: {
+            if (const Product* pr = productById((long long)lp)) {
+                wstring text = L"Are you sure you want to delete \"" + pr->name +
+                               L"\"? This cannot be undone.";
+                if (MessageBoxW(hwnd, text.c_str(), L"Delete product?",
+                                MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) == IDYES) {
+#ifdef A1_DEMO_MODE
+                    g_products.erase(std::remove_if(g_products.begin(), g_products.end(),
+                        [&](const Product& q){ return q.id == pr->id; }), g_products.end());
+                    setText(ID_STATUS, L"Demo: product deleted.");
+                    applyTab();
+#else
+                    setBusy(true, L"Deleting product...");
+                    Job* job = new Job(); job->kind = JOB_DELETE; job->productId = pr->id;
+                    startJob(job);
+#endif
                 }
-            } else if (hdr->code == NM_CUSTOMDRAW &&
-                       (hdr->idFrom == ID_PROD_LIST || hdr->idFrom == ID_DASH_LIST)) {
-                auto* cd = (NMLVCUSTOMDRAW*)lp;
-                if (cd->nmcd.dwDrawStage == CDDS_PREPAINT) return CDRF_NOTIFYITEMDRAW;
-                if (cd->nmcd.dwDrawStage == CDDS_ITEMPREPAINT) return CDRF_NOTIFYSUBITEMDRAW;
-                if (cd->nmcd.dwDrawStage == (CDDS_ITEMPREPAINT | CDDS_SUBITEM)) {
-                    if (cd->iSubItem == 3) { // Section badge column
-                        wchar_t buf[64] = L"";
-                        ListView_GetItemText(hdr->hwndFrom, (int)cd->nmcd.dwItemSpec, 3, buf, 64);
-                        cd->clrText = wcscmp(buf, L"Decoration") == 0
-                            ? (g_dark ? RGB(255,156,203) : P().primaryDark) : P().muted;
-                    } else if (cd->iSubItem == 7) { // Status
-                        wchar_t buf[64] = L"";
-                        ListView_GetItemText(hdr->hwndFrom, (int)cd->nmcd.dwItemSpec, 7, buf, 64);
-                        cd->clrText = wcscmp(buf, L"Active") == 0 ? P().green : P().red;
-                    } else if (cd->iSubItem == 4) { // Price
-                        cd->clrText = g_dark ? RGB(255,156,203) : P().primaryDark;
-                    } else {
-                        cd->clrText = P().text;
-                    }
-                    cd->clrTextBk = P().card;
-                    return CDRF_NEWFONT;
+            }
+            return 0;
+        }
+        case WM_GRID_OPEN_FOLDER: {
+            int sel = (int)lp;
+            if (sel >= 0 && sel < (int)g_categories.size()) {
+                g_categoryFilter = g_categories[sel].name;
+                g_stockFilter = 0;
+                g_sectionFilter = g_categories[sel].section == L"decoration" ? 2 : 1;
+                SendMessageW(ctl(ID_PROD_SECTION), CB_SETCURSEL, g_sectionFilter, 0);
+                HWND combo = ctl(ID_PROD_CATEGORY);
+                int idx = (int)SendMessageW(combo, CB_FINDSTRINGEXACT, -1,
+                                            (LPARAM)g_categoryFilter.c_str());
+                SendMessageW(combo, CB_SETCURSEL, idx >= 0 ? idx : 0, 0);
+                g_tab = 1;
+                applyTab();
+            }
+            return 0;
+        }
+        case WM_GRID_WHATSAPP: {
+            int sel = (int)lp;
+            if (sel >= 0 && sel < (int)g_customers.size()) {
+                wstring digits;
+                for (wchar_t c : g_customers[sel].mobile) if (iswdigit(c)) digits += c;
+                if (digits.size() == 10) digits = L"91" + digits;
+                if (!digits.empty()) {
+                    wstring url = L"https://wa.me/" + digits;
+                    ShellExecuteW(hwnd, L"open", url.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
                 }
+            }
+            return 0;
+        }
+        case WM_MOUSEWHEEL: {
+            // forward wheel to the visible card grid under the cursor
+            POINT pt{ GET_X_LPARAM(lp), GET_Y_LPARAM(lp) };
+            HWND under = WindowFromPoint(pt);
+            if (under && under != hwnd) {
+                wchar_t cls[64] = L"";
+                GetClassNameW(under, cls, 64);
+                if (wcscmp(cls, L"A1Grid") == 0)
+                    SendMessageW(under, WM_MOUSEWHEEL, wp, lp);
             }
             return 0;
         }
@@ -2364,9 +3675,30 @@ static LRESULT CALLBACK mainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             if (id == IDOK && !g_loggedIn) doLogin();
             else if (id == ID_LOGIN_BTN) doLogin();
             else if (id == ID_LOGIN_SHOW) {
-                bool show = SendMessageW(ctl(ID_LOGIN_SHOW), BM_GETCHECK, 0, 0) == BST_CHECKED;
-                SendMessageW(ctl(ID_LOGIN_PASS), EM_SETPASSWORDCHAR, show ? 0 : L'\u25CF', 0);
-                InvalidateRect(ctl(ID_LOGIN_PASS), nullptr, TRUE);
+                g_showLoginPass = !g_showLoginPass;
+                DWORD selStart = 0, selEnd = 0;
+                SendMessageW(ctl(ID_LOGIN_PASS), EM_GETSEL, (WPARAM)&selStart, (LPARAM)&selEnd);
+                SendMessageW(ctl(ID_LOGIN_PASS), EM_SETPASSWORDCHAR,
+                             g_showLoginPass ? 0 : L'\u25CF', 0);
+                InvalidateRect(ctl(ID_LOGIN_PASS), nullptr, FALSE);
+                InvalidateRect(ctl(ID_LOGIN_SHOW), nullptr, FALSE);
+                SetFocus(ctl(ID_LOGIN_PASS));
+                SendMessageW(ctl(ID_LOGIN_PASS), EM_SETSEL, selStart, selEnd);
+            } else if (id == ID_SET_PASS_EYE) {
+                g_showSetPass = !g_showSetPass;
+                int passIds[] = { ID_SET_PASS_CUR, ID_SET_PASS_NEW, ID_SET_PASS_CONFIRM };
+                for (int pid : passIds) {
+                    SendMessageW(ctl(pid), EM_SETPASSWORDCHAR, g_showSetPass ? 0 : L'\u25CF', 0);
+                    InvalidateRect(ctl(pid), nullptr, FALSE);
+                }
+                InvalidateRect(ctl(ID_SET_PASS_EYE), nullptr, FALSE);
+            } else if (id == ID_DASH_SECTION_PRODUCTS || id == ID_DASH_SECTION_DECORATION) {
+                g_sectionFilter = id == ID_DASH_SECTION_DECORATION ? 2 : 1;
+                g_stockFilter = 0; g_categoryFilter.clear();
+                SendMessageW(ctl(ID_PROD_SECTION), CB_SETCURSEL, g_sectionFilter, 0);
+                SendMessageW(ctl(ID_PROD_CATEGORY), CB_SETCURSEL, 0, 0);
+                g_tab = 1;
+                applyTab();
             } else if (isNavId(id)) {
                 g_tab = navTabForId(id);
                 if (id == ID_NAV_PRODUCTS) { /* keep filters */ }
@@ -2405,6 +3737,13 @@ static LRESULT CALLBACK mainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     else if (next != confirm)
                         setText(ID_SET_PASS_MSG, L"New passwords do not match.");
                     else {
+#ifdef A1_DEMO_MODE
+                        g_passMsgOk = true;
+                        setText(ID_SET_PASS_MSG, L"Demo: password changed successfully.");
+                        SetWindowTextW(ctl(ID_SET_PASS_CUR), L"");
+                        SetWindowTextW(ctl(ID_SET_PASS_NEW), L"");
+                        SetWindowTextW(ctl(ID_SET_PASS_CONFIRM), L"");
+#else
                         setText(ID_SET_PASS_MSG, L"");
                         setBusy(true, L"Changing password...");
                         Job* job = new Job(); job->kind = JOB_CHANGE_PASSWORD;
@@ -2412,16 +3751,17 @@ static LRESULT CALLBACK mainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                                        L"\",\"new_password\":\"" + jsonEscape(next) + L"\"}";
                         job->bodyUtf8 = wideToUtf8(body);
                         startJob(job);
+#endif
                     }
                     InvalidateRect(ctl(ID_SET_PASS_MSG), nullptr, TRUE);
                 }
             } else if (id == ID_DASH_ADD || id == ID_PROD_ADD) openEditor(nullptr);
             else if (id == ID_PROD_EDIT) {
-                if (const Product* p = selectedProduct(ctl(ID_PROD_LIST))) {
+                if (const Product* p = selectedProduct()) {
                     Product copy = *p; openEditor(&copy);
                 } else setText(ID_STATUS, L"Select a product first, then tap Edit Product.");
             } else if (id == ID_PROD_DELETE) {
-                if (const Product* p = selectedProduct(ctl(ID_PROD_LIST))) {
+                if (const Product* p = selectedProduct()) {
                     wstring text = L"Are you sure you want to delete \"" + p->name + L"\"? This cannot be undone.";
                     if (MessageBoxW(hwnd, text.c_str(), L"Delete product?",
                                     MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) == IDYES) {
@@ -2435,6 +3775,9 @@ static LRESULT CALLBACK mainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             } else if (id == ID_PROD_SECTION && code == CBN_SELCHANGE) {
                 g_sectionFilter = (int)SendMessageW(ctl(ID_PROD_SECTION), CB_GETCURSEL, 0, 0);
                 fillProducts();
+            } else if (id == ID_PROD_SORT && code == CBN_SELCHANGE) {
+                g_sortMode = (int)SendMessageW(ctl(ID_PROD_SORT), CB_GETCURSEL, 0, 0);
+                fillProducts();
             } else if (id == ID_PROD_CATEGORY && code == CBN_SELCHANGE) {
                 int sel = (int)SendMessageW(ctl(ID_PROD_CATEGORY), CB_GETCURSEL, 0, 0);
                 g_categoryFilter = (sel > 0 && sel - 1 < (int)g_categories.size())
@@ -2443,8 +3786,7 @@ static LRESULT CALLBACK mainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             } else if (id == ID_FOLDER_ADD) {
                 openFolderDialog(hwnd, false, L"product");
             } else if (id == ID_FOLDER_DELETE) {
-                HWND lv = ctl(ID_FOLDER_LIST);
-                int sel = ListView_GetNextItem(lv, -1, LVNI_SELECTED);
+                int sel = gridSelectedIndex(ID_FOLDER_LIST);
                 if (sel < 0 || sel >= (int)g_categories.size()) {
                     setText(ID_STATUS, L"Select a folder first, then tap Delete Folder.");
                 } else {
@@ -2463,16 +3805,21 @@ static LRESULT CALLBACK mainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                             cat.name + L"\"?";
                         if (MessageBoxW(hwnd, text.c_str(), L"Delete folder?",
                                         MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) == IDYES) {
+#ifdef A1_DEMO_MODE
+                            g_categories.erase(g_categories.begin() + sel);
+                            setText(ID_STATUS, L"Demo: folder deleted.");
+                            applyTab();
+#else
                             setBusy(true, L"Deleting folder...");
                             Job* job = new Job(); job->kind = JOB_FOLDER_DELETE;
                             job->folderId = cat.id; job->folderName = cat.name;
                             startJob(job);
+#endif
                         }
                     }
                 }
             } else if (id == ID_CUST_WHATSAPP) {
-                HWND lv = ctl(ID_CUST_LIST);
-                int sel = ListView_GetNextItem(lv, -1, LVNI_SELECTED);
+                int sel = gridSelectedIndex(ID_CUST_LIST);
                 if (sel >= 0 && sel < (int)g_customers.size()) {
                     wstring digits;
                     for (wchar_t c : g_customers[sel].mobile) if (iswdigit(c)) digits += c;
@@ -2484,8 +3831,9 @@ static LRESULT CALLBACK mainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 wstring url = wstring(kLiveSite) + L"/";
                 ShellExecuteW(hwnd, L"open", url.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
             } else if (id == ID_SET_DARK) {
-                g_dark = SendMessageW(ctl(ID_SET_DARK), BM_GETCHECK, 0, 0) == BST_CHECKED;
+                g_dark = !g_dark;
                 regSetDword(L"Dark", g_dark ? 1 : 0);
+                setText(ID_SET_DARK, g_dark ? L"On" : L"Off");
                 applyThemeToControls();
                 layout();
             }
@@ -2502,6 +3850,78 @@ static LRESULT CALLBACK mainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     return DefWindowProcW(hwnd, msg, wp, lp);
 }
 
+
+// ------------------------------------------------------------------ demo mode (test builds only)
+// Built only with -DA1_DEMO_MODE for Wine screenshots/input tests.
+// The shipped EXE is built without it and always uses the live API.
+#ifdef A1_DEMO_MODE
+static const char* kDemoImg_pink = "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";
+static const char* kDemoImg_purple = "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";
+static const char* kDemoImg_orange = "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";
+
+static void loadDemoData() {
+    g_userName = L"Shop Admin"; g_username = L"owner"; g_accountType = L"Owner";
+    g_isDeveloper = false; g_hasStats = true;
+    g_categories = {
+        {1, L"School Bags", L"product", 42}, {2, L"Stationery", L"product", 38},
+        {3, L"Toys & Games", L"product", 27}, {4, L"Birthday Decor", L"decoration", 18},
+        {5, L"Balloon Decor", L"decoration", 12}, {6, L"Gift Hampers", L"product", 16},
+    };
+    auto img = [](const char* b64) {
+        return wstring(L"data:image/jpeg;base64,") + utf8ToWide(b64);
+    };
+    g_products = {
+        {101, 499, 799, 24, L"Premium School Backpack - Pink Panda Edition", L"School Bags",
+         L"A1-1001", L"product", L"active", L"", img(kDemoImg_pink)},
+        {102, 299, 499, 3, L"Geometry Box Set with Compass and Scale", L"Stationery",
+         L"A1-1002", L"product", L"active", L"", img(kDemoImg_purple)},
+        {103, 899, 1299, 0, L"Remote Control Racing Car", L"Toys & Games",
+         L"A1-1003", L"product", L"active", L"", img(kDemoImg_orange)},
+        {104, 1499, 2199, 8, L"Birthday Balloon Arch Decoration Kit", L"Birthday Decor",
+         L"DEC-201", L"decoration", L"active", L"", img(kDemoImg_pink)},
+        {105, 199, 299, 56, L"Gel Pen Pack of 10 - Smooth Writing", L"Stationery",
+         L"A1-1005", L"product", L"active", L"", L""},
+        {106, 649, 999, 2, L"Luxury Gift Hamper with Chocolates", L"Gift Hampers",
+         L"A1-1006", L"product", L"active", L"", img(kDemoImg_purple)},
+        {107, 349, 549, 18, L"LED Fairy Lights - Warm White 10m", L"Balloon Decor",
+         L"DEC-207", L"decoration", L"active", L"", L""},
+        {108, 799, 1199, 12, L"Water Bottle Steel 1 Litre - Leak Proof", L"School Bags",
+         L"A1-1008", L"product", L"active", L"", img(kDemoImg_orange)},
+        {109, 249, 399, 0, L"Drawing Colour Set 48 Shades", L"Stationery",
+         L"A1-1009", L"product", L"inactive", L"", L""},
+        {110, 1199, 1799, 5, L"Princess Theme Birthday Decoration Set", L"Birthday Decor",
+         L"DEC-210", L"decoration", L"active", L"", img(kDemoImg_pink)},
+        {111, 549, 849, 31, L"Soft Toy Teddy Bear - Big Size", L"Toys & Games",
+         L"A1-1011", L"product", L"active", L"", img(kDemoImg_purple)},
+        {112, 179, 279, 44, L"Notebook Pack of 6 - A4 Size", L"Stationery",
+         L"A1-1012", L"product", L"active", L"", L""},
+    };
+    g_customers = {
+        {L"Neeraj Saxena", L"9876543210", L"2026-12-10"},
+        {L"Priya Sharma", L"9812345678", L"2026-12-12"},
+        {L"Rahul Verma", L"9900112233", L"2026-12-14"},
+        {L"Ananya Gupta", L"9765432109", L"2026-12-15"},
+        {L"Vikash Yadav", L"9654321098", L"2026-12-17"},
+        {L"Sneha Singh", L"9543210987", L"2026-12-18"},
+    };
+    SYSTEMTIME now; GetLocalTime(&now);
+    wchar_t mk[16]; swprintf(mk, 16, L"%04d-%02d", now.wYear, now.wMonth);
+    int pm = now.wMonth - 1, py = now.wYear; if (pm < 1) { pm = 12; py--; }
+    wchar_t pk[16]; swprintf(pk, 16, L"%04d-%02d", py, pm);
+    g_monthlyLogins = {
+        {mk, 9, {{L"owner", L"Owner", 6}, {L"thedevofweb", L"Developer", 3}}},
+        {pk, 5, {{L"owner", L"Owner", 4}, {L"thedevofweb", L"Developer", 1}}},
+    };
+    stTotal = 153; stActive = 148; stOut = 5; stDecoration = 30;
+    stProductItems = 123; stCustomers = 86;
+    HWND combo = ctl(ID_PROD_CATEGORY);
+    SendMessageW(combo, CB_RESETCONTENT, 0, 0);
+    SendMessageW(combo, CB_ADDSTRING, 0, (LPARAM)L"All Categories");
+    for (auto& c : g_categories) SendMessageW(combo, CB_ADDSTRING, 0, (LPARAM)c.name.c_str());
+    SendMessageW(combo, CB_SETCURSEL, 0, 0);
+}
+#endif
+
 // ------------------------------------------------------------------ entry
 static Gdiplus::Bitmap* loadLogoFromResource() {
     HRSRC res = FindResourceW(nullptr, MAKEINTRESOURCEW(2), RT_RCDATA);
@@ -2517,7 +3937,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int showCmd) {
     if (HMODULE u32 = GetModuleHandleW(L"user32.dll"))
         if (auto fn = (SetCtxFn)GetProcAddress(u32, "SetProcessDpiAwarenessContext"))
             fn(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-    INITCOMMONCONTROLSEX icc{ sizeof(icc), ICC_LISTVIEW_CLASSES | ICC_STANDARD_CLASSES };
+    INITCOMMONCONTROLSEX icc{ sizeof(icc), ICC_STANDARD_CLASSES };
     InitCommonControlsEx(&icc);
     Gdiplus::GdiplusStartupInput gdiInput;
     Gdiplus::GdiplusStartup(&g_gdiplus, &gdiInput, nullptr);
@@ -2531,6 +3951,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int showCmd) {
     g_logoBmp = loadLogoFromResource();
 
     WNDCLASSW wc{};
+    wc.style = CS_HREDRAW | CS_VREDRAW | CS_DBLCLKS;
     wc.lpfnWndProc = mainProc;
     wc.hInstance = inst;
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
@@ -2538,7 +3959,12 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int showCmd) {
     wc.hbrBackground = (HBRUSH)(COLOR_WINDOW + 1);
     wc.lpszClassName = L"A1Main";
     RegisterClassW(&wc);
-    WNDCLASSW panel{}; panel.lpfnWndProc = panelProc; panel.hInstance = inst;
+    WNDCLASSW grid{}; grid.style = CS_HREDRAW | CS_VREDRAW | CS_DBLCLKS;
+    grid.lpfnWndProc = gridProc; grid.hInstance = inst;
+    grid.hCursor = LoadCursorW(nullptr, IDC_ARROW); grid.lpszClassName = L"A1Grid";
+    RegisterClassW(&grid);
+    WNDCLASSW panel{}; panel.style = CS_HREDRAW | CS_VREDRAW;
+    panel.lpfnWndProc = panelProc; panel.hInstance = inst;
     panel.hCursor = LoadCursorW(nullptr, IDC_ARROW); panel.lpszClassName = L"A1Panel";
     RegisterClassW(&panel);
     WNDCLASSW photo{}; photo.lpfnWndProc = photoProc; photo.hInstance = inst;
@@ -2562,11 +3988,14 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int showCmd) {
     int x = (GetSystemMetrics(SM_CXSCREEN) - w) / 2;
     int y = (GetSystemMetrics(SM_CYSCREEN) - h) / 2;
     HWND hwnd = CreateWindowExW(0, L"A1Main", kAppTitle,
-        WS_OVERLAPPEDWINDOW, x, y, w, h, nullptr, nullptr, inst, nullptr);
+        WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, x, y, w, h, nullptr, nullptr, inst, nullptr);
     if (!hwnd) return 1;
     ShowWindow(hwnd, showCmd);
     UpdateWindow(hwnd);
 
+#ifdef A1_DEMO_MODE
+    showLogin();
+#else
     wstring savedToken, savedUser;
     if (loadRemembered(savedToken, savedUser)) {
         g_token = savedToken;
@@ -2579,13 +4008,20 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int showCmd) {
         showLogin();
     }
 
+#endif
     MSG msg;
     while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
-        if (!IsDialogMessageW(g_main, &msg)) {
+        // Dialog keyboard handling (Tab/Enter/Esc) for whichever window is
+        // active: editor and folder dialogs included, not only the main window.
+        HWND dlg = g_main;
+        if (g_folderDlg && g_folderDlg->hwnd) dlg = g_folderDlg->hwnd;
+        else if (g_editor && g_editor->hwnd) dlg = g_editor->hwnd;
+        if (!IsDialogMessageW(dlg, &msg)) {
             TranslateMessage(&msg);
             DispatchMessageW(&msg);
         }
     }
+    for (auto& kv : g_thumbs) delete kv.second.bmp;
     delete g_logoBmp;
     Gdiplus::GdiplusShutdown(g_gdiplus);
     return (int)msg.wParam;

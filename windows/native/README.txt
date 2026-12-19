@@ -1,9 +1,9 @@
-A1 Decoration Admin - Native Windows App
+A1 Decoration Admin v2.0 - Native Windows App
 ========================================
 
 WHAT THIS IS
 ------------
-A proper native Windows program (single .exe, under 1 MB).
+A proper native Windows program (single .exe, premium pink UI, product photo cards).
 It is NOT a website wrapper - there is no browser, Electron or WebView
 inside it. It talks directly to the A1 Decoration store
 (live store: https://a1decor.pages.dev)
