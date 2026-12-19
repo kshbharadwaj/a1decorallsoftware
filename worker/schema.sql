@@ -41,6 +41,14 @@ CREATE TABLE IF NOT EXISTS login_attempts (
   count INTEGER NOT NULL DEFAULT 0,
   window_started INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS login_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER,
+  username TEXT NOT NULL DEFAULT '',
+  account_type TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_login_events_created ON login_events(created_at);
 CREATE INDEX IF NOT EXISTS idx_products_status_category ON products(status, category);
 CREATE INDEX IF NOT EXISTS idx_products_section_status ON products(section, status);
 CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);

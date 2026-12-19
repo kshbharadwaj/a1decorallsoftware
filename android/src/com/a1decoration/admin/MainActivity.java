@@ -57,7 +57,10 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Calendar;
 import java.util.Comparator;
+import java.util.Locale;
+import java.util.TimeZone;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -110,6 +113,8 @@ public class MainActivity extends Activity {
     private final List<JSONObject> products = new ArrayList<>();
     private final List<JSONObject> categories = new ArrayList<>();
     private final List<JSONObject> customers = new ArrayList<>();
+    private final List<JSONObject> monthlyLogins = new ArrayList<>();
+    private String monthlyLoginPeriod = "this"; // this | previous
     private JSONObject stats;
     private String currentTab = "dashboard";
     // Single-entrance guard: one entrance animation per genuine screen
@@ -1386,7 +1391,7 @@ public class MainActivity extends Activity {
         });
         page.addView(card);
 
-        TextView foot = text("A1 Decoration Admin v5.4 - Native", 12, cMuted, false);
+        TextView foot = text("A1 Decoration Admin v5.8 - Native", 12, cMuted, false);
         foot.setGravity(Gravity.CENTER);
         page.addView(foot, lpMargins(ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 0, 20, 0, 0));
@@ -1410,8 +1415,8 @@ public class MainActivity extends Activity {
     }
 
     private String accountType() {
-        if (isDeveloper()) return "Owner";
-        return user != null ? user.optString("account_type", "Shop Admin") : "Shop Admin";
+        if (isDeveloper()) return "Developer";
+        return "Owner";
     }
 
     // ================= main shell =================
@@ -1783,7 +1788,7 @@ public class MainActivity extends Activity {
     private void refreshAll(final boolean showSpinner) {
         if (showSpinner && products.isEmpty()) showSkeletons();
         else if (showSpinner) setLoading(true, "Loading store data...");
-        final int[] pending = {4};
+        final int[] pending = {5};
         final boolean[] failed = {false};
         ApiCallback done = new ApiCallback() {
             @Override public void onOk(JSONObject json) { finish(); }
@@ -1856,6 +1861,21 @@ public class MainActivity extends Activity {
                 done.onOk(json);
             }
             @Override public void onError(String m, int c) { done.onError(m, c); }
+        });
+        api("GET", "/api/admin/login-events/monthly", null, new ApiCallback() {
+            @Override public void onOk(JSONObject json) {
+                monthlyLogins.clear();
+                JSONArray arr = json.optJSONArray("months");
+                if (arr != null) for (int i = 0; i < arr.length(); i++) monthlyLogins.add(arr.optJSONObject(i));
+                done.onOk(json);
+            }
+            @Override public void onError(String m, int c) {
+                // Older backend without Monthly Logins: show empty state,
+                // no error toast for this optional section.
+                if (c == 401) { done.onError(m, c); return; }
+                monthlyLogins.clear();
+                done.onOk(new JSONObject());
+            }
         });
     }
 
@@ -2798,6 +2818,8 @@ public class MainActivity extends Activity {
     private void renderCustomers() {
         contentBox.addView(heading("Customers"));
         contentBox.addView(subHeading(customers.size() + " registered customers."));
+        contentBox.addView(monthlyLoginsCard(), lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 0, 14));
         if (customers.isEmpty()) {
             contentBox.addView(emptyCard("No customers yet."));
             return;
@@ -2850,6 +2872,91 @@ public class MainActivity extends Activity {
         }
     }
 
+
+    private String monthKeyIst(int monthsAgo) {
+        Calendar cal = Calendar.getInstance(TimeZone.getTimeZone("Asia/Kolkata"));
+        cal.add(Calendar.MONTH, -monthsAgo);
+        return String.format(Locale.US, "%04d-%02d",
+                cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1);
+    }
+
+    /** Monthly Logins card (Customers tab): This Month / Previous Month. */
+    private View monthlyLoginsCard() {
+        LinearLayout monthly = column();
+        monthly.setBackground(cardBg());
+        elevate(monthly, 3);
+        monthly.setPadding(dp(20), dp(10), dp(20), dp(18));
+        monthly.addView(label("Monthly Logins"));
+        monthly.addView(text("Owner and Developer sign-ins for the selected month.",
+                13, cMuted, false));
+        LinearLayout chips = row();
+        String[][] options = {{"this", "This Month"}, {"previous", "Previous Month"}};
+        for (int i = 0; i < options.length; i++) {
+            final String value = options[i][0];
+            Button chip = softButton(options[i][1]);
+            chip.setTextSize(14);
+            styleChoiceButton(chip, value.equals(monthlyLoginPeriod));
+            chip.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    monthlyLoginPeriod = value;
+                    renderTab(false);
+                }
+            });
+            LinearLayout.LayoutParams cp = lp(0, ViewGroup.LayoutParams.WRAP_CONTENT);
+            cp.weight = 1;
+            cp.setMargins(dp(i == 0 ? 0 : 4), 0, dp(i == options.length - 1 ? 0 : 4), 0);
+            chips.addView(chip, cp);
+        }
+        monthly.addView(chips, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 0, 12, 0, 4));
+        String key = monthKeyIst("previous".equals(monthlyLoginPeriod) ? 1 : 0);
+        // Prominent heading naming the month on display; re-rendered on chip toggle.
+        TextView monthHeading = text(monthLabel(key), 26,
+                dark ? Color.parseColor("#FF9CCB") : cPrimaryDark, true);
+        monthly.addView(monthHeading, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 0, 10, 0, 0));
+        JSONObject found = null;
+        for (JSONObject m : monthlyLogins) {
+            if (key.equals(m.optString("month", ""))) { found = m; break; }
+        }
+        if (found == null) {
+            TextView empty = text("No logins recorded in this month."
+                    + " Counting starts from the day this update is published.",
+                    14, cMuted, false);
+            monthly.addView(empty, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 0, 12, 0, 0));
+        } else {
+            LinearLayout monthRow = row();
+            monthRow.setPadding(0, dp(8), 0, 0);
+            LinearLayout monthInfo = column();
+            JSONArray users = found.optJSONArray("users");
+            if (users != null) {
+                for (int i = 0; i < users.length(); i++) {
+                    JSONObject u = users.optJSONObject(i);
+                    if (u == null) continue;
+                    int n = u.optInt("logins", 0);
+                    String who = u.optString("username", "");
+                    if (who.isEmpty()) who = u.optString("account_type", "");
+                    monthInfo.addView(text(who + " (" + u.optString("account_type", "")
+                            + ") \u2014 " + n + (n == 1 ? " login" : " logins"),
+                            13, cMuted, false));
+                }
+            }
+            LinearLayout.LayoutParams mip = lp(0, ViewGroup.LayoutParams.WRAP_CONTENT);
+            mip.weight = 1;
+            monthRow.addView(monthInfo, mip);
+            int total = found.optInt("total", 0);
+            TextView totalView = text(total + (total == 1 ? " login" : " logins"),
+                    15, cPrimaryDark, true);
+            totalView.setGravity(Gravity.END);
+            monthRow.addView(totalView, lp(ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT));
+            monthly.addView(monthRow, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 0, 0));
+        }
+        return monthly;
+    }
+
     // ================= settings =================
     private void renderSettings() {
         contentBox.addView(heading("Settings"));
@@ -2877,7 +2984,7 @@ public class MainActivity extends Activity {
         account.addView(detailRow("Account Type", accountType()));
         account.addView(detailRow("Store", "A1 Decoration"));
         account.addView(detailRow("Live Website", "a1decor.pages.dev"));
-        account.addView(detailRow("Access", isDeveloper() ? "Owner Access" : "Shop Admin Access"));
+        account.addView(detailRow("Access", isDeveloper() ? "Developer Access" : "Owner Access"));
         contentBox.addView(account, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 0, 14));
 
@@ -3008,10 +3115,21 @@ public class MainActivity extends Activity {
         });
         contentBox.addView(signOut, lp(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
-        TextView version = text("A1 Decoration Admin v5.4 (Native)", 12, cMuted, false);
+        TextView version = text("A1 Decoration Admin v5.8 (Native)", 12, cMuted, false);
         version.setGravity(Gravity.CENTER);
         contentBox.addView(version, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 0, 16, 0, 0));
+    }
+
+    private String monthLabel(String month) {
+        String[] names = {"January", "February", "March", "April", "May", "June",
+                "July", "August", "September", "October", "November", "December"};
+        try {
+            String[] parts = month.split("-");
+            int m = Integer.parseInt(parts[1]);
+            if (m >= 1 && m <= 12) return names[m - 1] + " " + parts[0];
+        } catch (Exception ignored) { }
+        return month;
     }
 
     private View detailRow(String key, String value) {

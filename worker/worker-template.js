@@ -83,6 +83,32 @@ async function checkLoginRate(env, key) {
   return true;
 }
 async function clearLoginRate(env, key) { await env.DB.prepare("DELETE FROM login_attempts WHERE attempt_key=?").bind(key).run(); }
+let loginSchemaReady = null;
+async function ensureLoginSchema(env) {
+  if (!loginSchemaReady) {
+    loginSchemaReady = (async () => {
+      await env.DB.prepare(`CREATE TABLE IF NOT EXISTS login_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER,
+        username TEXT NOT NULL DEFAULT '',
+        account_type TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      )`).run();
+      await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_login_events_created ON login_events(created_at)").run();
+    })();
+  }
+  return loginSchemaReady;
+}
+async function recordAdminLogin(env, user) {
+  // Monthly Logins counts admin-panel sign-ins only (Owner + Developer),
+  // not storefront customers. Never let recording break a login.
+  try {
+    await ensureLoginSchema(env);
+    const type = Number(user.is_developer || 0) === 1 ? "Developer" : "Owner";
+    await env.DB.prepare("INSERT INTO login_events(user_id,username,account_type) VALUES(?,?,?)")
+      .bind(user.id, user.username || "", type).run();
+  } catch (e) { console.error("login event", e); }
+}
 let folderSchemaReady = null;
 async function ensureFolderSchema(env) {
   if (!folderSchemaReady) {
@@ -185,6 +211,7 @@ async function handleApi(request, env, url) {
     const { hash } = await hashPassword(password, user.password_salt);
     if (!timingSafeEqual(hash, user.password_hash)) return json({ok:false,error:"Invalid mobile/username or password"},401);
     await clearLoginRate(env, rateKey);
+    if (user.role === "admin") await recordAdminLogin(env, user);
     const token = await createSession(env, user.id, user.role === "admin" ? 7 : 30);
     return json({ ok:true, token, user: publicUser(user) });
   }
@@ -250,6 +277,24 @@ async function handleApi(request, env, url) {
     if (path === "/api/admin/products" && request.method === "GET") {
       const { results } = await env.DB.prepare("SELECT * FROM products ORDER BY id DESC LIMIT 500").all();
       return json({ok:true,products:results.map(r=>productRow(r,true))});
+    }
+    if (path === "/api/admin/login-events/monthly" && request.method === "GET") {
+      await ensureLoginSchema(env);
+      // Months are counted in IST (UTC+5:30), newest month first.
+      const { results } = await env.DB.prepare(`SELECT
+          strftime('%Y-%m', datetime(created_at,'+5 hours','+30 minutes')) AS month,
+          username, account_type, COUNT(*) AS logins, MAX(created_at) AS last_login
+        FROM login_events
+        GROUP BY month, username, account_type
+        ORDER BY month DESC, logins DESC`).all();
+      const months = [];
+      for (const r of results) {
+        let m = months.find(x => x.month === r.month);
+        if (!m) { m = { month: r.month, total: 0, users: [] }; months.push(m); }
+        m.total += r.logins;
+        m.users.push({ username: r.username, account_type: r.account_type, logins: r.logins, last_login: r.last_login });
+      }
+      return json({ok:true, months});
     }
     if (path === "/api/admin/customers" && request.method === "GET") {
       const { results } = await env.DB.prepare("SELECT id,name,mobile,created_at FROM users WHERE role='customer' ORDER BY id DESC LIMIT 500").all();
