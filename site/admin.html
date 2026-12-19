@@ -368,7 +368,52 @@ button.setting-row{width:100%;text-align:left;font:inherit;color:inherit}
 .badge.section-decoration{background:#8f0f56;color:#fff}
 body.dark .section-choice button{background:#3a1a2c;color:#ffb9d9;border-color:#6b3350}
 body.dark .section-choice button.active{background:linear-gradient(135deg,#f43397,#c91872);color:#fff}
-</style></head>
+</style>
+<style id="premium-v2">
+/* A1 Admin Premium v2 — visual upgrade layer, functionality untouched */
+:root{--pink:#e0218a;--pink2:#ff5fb2;--grad:linear-gradient(135deg,#ff2e93,#e0218a 45%,#b3126b)}
+body{background:radial-gradient(900px 500px at 110% -10%,#ffd3e8 0,transparent 55%),radial-gradient(800px 480px at -10% 0,#ffe4f1 0,transparent 50%),linear-gradient(180deg,#fff7fb,#fdf0f6 60%,#fff7fb)}
+body::before,body::after{content:"";position:fixed;border-radius:50%;pointer-events:none;z-index:0;filter:blur(70px);opacity:.5}
+body::before{width:340px;height:340px;background:#ffb7d9;top:-120px;right:-80px;animation:blobFloat 14s ease-in-out infinite alternate}
+body::after{width:280px;height:280px;background:#ffd9ec;bottom:-110px;left:-70px;animation:blobFloat 18s ease-in-out infinite alternate-reverse}
+@keyframes blobFloat{from{transform:translate(0,0) scale(1)}to{transform:translate(-40px,50px) scale(1.15)}}
+.shell,.login-shell{position:relative;z-index:1}
+.card,.stat,.folder-card,.product-card,.customer-card{border-radius:26px!important;border:1px solid rgba(224,33,138,.14)!important;background:linear-gradient(180deg,rgba(255,255,255,.96),rgba(255,245,250,.94))!important;box-shadow:0 14px 36px rgba(168,15,93,.10),inset 0 1px 0 #fff!important;transition:transform .35s cubic-bezier(.2,.9,.3,1.4),box-shadow .35s}
+.card:hover,.stat:hover,.folder-card:hover,.product-card:hover,.customer-card:hover{transform:translateY(-5px);box-shadow:0 24px 48px rgba(168,15,93,.18),inset 0 1px 0 #fff!important}
+.stat-icon,.setting-icon{background:var(--grad)!important;color:#fff!important;border-radius:18px!important;box-shadow:0 10px 22px rgba(224,33,138,.38);animation:iconBob 3.2s ease-in-out infinite}
+@keyframes iconBob{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
+.btn-primary{background:var(--grad)!important;border:none!important;border-radius:999px!important;box-shadow:0 12px 26px rgba(224,33,138,.36);position:relative;overflow:hidden;transition:transform .2s,box-shadow .2s}
+.btn-primary:hover{transform:translateY(-2px) scale(1.02);box-shadow:0 16px 32px rgba(224,33,138,.45)}
+.btn-primary:active{transform:scale(.97)}
+.btn-primary::after{content:"";position:absolute;top:0;left:-80%;width:50%;height:100%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.55),transparent);transform:skewX(-20deg);animation:shine 3.4s ease-in-out infinite}
+@keyframes shine{0%,55%{left:-80%}85%,100%{left:130%}}
+.btn{border-radius:999px!important}
+h1,h2,.section-title{background:linear-gradient(92deg,#2b1220,#a80f5d 70%,#e0218a);-webkit-background-clip:text;background-clip:text;color:transparent}
+.login-hero{background:linear-gradient(150deg,#ff2e93,#c2187a 55%,#7c0d4e)!important;border-radius:0 0 44px 44px;overflow:hidden;position:relative}
+.login-hero .logo-bg{animation:logoFloat 4s ease-in-out infinite;filter:drop-shadow(0 14px 24px rgba(0,0,0,.28))}
+@keyframes logoFloat{0%,100%{transform:translateY(0) rotate(-1deg)}50%{transform:translateY(-7px) rotate(1deg)}}
+.eyebrow{background:rgba(255,255,255,.18)!important;backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.35);border-radius:999px}
+.live-dot{animation:pulseDot 1.6s ease-in-out infinite}
+@keyframes pulseDot{0%,100%{box-shadow:0 0 0 0 rgba(74,222,128,.7)}50%{box-shadow:0 0 0 7px rgba(74,222,128,0)}}
+input,select,textarea{border-radius:16px!important;transition:border-color .2s,box-shadow .2s}
+input:focus,select:focus,textarea:focus{border-color:#e0218a!important;box-shadow:0 0 0 4px rgba(224,33,138,.16)!important;outline:none}
+.folder-card img,.product-card img,.thumb img{transition:transform .5s cubic-bezier(.2,.8,.3,1)}
+.folder-card:hover img,.product-card:hover img{transform:scale(1.07)}
+.sidebar{background:linear-gradient(180deg,#3a1530,#57103f 60%,#7c0d4e)!important;border-radius:0 34px 34px 0}
+.mobile-nav,.bottom-nav{border-radius:26px!important;box-shadow:0 18px 40px rgba(168,15,93,.28)!important}
+.skeleton{background:linear-gradient(100deg,#fbe3ef 40%,#fff2f8 50%,#fbe3ef 60%)!important;background-size:200% 100%!important;animation:shimmer 1.3s linear infinite;border-radius:22px}
+@keyframes shimmer{to{background-position:-200% 0}}
+.toast{border-radius:999px!important;box-shadow:0 16px 38px rgba(43,18,32,.35)}
+::selection{background:#ffb7d9}
+::-webkit-scrollbar{width:9px;height:9px}::-webkit-scrollbar-thumb{background:linear-gradient(#ff5fb2,#c2187a);border-radius:99px}::-webkit-scrollbar-track{background:#fdeef6}
+body.dark .card,body.dark .stat,body.dark .folder-card,body.dark .product-card,body.dark .customer-card{background:linear-gradient(180deg,rgba(52,22,42,.95),rgba(40,16,33,.95))!important;border-color:rgba(255,95,178,.22)!important}
+body.dark h1,body.dark h2{background:linear-gradient(92deg,#fff,#ffb7d9);-webkit-background-clip:text;background-clip:text}
+body.reduce-motion *,body.reduce-motion *::before,body.reduce-motion *::after{animation:none!important;transition:none!important}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media (hover:none){.card:hover,.stat:hover,.folder-card:hover,.product-card:hover{transform:none}}
+</style>
+<!-- A1 Admin Premium v2 -->
+</head>
 <body>
 <section id="loginView" class="login-shell">
 <div class="login-hero">
