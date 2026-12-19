@@ -88,19 +88,19 @@ public class MainActivity extends Activity {
         cRed = Color.parseColor("#D92D20");
         cAmber = Color.parseColor("#E8820C");
         if (dark) {
-            cBg = Color.parseColor("#1B0E16");
-            cCard = Color.parseColor("#2C1724");
+            cBg = Color.parseColor("#200A18");
+            cCard = Color.parseColor("#331426");
             cText = Color.parseColor("#FFF3F9");
             cMuted = Color.parseColor("#D8A9C4");
-            cBorder = Color.parseColor("#4A2439");
+            cBorder = Color.parseColor("#5C2A47");
             cSoft = Color.parseColor("#3A1D2E");
         } else {
-            cBg = Color.parseColor("#FFF5FA");
+            cBg = Color.parseColor("#FFF0F7");
             cCard = Color.WHITE;
             cText = Color.parseColor("#2B1220");
             cMuted = Color.parseColor("#8A5A72");
-            cBorder = Color.parseColor("#F6CFE2");
-            cSoft = Color.parseColor("#FFE7F2");
+            cBorder = Color.parseColor("#F8C8DE");
+            cSoft = Color.parseColor("#FFE0EE");
         }
     }
 
@@ -384,14 +384,7 @@ public class MainActivity extends Activity {
     }
 
     private GradientDrawable cardBg() {
-        GradientDrawable d = rounded(cCard, 30);
-        d.setStroke(dp(1), cBorder);
-        return d;
-    }
-
-    /** Oval/pill card background like the web dashboard cards. */
-    private GradientDrawable cardBgOval() {
-        GradientDrawable d = rounded(cCard, 999);
+        GradientDrawable d = rounded(cCard, 32);
         d.setStroke(dp(1), cBorder);
         return d;
     }
@@ -466,7 +459,7 @@ public class MainActivity extends Activity {
         b.setTextSize(16);
         b.setTypeface(Typeface.DEFAULT_BOLD);
         b.setAllCaps(false);
-        b.setBackground(gradient(cAccent, cPrimaryDark, 18));
+        b.setBackground(gradient(cAccent, cPrimaryDark, 999));
         b.setPadding(dp(18), dp(13), dp(18), dp(13));
         b.setMinHeight(dp(52));
         b.setMaxLines(1);
@@ -483,7 +476,7 @@ public class MainActivity extends Activity {
         b.setTextSize(15);
         b.setTypeface(Typeface.DEFAULT_BOLD);
         b.setAllCaps(false);
-        GradientDrawable d = rounded(cSoft, 18);
+        GradientDrawable d = rounded(cSoft, 999);
         d.setStroke(dp(1), cBorder);
         b.setBackground(d);
         b.setPadding(dp(16), dp(11), dp(16), dp(11));
@@ -502,14 +495,14 @@ public class MainActivity extends Activity {
         e.setTextColor(cText);
         e.setTextSize(16);
         e.setInputType(inputType);
-        GradientDrawable d = rounded(cCard, 18);
+        GradientDrawable d = rounded(cCard, 22);
         d.setStroke(dp(1), cBorder);
         e.setBackground(d);
         e.setPadding(dp(16), dp(14), dp(16), dp(14));
         e.setSingleLine(true);
         e.setOnFocusChangeListener(new View.OnFocusChangeListener() {
             @Override public void onFocusChange(View v, boolean hasFocus) {
-                GradientDrawable bg = rounded(cCard, 18);
+                GradientDrawable bg = rounded(cCard, 22);
                 bg.setStroke(dp(hasFocus ? 2 : 1), hasFocus ? cPrimary : cBorder);
                 v.setBackground(bg);
                 v.animate().cancel();
@@ -521,10 +514,10 @@ public class MainActivity extends Activity {
 
     private void styleChoiceButton(Button b, boolean active) {
         if (active) {
-            b.setBackground(gradient(cAccent, cPrimaryDark, 18));
+            b.setBackground(gradient(cAccent, cPrimaryDark, 999));
             b.setTextColor(Color.WHITE);
         } else {
-            GradientDrawable d = rounded(cSoft, 18);
+            GradientDrawable d = rounded(cSoft, 999);
             d.setStroke(dp(1), cBorder);
             b.setBackground(d);
             b.setTextColor(dark ? Color.parseColor("#FF9CCB") : cPrimaryDark);
@@ -602,7 +595,7 @@ public class MainActivity extends Activity {
                     conn.setConnectTimeout(15000);
                     conn.setReadTimeout(20000);
                     conn.setRequestProperty("Accept", "application/json");
-                    conn.setRequestProperty("User-Agent", "A1DecorationAdminNative/4.9");
+                    conn.setRequestProperty("User-Agent", "A1DecorationAdminNative/5.1");
                     if (!token.isEmpty()) conn.setRequestProperty("Authorization", "Bearer " + token);
                     if (body != null) {
                         conn.setDoOutput(true);
@@ -924,7 +917,13 @@ public class MainActivity extends Activity {
         box.setBackground(rounded(cCard, 30));
         squircleClip(box, 30);
         box.setPadding(dp(34), dp(22), dp(34), dp(26));
-        box.addView(new CheckView(), lp(dp(120), dp(120)));
+        ImageView successMascot = new ImageView(this);
+        successMascot.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        Bitmap successBmp = assetBitmap("mascot/success.png", 3);
+        if (successBmp != null) successMascot.setImageBitmap(successBmp);
+        squircleClip(successMascot, 28);
+        box.addView(successMascot, lp(dp(104), dp(104)));
+        box.addView(new CheckView(), lp(dp(84), dp(84)));
         TextView t = text(message, 17, cText, true);
         t.setGravity(Gravity.CENTER);
         box.addView(t, lpMargins(ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -1094,11 +1093,17 @@ public class MainActivity extends Activity {
                     canvas.drawPoint(12*u, 17*u, paint);
                     break;
                 case REFRESH:
-                    p.addArc(new RectF(4.5f*u, 4.5f*u, 19.5f*u, 19.5f*u), -60, 300);
+                    paint.setStrokeWidth(2.6f * u);
+                    // Standard clockwise refresh: arc sweeps clockwise,
+                    // arrowhead at top-right pointing right (not mirrored).
+                    p.addArc(new RectF(4.5f*u, 4.5f*u, 19.5f*u, 19.5f*u), -50, 280);
                     canvas.drawPath(p, paint);
                     p.reset();
-                    p.moveTo(19.5f*u, 3.5f*u); p.lineTo(19.8f*u, 8.5f*u); p.lineTo(14.8f*u, 8f*u);
+                    paint.setStyle(Paint.Style.FILL);
+                    p.moveTo(21f*u, 7.2f*u); p.lineTo(15f*u, 3.2f*u); p.lineTo(15.8f*u, 9.8f*u);
+                    p.close();
                     canvas.drawPath(p, paint);
+                    paint.setStyle(Paint.Style.STROKE);
                     break;
                 case CHEVRON:
                     p.moveTo(9*u, 5*u); p.lineTo(16*u, 12*u); p.lineTo(9*u, 19*u);
@@ -1153,10 +1158,10 @@ public class MainActivity extends Activity {
             @Override public void run() {
                 if (!splashFrames.isAttachedToWindow()) return;
                 Bitmap bmp = assetBitmap("splash/frame_"
-                        + String.format("%02d", frameIdx[0] % 12) + ".png", 2);
+                        + String.format("%02d", frameIdx[0] % 36) + ".png", 2);
                 if (bmp != null) splashFrames.setImageBitmap(bmp);
                 frameIdx[0]++;
-                main.postDelayed(this, 130);
+                main.postDelayed(this, 65);
             }
         };
         main.post(frameStep);
@@ -1236,7 +1241,7 @@ public class MainActivity extends Activity {
                             }
                         }).start();
             }
-        }, 1850);
+        }, 2450);
     }
 
     // ================= login =================
@@ -1251,7 +1256,7 @@ public class MainActivity extends Activity {
                 dark ? new int[]{Color.parseColor("#3A0F2A"), cBg}
                      : new int[]{Color.parseColor("#FFD6EC"), cBg});
         frame.setBackground(bg);
-        frame.addView(assetBackground(dark ? "bg/dark.png" : "bg/pink.png"),
+        frame.addView(assetBackground(dark ? "bg/dark_premium.png" : "bg/tab_login.png"),
                 new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.MATCH_PARENT));
         frame.addView(new PetalRainView(), new FrameLayout.LayoutParams(
@@ -1266,9 +1271,14 @@ public class MainActivity extends Activity {
         page.setGravity(Gravity.CENTER_HORIZONTAL);
 
         final ImageView logo = new ImageView(this);
-        try { logo.setImageDrawable(getDrawable(R.mipmap.ic_launcher)); } catch (Exception ignored) { }
-        squircleClip(logo, 32);
-        page.addView(logo, lp(dp(112), dp(112)));
+        logo.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        Bitmap mascotBmp = assetBitmap("mascot/login.png", 2);
+        if (mascotBmp != null) logo.setImageBitmap(mascotBmp);
+        else try { logo.setImageDrawable(getDrawable(R.mipmap.ic_launcher)); } catch (Exception ignored) { }
+        squircleClip(logo, 36);
+        elevate(logo, 8, 36);
+        page.addView(logo, lp(dp(132), dp(132)));
+        floatLoop(logo, 6, 2200);
 
         TextView title = text("A1 Decoration", 31, cText, true);
         title.setGravity(Gravity.CENTER);
@@ -1373,7 +1383,7 @@ public class MainActivity extends Activity {
         });
         page.addView(card);
 
-        TextView foot = text("A1 Decoration Admin v4.9 - Native", 12, cMuted, false);
+        TextView foot = text("A1 Decoration Admin v5.1 - Native", 12, cMuted, false);
         foot.setGravity(Gravity.CENTER);
         page.addView(foot, lpMargins(ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 0, 20, 0, 0));
@@ -1432,8 +1442,16 @@ public class MainActivity extends Activity {
         }
         shellEntranceArmed = genuineNavigation;
         root.removeAllViews();
+        FrameLayout shellWrap = new FrameLayout(this);
+        shellWrap.setBackgroundColor(cBg);
+        ImageView tabBg = assetBackground(dark ? "bg/dark_premium.png"
+                : "bg/tab_" + tab + ".png");
+        tabBg.setAlpha(dark ? 0.85f : 0.9f);
+        shellWrap.addView(tabBg, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        shellWrap.addView(new BlobView(), new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         LinearLayout shell = column();
-        shell.setBackgroundColor(cBg);
 
         // header with gradient strip
         LinearLayout header = row();
@@ -1445,16 +1463,16 @@ public class MainActivity extends Activity {
         LinearLayout titles = column();
         titles.setPadding(dp(12), 0, 0, 0);
         titles.addView(text("A1 Decoration", 19, cText, true));
-        titles.addView(text("Admin Panel", 13, cMuted, false));
+        titles.addView(text("Premium Admin Panel", 13, cMuted, false));
         LinearLayout.LayoutParams tp = lp(0, ViewGroup.LayoutParams.WRAP_CONTENT);
         tp.weight = 1;
         header.addView(titles, tp);
         final FrameLayout refreshBtn = new FrameLayout(this);
-        refreshBtn.setBackground(rounded(cSoft, 16));
+        refreshBtn.setBackground(gradient(cAccent, cPrimaryDark, 999));
+        elevate(refreshBtn, 5, 999);
         pressable(refreshBtn);
-        final IconView refreshIcon = new IconView(this, IconView.REFRESH,
-                dark ? Color.parseColor("#FF9CCB") : cPrimaryDark);
-        refreshBtn.addView(refreshIcon, new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER));
+        final IconView refreshIcon = new IconView(this, IconView.REFRESH, Color.WHITE);
+        refreshBtn.addView(refreshIcon, new FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER));
         refreshBtn.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 refreshIcon.animate().rotationBy(360f).setDuration(650)
@@ -1476,7 +1494,9 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams navLp = lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         navLp.setMargins(dp(12), dp(4), dp(12), dp(12));
         shell.addView(bottomNav(), navLp);
-        root.addView(shell, new FrameLayout.LayoutParams(
+        shellWrap.addView(shell, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        root.addView(shellWrap, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         renderTab(genuineNavigation);
     }
@@ -1697,7 +1717,7 @@ public class MainActivity extends Activity {
     }
 
     private TextView heading(String s) {
-        TextView t = text(s, 28, cText, true);
+        TextView t = text(s, 28, dark ? cText : Color.parseColor("#8A104E"), true);
         t.setPadding(0, dp(10), 0, dp(2));
         return t;
     }
@@ -1714,9 +1734,13 @@ public class MainActivity extends Activity {
         card.setBackground(cardBg());
         squircleClip(card, 30);
         card.setPadding(dp(20), dp(26), dp(20), dp(26));
-        IconView icon = new IconView(this, IconView.SPARKLE, cMuted);
-        card.addView(icon, lp(dp(36), dp(36)));
-        floatLoop(icon, 4, 1800);
+        ImageView mascot = new ImageView(this);
+        mascot.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        Bitmap emptyBmp = assetBitmap("mascot/empty.png", 3);
+        if (emptyBmp != null) mascot.setImageBitmap(emptyBmp);
+        squircleClip(mascot, 28);
+        card.addView(mascot, lp(dp(118), dp(118)));
+        floatLoop(mascot, 5, 2000);
         TextView t = text(message, 15, cMuted, false);
         t.setGravity(Gravity.CENTER);
         card.addView(t, lpMargins(ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -1839,8 +1863,8 @@ public class MainActivity extends Activity {
                                    String bgAsset, int color1, int color2,
                                    final Runnable onTap) {
         FrameLayout card = new FrameLayout(this);
-        card.setBackground(gradient(color1, color2, 999));
-        elevate(card, 7, 999);
+        card.setBackground(gradient(color1, color2, 30));
+        elevate(card, 7, 30);
         ImageView bg = assetBackground(bgAsset);
         bg.setAlpha(0.6f);
         card.addView(bg, new FrameLayout.LayoutParams(
@@ -1848,7 +1872,7 @@ public class MainActivity extends Activity {
         card.addView(new PetalRainView(), new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         LinearLayout inner = column();
-        inner.setPadding(dp(24), dp(14), dp(24), dp(14));
+        inner.setPadding(dp(20), dp(16), dp(20), dp(16));
         inner.setGravity(Gravity.BOTTOM);
         TextView countTv = text("0", 30, Color.WHITE, true);
         countUp(countTv, count);
@@ -1867,6 +1891,139 @@ public class MainActivity extends Activity {
         return card;
     }
 
+    /** Premium oval pill toggle matching the website's Products|Decoration
+     *  switch: bordered oval container, deep-pink oval indicator that
+     *  slides to the tapped side, white text on the selected side. */
+    private View chooseSectionToggle(final int productCount, final int decorationCount) {
+        final String[] titles = {"Products", "Decoration"};
+        final String[] subtitles = {"Bags, stationery & more", "Decor items & setups"};
+        final int[] counts = {productCount, decorationCount};
+        final int selectedTitle = Color.WHITE;
+        final int selectedSub = Color.parseColor("#FFE7F2");
+        final int idleTitle = dark ? Color.parseColor("#FF9CCB") : cPrimaryDark;
+        final int idleSub = cMuted;
+        final int[] selected = {"decoration".equals(sectionFilter) ? 1 : 0};
+        final boolean[] navigating = {false};
+        final float[] halfWidth = {0f};
+
+        final FrameLayout wrap = new FrameLayout(this);
+        GradientDrawable containerBg = rounded(cCard, 999);
+        containerBg.setStroke(dp(2), dark ? Color.parseColor("#8A2A5C")
+                : Color.parseColor("#F19AC4"));
+        wrap.setBackground(containerBg);
+        wrap.setPadding(dp(6), dp(6), dp(6), dp(6));
+        elevate(wrap, 6, 999);
+
+        final View indicator = new View(this);
+        indicator.setBackground(gradient(cPrimary, cPrimaryDark, 999));
+        indicator.setAlpha(0f);
+        wrap.addView(indicator, new FrameLayout.LayoutParams(
+                dp(80), ViewGroup.LayoutParams.MATCH_PARENT));
+
+        LinearLayout options = row();
+        options.setGravity(Gravity.CENTER_VERTICAL);
+        final TextView[][] labels = new TextView[2][3];
+        for (int i = 0; i < 2; i++) {
+            final int index = i;
+            LinearLayout side = column();
+            side.setGravity(Gravity.CENTER);
+            side.setPadding(dp(16), dp(8), dp(16), dp(8));
+            boolean sel = i == selected[0];
+            TextView title = text(titles[i], 18, sel ? selectedTitle : idleTitle, true);
+            title.setGravity(Gravity.CENTER);
+            title.setSingleLine(true);
+            title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            TextView sub = text(subtitles[i], 11, sel ? selectedSub : idleSub, false);
+            sub.setGravity(Gravity.CENTER);
+            sub.setMaxLines(2);
+            sub.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            sub.setPadding(0, dp(2), 0, 0);
+            TextView count = text(counts[i] + (counts[i] == 1 ? " item" : " items"),
+                    12, sel ? selectedTitle : idleTitle, true);
+            count.setGravity(Gravity.CENTER);
+            count.setSingleLine(true);
+            count.setPadding(0, dp(3), 0, 0);
+            labels[i][0] = title; labels[i][1] = sub; labels[i][2] = count;
+            side.addView(title);
+            side.addView(sub);
+            side.addView(count);
+            LinearLayout.LayoutParams sp = lp(0, ViewGroup.LayoutParams.MATCH_PARENT);
+            sp.weight = 1;
+            side.setLayoutParams(sp);
+            side.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    if (navigating[0]) return;
+                    navigating[0] = true;
+                    final Runnable open = new Runnable() {
+                        @Override public void run() {
+                            sectionFilter = index == 1 ? "decoration" : "product";
+                            categoryFilter = null; stockFilter = null;
+                            showMain("products");
+                        }
+                    };
+                    if (index == selected[0] || halfWidth[0] <= 0) { open.run(); return; }
+                    // Slide the pink oval to the tapped side, cross-fading
+                    // label colours, then open that section.
+                    final int from = selected[0];
+                    selected[0] = index;
+                    indicator.animate().cancel();
+                    indicator.animate().translationX(index * halfWidth[0])
+                            .setDuration(380)
+                            .setInterpolator(new DecelerateInterpolator(1.7f)).start();
+                    final int[][] fromColors = new int[2][3];
+                    final int[][] toColors = new int[2][3];
+                    for (int s = 0; s < 2; s++) {
+                        boolean was = s == from, now = s == index;
+                        fromColors[s][0] = was ? selectedTitle : idleTitle;
+                        fromColors[s][1] = was ? selectedSub : idleSub;
+                        fromColors[s][2] = was ? selectedTitle : idleTitle;
+                        toColors[s][0] = now ? selectedTitle : idleTitle;
+                        toColors[s][1] = now ? selectedSub : idleSub;
+                        toColors[s][2] = now ? selectedTitle : idleTitle;
+                    }
+                    ValueAnimator colorAnim = ValueAnimator.ofFloat(0f, 1f);
+                    colorAnim.setDuration(380);
+                    final android.animation.ArgbEvaluator argb =
+                            new android.animation.ArgbEvaluator();
+                    colorAnim.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+                        @Override public void onAnimationUpdate(ValueAnimator anim) {
+                            float t = (Float) anim.getAnimatedValue();
+                            for (int s = 0; s < 2; s++) {
+                                for (int k = 0; k < 3; k++) {
+                                    labels[s][k].setTextColor((Integer) argb.evaluate(
+                                            t, fromColors[s][k], toColors[s][k]));
+                                }
+                            }
+                        }
+                    });
+                    colorAnim.start();
+                    main.postDelayed(open, 320);
+                }
+            });
+            options.addView(side);
+        }
+        wrap.addView(options, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        // Size/place the indicator once laid out: exactly half the inner
+        // width, clamped inside the bordered oval on both sides.
+        wrap.post(new Runnable() {
+            @Override public void run() {
+                int inner = wrap.getWidth() - wrap.getPaddingLeft() - wrap.getPaddingRight();
+                if (inner <= 0) return;
+                halfWidth[0] = inner / 2f;
+                FrameLayout.LayoutParams ip =
+                        (FrameLayout.LayoutParams) indicator.getLayoutParams();
+                ip.width = Math.round(halfWidth[0]);
+                ip.height = ViewGroup.LayoutParams.MATCH_PARENT;
+                indicator.setLayoutParams(ip);
+                indicator.setTranslationX(selected[0] * halfWidth[0]);
+                indicator.setAlpha(1f);
+            }
+        });
+        return wrap;
+    }
+
     // ================= dashboard =================
     private void renderDashboard() {
         // Premium gradient hero with blobs + parallax-ready layers
@@ -1882,7 +2039,7 @@ public class MainActivity extends Activity {
         hero.addView(new BlobView(), new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         LinearLayout heroInner = column();
-        heroInner.setPadding(dp(20), dp(16), dp(20), dp(16));
+        heroInner.setPadding(dp(20), dp(16), dp(116), dp(16));
         heroInner.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout liveRow = row();
         View dot = new View(this);
@@ -1905,6 +2062,17 @@ public class MainActivity extends Activity {
         heroInner.addView(tag);
         hero.addView(heroInner, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        ImageView heroMascot = new ImageView(this);
+        heroMascot.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        Bitmap welcomeBmp = assetBitmap("mascot/welcome.png", 3);
+        if (welcomeBmp != null) heroMascot.setImageBitmap(welcomeBmp);
+        heroMascot.setAlpha(0.92f);
+        squircleClip(heroMascot, 28);
+        FrameLayout.LayoutParams hm = new FrameLayout.LayoutParams(dp(92), dp(92),
+                Gravity.BOTTOM | Gravity.END);
+        hm.setMargins(0, 0, dp(14), dp(14));
+        hero.addView(heroMascot, hm);
+        floatLoop(heroMascot, 5, 2100);
         // Compact hero: fixed height fits the text evenly, no empty space
         // below (background image must not stretch the card taller).
         contentBox.addView(hero, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
@@ -1918,29 +2086,12 @@ public class MainActivity extends Activity {
         int productCount = stats != null ? stats.optInt("product_items", total - decorationCount)
                 : total - decorationCount;
 
-        // Two clear section options: Products | Decoration
+        // Premium oval pill toggle like the website: Products | Decoration
         contentBox.addView(heading("Choose Section"));
-        LinearLayout sectionOptions = row();
-        sectionOptions.addView(sectionOptionCard("Products",
-                "Bags, stationery & catalogue", productCount, "bg/rose.png",
-                new Runnable() {
-                    @Override public void run() {
-                        sectionFilter = "product"; categoryFilter = null; stockFilter = null;
-                        showMain("products");
-                    }
-                }), weightedCard(0, 0, 8, 0));
-        sectionOptions.addView(sectionOptionCard("Decoration",
-                "Decor items & setups", decorationCount, "bg/dark.png",
-                new Runnable() {
-                    @Override public void run() {
-                        sectionFilter = "decoration"; categoryFilter = null; stockFilter = null;
-                        showMain("products");
-                    }
-                }), weightedCard(0, 0, 0, 0));
-        contentBox.addView(sectionOptions, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(148), 0, 0, 0, 16));
+        contentBox.addView(chooseSectionToggle(productCount, decorationCount),
+                lpMargins(ViewGroup.LayoutParams.MATCH_PARENT, dp(112), 0, 0, 0, 16));
 
-        // Separate oval stock cards: Low Stock (1-5) | Out of Stock (0)
+        // Separate squircle stock cards: Low Stock (1-5) | Out of Stock (0)
         int lowCount = 0;
         int outCount = 0;
         for (JSONObject p : products) {
@@ -2044,9 +2195,9 @@ public class MainActivity extends Activity {
 
     private View statCard(int iconKind, String labelText, int value) {
         LinearLayout card = column();
-        card.setBackground(cardBgOval());
-        elevate(card, 3, 999);
-        card.setPadding(dp(24), dp(15), dp(24), dp(15));
+        card.setBackground(cardBg());
+        elevate(card, 3, 30);
+        card.setPadding(dp(18), dp(16), dp(18), dp(16));
         FrameLayout badge = new FrameLayout(this);
         badge.setBackground(rounded(cSoft, 999));
         IconView icon = new IconView(this, iconKind,
@@ -2467,7 +2618,7 @@ public class MainActivity extends Activity {
         LinearLayout head = row();
         ImageView avatar = new ImageView(this);
         avatar.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        Bitmap logoBmp = assetBitmap("logo_hires.png", 2);
+        Bitmap logoBmp = assetBitmap("mascot/settings.png", 3);
         if (logoBmp != null) avatar.setImageBitmap(logoBmp);
         else try { avatar.setImageDrawable(getDrawable(R.mipmap.ic_launcher)); } catch (Exception ignored) { }
         avatar.setBackground(rounded(Color.parseColor("#FFD6EC"), 20));
@@ -2538,7 +2689,7 @@ public class MainActivity extends Activity {
         });
         contentBox.addView(signOut, lp(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
-        TextView version = text("A1 Decoration Admin v4.9 (Native)", 12, cMuted, false);
+        TextView version = text("A1 Decoration Admin v5.1 (Native)", 12, cMuted, false);
         version.setGravity(Gravity.CENTER);
         contentBox.addView(version, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 0, 16, 0, 0));
@@ -2595,9 +2746,13 @@ public class MainActivity extends Activity {
         editingProduct = product;
         editorImageData = product != null ? product.optString("image_data", "") : "";
         root.removeAllViews();
+        FrameLayout shellWrap = new FrameLayout(this);
+        shellWrap.setBackgroundColor(cBg);
+        ImageView editorBg = assetBackground(dark ? "bg/dark_premium.png" : "bg/tab_editor.png");
+        editorBg.setAlpha(0.9f);
+        shellWrap.addView(editorBg, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         LinearLayout shell = column();
-        shell.setBackgroundColor(cBg);
-
         LinearLayout header = row();
         header.setPadding(dp(16), dp(14), dp(16), dp(8));
         Button back = softButton("<  Back");
@@ -2935,7 +3090,9 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams sp = lp(ViewGroup.LayoutParams.MATCH_PARENT, 0);
         sp.weight = 1;
         shell.addView(scroll, sp);
-        root.addView(shell, new FrameLayout.LayoutParams(
+        shellWrap.addView(shell, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        root.addView(shellWrap, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         // Editor slides up like a sheet
         shell.setTranslationY(dp(90));
