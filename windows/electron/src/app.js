@@ -726,7 +726,7 @@ function loadDemo() {
     loadDemo();
     showMain();
     renderAll();
-    $('updateStatus').textContent = 'You are up to date (v3.0).';
+    $('updateStatus').textContent = 'You are up to date (v3.2).';
     return;
   }
   if (token) {
