@@ -112,15 +112,27 @@ public class MainActivity extends Activity {
     private final List<JSONObject> customers = new ArrayList<>();
     private JSONObject stats;
     private String currentTab = "dashboard";
+    // Single-entrance guard: one entrance animation per genuine screen
+    // instance. Re-renders (data refresh, search, chips, pull-refresh)
+    // update content only and never replay entrance motion.
+    private int screenInstanceSeq = 0;
+    private int entrancePlayedToken = -1;
+    private int pendingEntranceToken = -1;
+    private boolean entranceMotionArmed = false;
+    private boolean shellEntranceArmed = false;
     private int lastTabIndex = 0;
     private int prevTabIndex = 0;
     private ValueAnimator navPillAnimator;
     private String categoryFilter = null;
     private String productSearch = "";
     private String sectionFilter = "all";
+    private String stockFilter = null; // null | "low" | "out"
     private String sortMode = "newest";
     private String editorSection = "product";
     private boolean inEditor = false;
+    private boolean inMainShell = false;
+    private View backOverlay = null;
+    private long lastDashboardBackAt = 0;
     private JSONObject editingProduct;
     private String editorImageData = "";
     private ImageView editorPreview;
@@ -159,15 +171,6 @@ public class MainActivity extends Activity {
         v.animate().alpha(1f).translationY(0f)
                 .setStartDelay(delay).setDuration(420)
                 .setInterpolator(new DecelerateInterpolator(1.6f)).start();
-    }
-
-    /** Slide in from left/right (tab direction) + fade. */
-    private void slideEnter(final View v, int direction) {
-        v.animate().cancel();
-        v.setAlpha(0f);
-        v.setTranslationX(dp(46) * direction);
-        v.animate().alpha(1f).translationX(0f)
-                .setDuration(360).setInterpolator(new DecelerateInterpolator(1.8f)).start();
     }
 
     private void popIn(final View v) {
@@ -243,7 +246,10 @@ public class MainActivity extends Activity {
     private void countUp(final TextView tv, final int target) {
         Object prev = tv.getTag();
         if (prev instanceof ValueAnimator) ((ValueAnimator) prev).cancel();
-        if (target <= 0) { tv.setText("0"); return; }
+        if (!entranceMotionArmed || target <= 0) {
+            tv.setText(String.valueOf(Math.max(0, target)));
+            return;
+        }
         ValueAnimator a = ValueAnimator.ofInt(0, target);
         tv.setTag(a);
         a.setDuration(850);
@@ -281,16 +287,8 @@ public class MainActivity extends Activity {
         iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
         Bitmap bmp = assetBitmap(path, 2);
         if (bmp != null) iv.setImageBitmap(bmp);
-        // slow Ken-Burns drift
-        iv.setScaleX(1.08f); iv.setScaleY(1.08f);
-        final ObjectAnimator kb = ObjectAnimator.ofFloat(iv, "translationX", 0, -dp(14), 0);
-        kb.setDuration(9000); kb.setRepeatCount(ValueAnimator.INFINITE);
-        kb.setInterpolator(new AccelerateDecelerateInterpolator());
-        iv.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
-            @Override public void onViewAttachedToWindow(View v) { if (!kb.isStarted()) kb.start(); }
-            @Override public void onViewDetachedFromWindow(View v) { kb.cancel(); }
-        });
-        kb.start();
+        // Static background: no Ken-Burns animator, so a data re-render
+        // never restarts a drift animation (looked like a second entrance).
         return iv;
     }
 
@@ -306,10 +304,14 @@ public class MainActivity extends Activity {
             setClickable(false);
             for (int i = 0; i < 8; i++) sprites[i] = assetBitmap("sprites/petal_" + i + ".png", 2);
             java.util.Random r = new java.util.Random(42);
+            float clock = System.currentTimeMillis() / 1000f;
             for (int i = 0; i < px.length; i++) {
-                px[i] = r.nextFloat(); py[i] = r.nextFloat();
+                px[i] = r.nextFloat();
                 ps[i] = 0.5f + r.nextFloat(); pv[i] = 0.025f + r.nextFloat() * 0.05f;
-                pr[i] = r.nextFloat() * 360f;
+                // clock-offset start: a re-render continues the rain instead
+                // of restarting it from the same seeded positions
+                py[i] = (r.nextFloat() + clock * pv[i]) % 1.1f - 0.05f;
+                pr[i] = (r.nextFloat() * 360f + clock * 40f) % 360f;
             }
         }
         @Override protected void onDraw(Canvas c) {
@@ -339,11 +341,15 @@ public class MainActivity extends Activity {
 
     /** Animated in-app toast sliding up from the bottom. */
     private void toast(String msg) {
+        if (root == null) return;
+        View oldToast = root.findViewWithTag("a1_toast");
+        if (oldToast != null) root.removeView(oldToast);
         final TextView t = text(msg, 14, Color.WHITE, true);
+        t.setTag("a1_toast");
         t.setGravity(Gravity.CENTER);
         t.setPadding(dp(20), dp(13), dp(20), dp(13));
         t.setBackground(gradient(cPrimary, cPrimaryDark, 999));
-        elevate(t, 10);
+        elevate(t, 10, 999);
         FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
@@ -378,19 +384,40 @@ public class MainActivity extends Activity {
     }
 
     private GradientDrawable cardBg() {
-        GradientDrawable d = rounded(cCard, 22);
+        GradientDrawable d = rounded(cCard, 30);
         d.setStroke(dp(1), cBorder);
         return d;
     }
 
-    private void elevate(View v, float dpVal) {
-        v.setElevation(dp(dpVal));
+    /** Oval/pill card background like the web dashboard cards. */
+    private GradientDrawable cardBgOval() {
+        GradientDrawable d = rounded(cCard, 999);
+        d.setStroke(dp(1), cBorder);
+        return d;
+    }
+
+    /** Squircle clipping: large rounded corners, background image/gradient
+     *  children clipped to the rounded shape (no square corners poking out). */
+    private void squircleClip(final View v, final float radiusDp) {
         v.setOutlineProvider(new android.view.ViewOutlineProvider() {
             @Override public void getOutline(View view, android.graphics.Outline outline) {
-                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), dp(22));
+                float r = Math.min(dp(radiusDp),
+                        Math.min(view.getWidth(), view.getHeight()) / 2f);
+                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), r);
             }
         });
-        v.setClipToOutline(false);
+        v.setClipToOutline(true);
+        if (v instanceof ViewGroup) {
+            ((ViewGroup) v).setClipChildren(true);
+            ((ViewGroup) v).setClipToPadding(true);
+        }
+    }
+
+    private void elevate(View v, float dpVal) { elevate(v, dpVal, 30); }
+
+    private void elevate(View v, float dpVal, float radiusDp) {
+        v.setElevation(dp(dpVal));
+        squircleClip(v, radiusDp);
     }
 
     private TextView text(String s, float size, int color, boolean bold) {
@@ -441,6 +468,9 @@ public class MainActivity extends Activity {
         b.setAllCaps(false);
         b.setBackground(gradient(cAccent, cPrimaryDark, 18));
         b.setPadding(dp(18), dp(13), dp(18), dp(13));
+        b.setMinHeight(dp(52));
+        b.setMaxLines(1);
+        b.setEllipsize(android.text.TextUtils.TruncateAt.END);
         b.setStateListAnimator(null);
         pressable(b);
         return b;
@@ -457,6 +487,9 @@ public class MainActivity extends Activity {
         d.setStroke(dp(1), cBorder);
         b.setBackground(d);
         b.setPadding(dp(16), dp(11), dp(16), dp(11));
+        b.setMinHeight(dp(48));
+        b.setMaxLines(1);
+        b.setEllipsize(android.text.TextUtils.TruncateAt.END);
         b.setStateListAnimator(null);
         pressable(b);
         return b;
@@ -479,8 +512,8 @@ public class MainActivity extends Activity {
                 GradientDrawable bg = rounded(cCard, 18);
                 bg.setStroke(dp(hasFocus ? 2 : 1), hasFocus ? cPrimary : cBorder);
                 v.setBackground(bg);
-                v.animate().scaleX(hasFocus ? 1.012f : 1f)
-                        .scaleY(hasFocus ? 1.012f : 1f).setDuration(160).start();
+                v.animate().cancel();
+                v.setScaleX(1f); v.setScaleY(1f);
             }
         });
         return e;
@@ -519,10 +552,12 @@ public class MainActivity extends Activity {
         loadingOverlay.setClickable(true);
         LinearLayout box = column();
         box.setGravity(Gravity.CENTER);
-        box.setBackground(rounded(cCard, 26));
+        box.setBackground(rounded(cCard, 30));
+        squircleClip(box, 30);
         box.setPadding(dp(30), dp(24), dp(30), dp(24));
         ImageView logo = new ImageView(this);
         try { logo.setImageDrawable(getDrawable(R.mipmap.ic_launcher)); } catch (Exception ignored) { }
+        squircleClip(logo, 20);
         box.addView(logo, lp(dp(58), dp(58)));
         pulseLoop(logo);
         ShimmerView shimmer = new ShimmerView(this);
@@ -536,7 +571,6 @@ public class MainActivity extends Activity {
         loadingOverlay.addView(box, p);
         root.addView(loadingOverlay, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        popIn(box);
     }
 
     private String money(int v) { return "\u20B9" + String.format("%,d", v); }
@@ -568,7 +602,7 @@ public class MainActivity extends Activity {
                     conn.setConnectTimeout(15000);
                     conn.setReadTimeout(20000);
                     conn.setRequestProperty("Accept", "application/json");
-                    conn.setRequestProperty("User-Agent", "A1DecorationAdminNative/4.1");
+                    conn.setRequestProperty("User-Agent", "A1DecorationAdminNative/4.9");
                     if (!token.isEmpty()) conn.setRequestProperty("Authorization", "Bearer " + token);
                     if (body != null) {
                         conn.setDoOutput(true);
@@ -663,11 +697,10 @@ public class MainActivity extends Activity {
                         if (result != null && key.equals(view.getTag())) {
                             view.setBackground(null);
                             view.setImageBitmap(result);
-                            view.setAlpha(0f);
-                            view.setScaleX(1.06f);
-                            view.setScaleY(1.06f);
-                            view.animate().alpha(1f).scaleX(1f).scaleY(1f)
-                                    .setDuration(420).setInterpolator(new DecelerateInterpolator()).start();
+                            view.animate().cancel();
+                            view.setAlpha(1f);
+                            view.setScaleX(1f);
+                            view.setScaleY(1f);
                         }
                     }
                 });
@@ -690,6 +723,7 @@ public class MainActivity extends Activity {
     private void showPhotoFullscreen(String imageData, String caption) {
         if (imageData == null || imageData.isEmpty()) return;
         final FrameLayout overlay = new FrameLayout(this);
+        backOverlay = overlay;
         overlay.setBackgroundColor(Color.argb(235, 12, 2, 8));
         overlay.setClickable(true);
         final ImageView img = new ImageView(this);
@@ -732,7 +766,6 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         overlay.setAlpha(0f);
         overlay.animate().alpha(1f).setDuration(240).start();
-        popIn(img);
     }
 
     // ================= custom animated views =================
@@ -742,7 +775,10 @@ public class MainActivity extends Activity {
         private float phase = 0f;
         private boolean running = true;
 
-        BlobView() { super(MainActivity.this); }
+        BlobView() {
+            super(MainActivity.this);
+            phase = (System.currentTimeMillis() / 1000f) * 0.48f % 100f;
+        }
 
         @Override protected void onAttachedToWindow() {
             super.onAttachedToWindow();
@@ -885,7 +921,8 @@ public class MainActivity extends Activity {
         overlay.setClickable(true);
         LinearLayout box = column();
         box.setGravity(Gravity.CENTER);
-        box.setBackground(rounded(cCard, 28));
+        box.setBackground(rounded(cCard, 30));
+        squircleClip(box, 30);
         box.setPadding(dp(34), dp(22), dp(34), dp(26));
         box.addView(new CheckView(), lp(dp(120), dp(120)));
         TextView t = text(message, 17, cText, true);
@@ -899,7 +936,6 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         overlay.setAlpha(0f);
         overlay.animate().alpha(1f).setDuration(200).start();
-        popIn(box);
         main.postDelayed(new Runnable() {
             @Override public void run() {
                 overlay.animate().alpha(0f).setDuration(220).withEndAction(new Runnable() {
@@ -916,10 +952,12 @@ public class MainActivity extends Activity {
     private void confirmDialog(String title, String message, String positive,
                                final Runnable onPositive) {
         final FrameLayout overlay = new FrameLayout(this);
+        backOverlay = overlay;
         overlay.setBackgroundColor(Color.argb(130, 40, 5, 25));
         overlay.setClickable(true);
         LinearLayout box = column();
-        box.setBackground(rounded(cCard, 26));
+        box.setBackground(rounded(cCard, 30));
+        squircleClip(box, 30);
         box.setPadding(dp(24), dp(22), dp(24), dp(20));
         box.addView(text(title, 19, cText, true));
         TextView msg = text(message, 15, cMuted, false);
@@ -954,8 +992,6 @@ public class MainActivity extends Activity {
         box.setClickable(true);
         root.addView(overlay, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        overlay.setAlpha(0f);
-        overlay.animate().alpha(1f).setDuration(220).start();
         box.setAlpha(0f);
         box.setTranslationY(dp(56));
         box.setScaleX(0.94f);
@@ -1100,6 +1136,8 @@ public class MainActivity extends Activity {
 
     // ================= splash / opening animation =================
     private void showSplash() {
+        inMainShell = false;
+        backOverlay = null;
         root.removeAllViews();
         FrameLayout splash = new FrameLayout(this);
         GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
@@ -1166,11 +1204,9 @@ public class MainActivity extends Activity {
         sub.setGravity(Gravity.CENTER);
         center.addView(sub, lpMargins(ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 0, 6, 0, 0));
-        enter(sub, 950);
 
         ShimmerView shimmer = new ShimmerView(this);
         center.addView(shimmer, lpMargins(dp(170), dp(9), 0, 30, 0, 0));
-        enter(shimmer, 1050);
 
         FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
@@ -1182,7 +1218,6 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
         fp.setMargins(0, 0, 0, dp(34));
         splash.addView(footer, fp);
-        enter(footer, 1150);
 
         root.addView(splash, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -1207,6 +1242,9 @@ public class MainActivity extends Activity {
     // ================= login =================
     private void showLogin() {
         inEditor = false;
+        inMainShell = false;
+        backOverlay = null;
+        lastDashboardBackAt = 0;
         root.removeAllViews();
         FrameLayout frame = new FrameLayout(this);
         GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
@@ -1229,22 +1267,17 @@ public class MainActivity extends Activity {
 
         final ImageView logo = new ImageView(this);
         try { logo.setImageDrawable(getDrawable(R.mipmap.ic_launcher)); } catch (Exception ignored) { }
+        squircleClip(logo, 32);
         page.addView(logo, lp(dp(112), dp(112)));
-        popIn(logo);
-        main.postDelayed(new Runnable() {
-            @Override public void run() { floatLoop(logo, 6, 2300); }
-        }, 450);
 
         TextView title = text("A1 Decoration", 31, cText, true);
         title.setGravity(Gravity.CENTER);
         page.addView(title, lpMargins(ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 0, 14, 0, 0));
-        enter(title, 120);
         TextView sub = text("Admin Panel - sign in to manage your store", 15, cMuted, false);
         sub.setGravity(Gravity.CENTER);
         page.addView(sub, lpMargins(ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 0, 6, 0, 24));
-        enter(sub, 200);
 
         final LinearLayout card = column();
         card.setBackground(cardBg());
@@ -1339,19 +1372,19 @@ public class MainActivity extends Activity {
             }
         });
         page.addView(card);
-        enter(card, 280);
 
-        TextView foot = text("A1 Decoration Admin v4.1 - Native", 12, cMuted, false);
+        TextView foot = text("A1 Decoration Admin v4.9 - Native", 12, cMuted, false);
         foot.setGravity(Gravity.CENTER);
         page.addView(foot, lpMargins(ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 0, 20, 0, 0));
-        enter(foot, 420);
 
         scroll.addView(page);
         frame.addView(scroll, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         root.addView(frame, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        // One entrance only: the page children stagger in a single pass.
+        stagger(page, 40);
     }
 
     private boolean isDeveloper() {
@@ -1380,13 +1413,24 @@ public class MainActivity extends Activity {
         return 0;
     }
 
-    private void showMain(String tab) {
+    private void showMain(String tab) { showMain(tab, true); }
+
+    /** genuineNavigation=true only for a real screen change. Same-screen
+     *  rebuilds (dark-mode toggle) pass false and play no entrance at all. */
+    private void showMain(String tab, boolean genuineNavigation) {
         inEditor = false;
+        inMainShell = true;
+        backOverlay = null;
+        lastDashboardBackAt = 0;
         int newIndex = tabIndex(tab);
-        final int direction = newIndex >= lastTabIndex ? 1 : -1;
-        prevTabIndex = lastTabIndex;
+        prevTabIndex = genuineNavigation ? lastTabIndex : newIndex;
         lastTabIndex = newIndex;
         currentTab = tab;
+        if (genuineNavigation) {
+            screenInstanceSeq++;
+            pendingEntranceToken = -1;
+        }
+        shellEntranceArmed = genuineNavigation;
         root.removeAllViews();
         LinearLayout shell = column();
         shell.setBackgroundColor(cBg);
@@ -1396,8 +1440,8 @@ public class MainActivity extends Activity {
         header.setPadding(dp(16), dp(14), dp(16), dp(10));
         final ImageView logo = new ImageView(this);
         try { logo.setImageDrawable(getDrawable(R.mipmap.ic_launcher)); } catch (Exception ignored) { }
+        squircleClip(logo, 16);
         header.addView(logo, lp(dp(48), dp(48)));
-        popIn(logo);
         LinearLayout titles = column();
         titles.setPadding(dp(12), 0, 0, 0);
         titles.addView(text("A1 Decoration", 19, cText, true));
@@ -1420,11 +1464,9 @@ public class MainActivity extends Activity {
         });
         header.addView(refreshBtn, lp(dp(48), dp(48)));
         shell.addView(header, lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        enter(header, 0);
-
         mainScroll = new ScrollView(this);
         contentBox = column();
-        contentBox.setPadding(dp(16), dp(6), dp(16), dp(28));
+        contentBox.setPadding(dp(18), dp(8), dp(18), dp(64));
         mainScroll.addView(contentBox);
         LinearLayout.LayoutParams sp = lp(ViewGroup.LayoutParams.MATCH_PARENT, 0);
         sp.weight = 1;
@@ -1436,8 +1478,7 @@ public class MainActivity extends Activity {
         shell.addView(bottomNav(), navLp);
         root.addView(shell, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        renderTab();
-        slideEnter(contentBox, direction);
+        renderTab(genuineNavigation);
     }
 
     /** Pull down at top to refresh: needs a long deliberate pull (~130dp raw,
@@ -1466,7 +1507,7 @@ public class MainActivity extends Activity {
                             pill[0].setGravity(Gravity.CENTER);
                             pill[0].setPadding(dp(18), dp(10), dp(18), dp(10));
                             pill[0].setBackground(gradient(cPrimary, cPrimaryDark, 999));
-                            elevate(pill[0], 10);
+                            elevate(pill[0], 10, 999);
                             FrameLayout.LayoutParams pp = new FrameLayout.LayoutParams(
                                     ViewGroup.LayoutParams.WRAP_CONTENT,
                                     ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -1501,13 +1542,13 @@ public class MainActivity extends Activity {
      *  the colour can never overflow outside the bar on any tab. */
     private View bottomNav() {
         final FrameLayout wrap = new FrameLayout(this);
-        GradientDrawable barBg = rounded(cCard, 26);
+        GradientDrawable barBg = rounded(cCard, 32);
         barBg.setStroke(dp(1), cBorder);
         wrap.setBackground(barBg);
         wrap.setClipChildren(true);
         wrap.setClipToPadding(true);
         wrap.setPadding(dp(8), dp(6), dp(8), dp(8));
-        elevate(wrap, 10);
+        elevate(wrap, 10, 32);
         // outer margin so the floating bar never touches screen edges
         // (applied by caller layout params below via tag-free approach)
 
@@ -1515,7 +1556,7 @@ public class MainActivity extends Activity {
         nav.setClipChildren(true);
         nav.setClipToPadding(true);
         final View pill = new View(this);
-        pill.setBackground(gradient(cAccent, cPrimaryDark, 20));
+        pill.setBackground(gradient(cAccent, cPrimaryDark, 24));
         pill.setAlpha(0f);
         // pill lives INSIDE nav's coordinate space via wrap overlay:
         // wrap padding (8,6) + nav at top-left of padded area.
@@ -1534,40 +1575,24 @@ public class MainActivity extends Activity {
             boolean active = i == activeIndex;
             LinearLayout item = column();
             item.setGravity(Gravity.CENTER);
-            item.setPadding(dp(2), dp(5), dp(2), dp(5));
+            item.setPadding(0, dp(5), 0, dp(5));
             item.setClipChildren(true);
             final IconView icon = new IconView(this, TAB_ICONS[i], active ? Color.WHITE : cMuted);
             item.addView(icon, lp(dp(23), dp(23)));
-            TextView labelView = text(TABS[i][1], 11, active ? Color.WHITE : cMuted, true);
+            TextView labelView = text(TABS[i][1], 10, active ? Color.WHITE : cMuted, true);
             labelView.setSingleLine(true);
+            labelView.setIncludeFontPadding(false);
+            labelView.setLetterSpacing(-0.02f);
             labelView.setGravity(Gravity.CENTER);
             item.addView(labelView, lpMargins(ViewGroup.LayoutParams.WRAP_CONTENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT, 0, 2, 0, 0));
             LinearLayout.LayoutParams ip = lp(0, ViewGroup.LayoutParams.MATCH_PARENT);
             ip.weight = 1;
-            ip.setMargins(dp(2), 0, dp(2), 0);
+            ip.setMargins(dp(1), 0, dp(1), 0);
             item.setLayoutParams(ip);
             items[i] = item;
-            if (active) {
-                icon.setScaleX(0.55f);
-                icon.setScaleY(0.55f);
-                icon.setTranslationY(dp(4));
-                icon.animate().scaleX(1.12f).scaleY(1.12f).translationY(0f)
-                        .setStartDelay(90).setDuration(430)
-                        .setInterpolator(new OvershootInterpolator(2.4f)).start();
-                labelView.setAlpha(0f);
-                labelView.setTranslationY(dp(6));
-                labelView.animate().alpha(1f).translationY(0f)
-                        .setStartDelay(140).setDuration(320)
-                        .setInterpolator(new DecelerateInterpolator(1.6f)).start();
-            } else {
-                // gentle staggered rise for inactive items
-                item.setAlpha(0f);
-                item.setTranslationY(dp(10));
-                item.animate().alpha(1f).translationY(0f)
-                        .setStartDelay(40L + i * 45L).setDuration(340)
-                        .setInterpolator(new DecelerateInterpolator(1.6f)).start();
-            }
+            // No per-item entrance: the sliding pill is the nav's only motion,
+            // so it never layers with the content entrance.
             pressable(item);
             item.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) {
@@ -1576,6 +1601,7 @@ public class MainActivity extends Activity {
                         return;
                     }
                     categoryFilter = null;
+                    stockFilter = null;
                     showMain(tab);
                     refreshAll(false);
                 }
@@ -1588,7 +1614,7 @@ public class MainActivity extends Activity {
                 if (nav.getWidth() == 0) return;
                 View activeItem = items[activeIndex];
                 View prevItem = items[Math.max(0, Math.min(prevTabIndex, TABS.length - 1))];
-                int pillW = Math.max(dp(40), activeItem.getWidth() - dp(4));
+                int pillW = Math.max(dp(44), activeItem.getWidth() + dp(2));
                 int pillH = dp(52);
                 FrameLayout.LayoutParams pp = (FrameLayout.LayoutParams) pill.getLayoutParams();
                 pp.width = pillW;
@@ -1599,19 +1625,17 @@ public class MainActivity extends Activity {
                 // starts at wrap's padded left edge, so pill X = itemLeft + 2dp
                 // relative to padded area. Translation is from pill's laid-out
                 // position (padded left edge), hence no extra padding added.
-                float targetX = activeItem.getLeft() + dp(2);
-                float startX = prevItem.getLeft() + dp(2);
-                float maxX = nav.getWidth() - pillW - dp(2);
-                targetX = Math.max(dp(2), Math.min(targetX, maxX));
-                startX = Math.max(dp(2), Math.min(startX, maxX));
+                float targetX = activeItem.getLeft() - dp(1);
+                float startX = prevItem.getLeft() - dp(1);
+                float maxX = nav.getWidth() - pillW;
+                targetX = Math.max(0, Math.min(targetX, maxX));
+                startX = Math.max(0, Math.min(startX, maxX));
                 if (navPillAnimator != null) navPillAnimator.cancel();
                 pill.setAlpha(1f);
-                if (startX == targetX) {
+                if (startX == targetX || !shellEntranceArmed) {
                     pill.setTranslationX(targetX);
-                    pill.setScaleX(0.82f);
-                    pill.setScaleY(0.82f);
-                    pill.animate().scaleX(1f).scaleY(1f).setDuration(380)
-                            .setInterpolator(new OvershootInterpolator(1.9f)).start();
+                    pill.setScaleX(1f);
+                    pill.setScaleY(1f);
                 } else {
                     pill.setTranslationX(startX);
                     final float fromX = startX;
@@ -1625,7 +1649,7 @@ public class MainActivity extends Activity {
                             float t = (Float) anim.getAnimatedValue();
                             float x = fromX + (toX - fromX) * t;
                             // hard clamp: colour never leaves the bar
-                            x = Math.max(dp(2), Math.min(x, fMaxX));
+                            x = Math.max(0, Math.min(x, fMaxX));
                             pill.setTranslationX(x);
                             // jelly stretch mid-slide, settles at 1.0
                             float stretch = 1f + 0.16f * (float) Math.sin(Math.PI * t);
@@ -1651,20 +1675,30 @@ public class MainActivity extends Activity {
         return wrap;
     }
 
-    private void renderTab() {
+    private void renderTab(boolean animateEntrance) {
         if (contentBox == null) return;
+        // Single-entrance token: animate only if this screen instance has
+        // not played its entrance yet. Every re-render (refresh callback,
+        // pull-refresh, search, chips) passes false and just swaps content.
+        boolean playEntrance = animateEntrance
+                && entrancePlayedToken != screenInstanceSeq;
+        if (playEntrance) entrancePlayedToken = screenInstanceSeq;
+        for (int i = 0; i < contentBox.getChildCount(); i++)
+            contentBox.getChildAt(i).animate().cancel();
         contentBox.removeAllViews();
+        entranceMotionArmed = playEntrance;
         if ("dashboard".equals(currentTab)) renderDashboard();
         else if ("folders".equals(currentTab)) renderFolders();
         else if ("products".equals(currentTab)) renderProducts();
         else if ("customers".equals(currentTab)) renderCustomers();
         else renderSettings();
-        stagger(contentBox, 40);
+        entranceMotionArmed = false;
+        if (playEntrance) stagger(contentBox, 40);
     }
 
     private TextView heading(String s) {
-        TextView t = text(s, 26, cText, true);
-        t.setPadding(0, dp(8), 0, dp(4));
+        TextView t = text(s, 28, cText, true);
+        t.setPadding(0, dp(10), 0, dp(2));
         return t;
     }
 
@@ -1678,6 +1712,7 @@ public class MainActivity extends Activity {
         LinearLayout card = column();
         card.setGravity(Gravity.CENTER_HORIZONTAL);
         card.setBackground(cardBg());
+        squircleClip(card, 30);
         card.setPadding(dp(20), dp(26), dp(20), dp(26));
         IconView icon = new IconView(this, IconView.SPARKLE, cMuted);
         card.addView(icon, lp(dp(36), dp(36)));
@@ -1698,6 +1733,7 @@ public class MainActivity extends Activity {
         for (int i = 0; i < 4; i++) {
             LinearLayout card = row();
             card.setBackground(cardBg());
+            squircleClip(card, 30);
             card.setPadding(dp(12), dp(12), dp(12), dp(12));
             ShimmerView thumb = new ShimmerView(this);
             card.addView(thumb, lp(dp(66), dp(66)));
@@ -1710,7 +1746,10 @@ public class MainActivity extends Activity {
             contentBox.addView(card, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 0, 12));
         }
-        stagger(contentBox, 0);
+        // No skeleton entrance: the real content plays the one entrance
+        // when data arrives (pending token), not the placeholder.
+        if (entrancePlayedToken != screenInstanceSeq)
+            pendingEntranceToken = screenInstanceSeq;
     }
 
     // ================= data refresh =================
@@ -1730,7 +1769,13 @@ public class MainActivity extends Activity {
                 pending[0]--;
                 if (pending[0] <= 0) {
                     setLoading(false, "");
-                    if (!inEditor) renderTab();
+                    if (!inEditor) {
+                        boolean pendingEntrance =
+                                pendingEntranceToken == screenInstanceSeq
+                                && entrancePlayedToken != screenInstanceSeq;
+                        pendingEntranceToken = -1;
+                        renderTab(pendingEntrance);
+                    }
                 }
             }
         };
@@ -1787,10 +1832,15 @@ public class MainActivity extends Activity {
     /** Big animated Products / Decoration option card on the dashboard. */
     private View sectionOptionCard(String title, String subtitle, int count,
                                    String bgAsset, final Runnable onTap) {
+        return sectionOptionCard(title, subtitle, count, bgAsset, cAccent, cPrimaryDark, onTap);
+    }
+
+    private View sectionOptionCard(String title, String subtitle, int count,
+                                   String bgAsset, int color1, int color2,
+                                   final Runnable onTap) {
         FrameLayout card = new FrameLayout(this);
-        card.setBackground(gradient(cAccent, cPrimaryDark, 26));
-        card.setClipToOutline(true);
-        elevate(card, 7);
+        card.setBackground(gradient(color1, color2, 999));
+        elevate(card, 7, 999);
         ImageView bg = assetBackground(bgAsset);
         bg.setAlpha(0.6f);
         card.addView(bg, new FrameLayout.LayoutParams(
@@ -1798,7 +1848,7 @@ public class MainActivity extends Activity {
         card.addView(new PetalRainView(), new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         LinearLayout inner = column();
-        inner.setPadding(dp(16), dp(14), dp(16), dp(14));
+        inner.setPadding(dp(24), dp(14), dp(24), dp(14));
         inner.setGravity(Gravity.BOTTOM);
         TextView countTv = text("0", 30, Color.WHITE, true);
         countUp(countTv, count);
@@ -1812,7 +1862,7 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         pressable(card);
         card.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { popIn(v); onTap.run(); }
+            @Override public void onClick(View v) { onTap.run(); }
         });
         return card;
     }
@@ -1821,9 +1871,8 @@ public class MainActivity extends Activity {
     private void renderDashboard() {
         // Premium gradient hero with blobs + parallax-ready layers
         FrameLayout hero = new FrameLayout(this);
-        hero.setBackground(gradient(cAccent, cPrimaryDark, 28));
-        hero.setClipToOutline(true);
-        elevate(hero, 8);
+        hero.setBackground(gradient(cAccent, cPrimaryDark, 32));
+        elevate(hero, 8, 32);
         ImageView heroBg = assetBackground(dark ? "bg/dark.png" : "bg/rose.png");
         heroBg.setAlpha(0.55f);
         hero.addView(heroBg, new FrameLayout.LayoutParams(
@@ -1833,7 +1882,8 @@ public class MainActivity extends Activity {
         hero.addView(new BlobView(), new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         LinearLayout heroInner = column();
-        heroInner.setPadding(dp(20), dp(18), dp(20), dp(18));
+        heroInner.setPadding(dp(20), dp(16), dp(20), dp(16));
+        heroInner.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout liveRow = row();
         View dot = new View(this);
         GradientDrawable dotBg = new GradientDrawable();
@@ -1855,8 +1905,10 @@ public class MainActivity extends Activity {
         heroInner.addView(tag);
         hero.addView(heroInner, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        // Compact hero: fixed height fits the text evenly, no empty space
+        // below (background image must not stretch the card taller).
         contentBox.addView(hero, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT, 0, 8, 0, 16));
+                dp(156), 0, 8, 0, 16));
 
         int total = stats != null ? stats.optInt("total_products", products.size()) : products.size();
         int active = stats != null ? stats.optInt("active_products", 0) : 0;
@@ -1873,7 +1925,7 @@ public class MainActivity extends Activity {
                 "Bags, stationery & catalogue", productCount, "bg/rose.png",
                 new Runnable() {
                     @Override public void run() {
-                        sectionFilter = "product"; categoryFilter = null;
+                        sectionFilter = "product"; categoryFilter = null; stockFilter = null;
                         showMain("products");
                     }
                 }), weightedCard(0, 0, 8, 0));
@@ -1881,11 +1933,43 @@ public class MainActivity extends Activity {
                 "Decor items & setups", decorationCount, "bg/dark.png",
                 new Runnable() {
                     @Override public void run() {
-                        sectionFilter = "decoration"; categoryFilter = null;
+                        sectionFilter = "decoration"; categoryFilter = null; stockFilter = null;
                         showMain("products");
                     }
                 }), weightedCard(0, 0, 0, 0));
         contentBox.addView(sectionOptions, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(148), 0, 0, 0, 16));
+
+        // Separate oval stock cards: Low Stock (1-5) | Out of Stock (0)
+        int lowCount = 0;
+        int outCount = 0;
+        for (JSONObject p : products) {
+            if (!"active".equals(p.optString("status", "active"))) continue;
+            int st = p.optInt("stock", 0);
+            if (st == 0) outCount++;
+            else if (st <= 5) lowCount++;
+        }
+        contentBox.addView(heading("Stock Status"));
+        LinearLayout stockOptions = row();
+        stockOptions.addView(sectionOptionCard("Low Stock",
+                "1-5 pieces left", lowCount, "bg/rose.png",
+                Color.parseColor("#F5A623"), Color.parseColor("#E8820C"),
+                new Runnable() {
+                    @Override public void run() {
+                        stockFilter = "low"; sectionFilter = "all"; categoryFilter = null;
+                        showMain("products");
+                    }
+                }), weightedCard(0, 0, 8, 0));
+        stockOptions.addView(sectionOptionCard("Out of Stock",
+                "Needs restocking", outCount, "bg/dark.png",
+                Color.parseColor("#F0524F"), Color.parseColor("#B91C1C"),
+                new Runnable() {
+                    @Override public void run() {
+                        stockFilter = "out"; sectionFilter = "all"; categoryFilter = null;
+                        showMain("products");
+                    }
+                }), weightedCard(0, 0, 0, 0));
+        contentBox.addView(stockOptions, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
                 dp(148), 0, 0, 0, 16));
 
         LinearLayout row1 = row();
@@ -1900,20 +1984,6 @@ public class MainActivity extends Activity {
         row3.addView(statCard(IconView.BOX, "Products Section", productCount), weightedCard(0, 12, 8, 0));
         row3.addView(statCard(IconView.SPARKLE, "Decoration Items", decorationCount), weightedCard(0, 12, 0, 0));
         contentBox.addView(row3, lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        if (outStock > 0) {
-            LinearLayout warn = row();
-            warn.setBackground(rounded(dark ? Color.parseColor("#4A2439") : Color.parseColor("#FFF1E5"), 20));
-            warn.setPadding(dp(16), dp(13), dp(16), dp(13));
-            IconView alert = new IconView(this, IconView.ALERT, cAmber);
-            warn.addView(alert, lp(dp(24), dp(24)));
-            pulseLoop(alert);
-            TextView wt = text("  " + outStock + " product(s) are out of stock.", 14,
-                    dark ? Color.parseColor("#FFC9A3") : Color.parseColor("#9A4A00"), true);
-            warn.addView(wt);
-            contentBox.addView(warn, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT, 0, 12, 0, 0));
-        }
 
         // Quick actions
         contentBox.addView(heading("Quick Actions"));
@@ -1935,23 +2005,6 @@ public class MainActivity extends Activity {
             @Override public void run() { showMain("customers"); }
         }), weightedCard(0, 0, 0, 0));
         contentBox.addView(actions, lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        // Low stock alerts
-        List<JSONObject> low = new ArrayList<>();
-        for (JSONObject p : products) {
-            if ("active".equals(p.optString("status", "active")) && p.optInt("stock", 0) <= 5) low.add(p);
-        }
-        if (!low.isEmpty()) {
-            contentBox.addView(heading("Low Stock Alerts"));
-            contentBox.addView(subHeading("These items need restocking soon. Tap to update stock."));
-            int shownLow = 0;
-            for (JSONObject p : low) {
-                if (shownLow >= 5) break;
-                contentBox.addView(productRow(p), lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 0, 10));
-                shownLow++;
-            }
-        }
 
         contentBox.addView(heading("Recent Products"));
         if (products.isEmpty()) {
@@ -1991,11 +2044,11 @@ public class MainActivity extends Activity {
 
     private View statCard(int iconKind, String labelText, int value) {
         LinearLayout card = column();
-        card.setBackground(cardBg());
-        elevate(card, 3);
-        card.setPadding(dp(16), dp(15), dp(16), dp(15));
+        card.setBackground(cardBgOval());
+        elevate(card, 3, 999);
+        card.setPadding(dp(24), dp(15), dp(24), dp(15));
         FrameLayout badge = new FrameLayout(this);
-        badge.setBackground(rounded(cSoft, 14));
+        badge.setBackground(rounded(cSoft, 999));
         IconView icon = new IconView(this, iconKind,
                 dark ? Color.parseColor("#FF9CCB") : cPrimaryDark);
         badge.addView(icon, new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER));
@@ -2031,6 +2084,7 @@ public class MainActivity extends Activity {
             elevate(card, 3);
             card.setPadding(dp(10), dp(10), dp(10), dp(14));
             FrameLayout imgWrap = new FrameLayout(this);
+            squircleClip(imgWrap, 24);
             ImageView img = new ImageView(this);
             img.setScaleType(ImageView.ScaleType.CENTER_CROP);
             loadImage(img, cat.optString("image_data", ""));
@@ -2048,11 +2102,13 @@ public class MainActivity extends Activity {
             TextView name = text(cat.optString("name", "Category"), 16, cText, true);
             name.setPadding(dp(4), dp(10), dp(4), 0);
             name.setMaxLines(2);
+        name.setEllipsize(android.text.TextUtils.TruncateAt.END);
             card.addView(name);
             pressable(card);
             card.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) {
                     categoryFilter = cat.optString("name", "");
+                    stockFilter = null;
                     showMain("products");
                 }
             });
@@ -2066,7 +2122,21 @@ public class MainActivity extends Activity {
 
     // ================= products =================
     private void renderProducts() {
-        if (categoryFilter != null) {
+        if (stockFilter != null) {
+            Button back = softButton("<  All Products");
+            back.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    stockFilter = null;
+                    renderTab(false);
+                }
+            });
+            contentBox.addView(back, lpMargins(ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 0, 8, 0, 0));
+            contentBox.addView(heading("low".equals(stockFilter) ? "Low Stock" : "Out of Stock"));
+            contentBox.addView(subHeading("low".equals(stockFilter)
+                    ? "Only 1-5 pieces left. Tap any product to update stock."
+                    : "Stock is finished. Tap any product to restock it."));
+        } else if (categoryFilter != null) {
             Button back = softButton("<  All Folders");
             back.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) {
@@ -2112,7 +2182,7 @@ public class MainActivity extends Activity {
             chip.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) {
                     sectionFilter = value;
-                    showMain("products");
+                    renderTab(false);
                 }
             });
             LinearLayout.LayoutParams cp = lp(0, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -2139,7 +2209,7 @@ public class MainActivity extends Activity {
             chip.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) {
                     sortMode = value;
-                    showMain("products");
+                    renderTab(false);
                 }
             });
             sortChips.addView(chip, lpMargins(ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -2178,6 +2248,12 @@ public class MainActivity extends Activity {
             if (categoryFilter != null && !categoryFilter.equals(p.optString("category", ""))) continue;
             if (!"all".equals(sectionFilter)
                     && !sectionFilter.equals(p.optString("section", "product"))) continue;
+            if (stockFilter != null) {
+                if (!"active".equals(p.optString("status", "active"))) continue;
+                int st = p.optInt("stock", 0);
+                if ("low".equals(stockFilter) && (st < 1 || st > 5)) continue;
+                if ("out".equals(stockFilter) && st != 0) continue;
+            }
             if (!q.isEmpty()) {
                 String hay = (p.optString("name", "") + " " + p.optString("category", "")
                         + " " + p.optString("sku", "")).toLowerCase();
@@ -2214,8 +2290,7 @@ public class MainActivity extends Activity {
             listBox.addView(productRow(p), lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 0, 10));
         }
-        if (filtered.isEmpty()) listBox.addView(emptyCard("No products found."));
-        stagger(listBox, 0);
+        if (filtered.isEmpty()) listBox.addView(emptyCard(stockFilter != null ? ("low".equals(stockFilter) ? "No low stock products. Stock is healthy." : "Nothing is out of stock. All good.") : "No products found."));
     }
 
     private View productRow(final JSONObject p) {
@@ -2225,6 +2300,7 @@ public class MainActivity extends Activity {
         card.setPadding(dp(10), dp(10), dp(12), dp(10));
         final ImageView img = new ImageView(this);
         img.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        squircleClip(img, 22);
         loadImage(img, p.optString("image_data", ""));
         pressable(img);
         img.setOnClickListener(new View.OnClickListener() {
@@ -2241,8 +2317,11 @@ public class MainActivity extends Activity {
         name.setMaxLines(2);
         info.addView(name);
         String sku = p.optString("sku", "");
-        info.addView(text(p.optString("category", "")
-                + (sku.isEmpty() ? "" : "  -  Order ID: " + sku), 12, cMuted, false));
+        TextView catLine = text(p.optString("category", "")
+                + (sku.isEmpty() ? "" : "  -  Order ID: " + sku), 12, cMuted, false);
+        catLine.setMaxLines(1);
+        catLine.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        info.addView(catLine);
         LinearLayout priceRow = row();
         priceRow.setPadding(0, dp(4), 0, 0);
         priceRow.addView(text(money(p.optInt("price", 0)), 16,
@@ -2342,8 +2421,14 @@ public class MainActivity extends Activity {
             card.addView(avatar, lp(dp(52), dp(52)));
             LinearLayout info = column();
             info.setPadding(dp(12), 0, 0, 0);
-            info.addView(text(c.optString("name", "Customer"), 16, cText, true));
-            info.addView(text(c.optString("mobile", ""), 13, cMuted, false));
+            TextView custName = text(c.optString("name", "Customer"), 16, cText, true);
+            custName.setMaxLines(1);
+            custName.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            info.addView(custName);
+            TextView custMobile = text(c.optString("mobile", ""), 13, cMuted, false);
+            custMobile.setMaxLines(1);
+            custMobile.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            info.addView(custMobile);
             String created = c.optString("created_at", "");
             if (created.length() >= 10) {
                 info.addView(text("Joined " + created.substring(0, 10), 12, cMuted, false));
@@ -2378,16 +2463,16 @@ public class MainActivity extends Activity {
         LinearLayout account = column();
         account.setBackground(cardBg());
         elevate(account, 3);
-        account.setPadding(dp(18), dp(16), dp(18), dp(16));
+        account.setPadding(dp(20), dp(18), dp(20), dp(18));
         LinearLayout head = row();
-        TextView avatar = text(initials(displayName()), 19, Color.WHITE, true);
-        avatar.setGravity(Gravity.CENTER);
-        GradientDrawable av = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[]{cAccent, cPrimaryDark});
-        av.setShape(GradientDrawable.OVAL);
-        avatar.setBackground(av);
+        ImageView avatar = new ImageView(this);
+        avatar.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        Bitmap logoBmp = assetBitmap("logo_hires.png", 2);
+        if (logoBmp != null) avatar.setImageBitmap(logoBmp);
+        else try { avatar.setImageDrawable(getDrawable(R.mipmap.ic_launcher)); } catch (Exception ignored) { }
+        avatar.setBackground(rounded(Color.parseColor("#FFD6EC"), 20));
+        squircleClip(avatar, 20);
         head.addView(avatar, lp(dp(58), dp(58)));
-        popIn(avatar);
         LinearLayout info = column();
         info.setPadding(dp(14), 0, 0, 0);
         info.addView(text(displayName(), 19, cText, true));
@@ -2404,7 +2489,7 @@ public class MainActivity extends Activity {
         LinearLayout appCard = column();
         appCard.setBackground(cardBg());
         elevate(appCard, 3);
-        appCard.setPadding(dp(18), dp(8), dp(18), dp(16));
+        appCard.setPadding(dp(20), dp(10), dp(20), dp(18));
         appCard.addView(label("App Settings"));
         LinearLayout darkRow = row();
         LinearLayout darkInfo = column();
@@ -2420,7 +2505,7 @@ public class MainActivity extends Activity {
                 dark = isChecked;
                 prefs.edit().putBoolean("dark", dark).apply();
                 palette();
-                showMain("settings");
+                showMain("settings", false);
             }
         });
         darkRow.addView(darkSwitch, lp(ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -2453,7 +2538,7 @@ public class MainActivity extends Activity {
         });
         contentBox.addView(signOut, lp(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
-        TextView version = text("A1 Decoration Admin v4.2 (Native)", 12, cMuted, false);
+        TextView version = text("A1 Decoration Admin v4.9 (Native)", 12, cMuted, false);
         version.setGravity(Gravity.CENTER);
         contentBox.addView(version, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 0, 16, 0, 0));
@@ -2466,7 +2551,13 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams kp = lp(0, ViewGroup.LayoutParams.WRAP_CONTENT);
         kp.weight = 1;
         r.addView(k, kp);
-        r.addView(text(value, 14, cText, true));
+        TextView v = text(value, 14, cText, true);
+        v.setMaxLines(1);
+        v.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        v.setGravity(Gravity.END);
+        LinearLayout.LayoutParams vp = lp(0, ViewGroup.LayoutParams.WRAP_CONTENT);
+        vp.weight = 1.4f;
+        r.addView(v, vp);
         return r;
     }
 
@@ -2499,6 +2590,8 @@ public class MainActivity extends Activity {
     // ================= product editor =================
     private void showEditor(final JSONObject product) {
         inEditor = true;
+        inMainShell = false;
+        backOverlay = null;
         editingProduct = product;
         editorImageData = product != null ? product.optString("image_data", "") : "";
         root.removeAllViews();
@@ -2531,16 +2624,16 @@ public class MainActivity extends Activity {
             header.addView(shareBtn, lp(dp(48), dp(48)));
         }
         shell.addView(header, lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        enter(header, 0);
 
         ScrollView scroll = new ScrollView(this);
         LinearLayout page = column();
-        page.setPadding(dp(16), dp(6), dp(16), dp(28));
+        page.setPadding(dp(16), dp(6), dp(16), dp(72));
 
         FrameLayout previewWrap = new FrameLayout(this);
         editorPreview = new ImageView(this);
         editorPreview.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        editorPreview.setBackground(rounded(cSoft, 24));
+        editorPreview.setBackground(rounded(cSoft, 28));
+        squircleClip(editorPreview, 28);
         loadImage(editorPreview, editorImageData);
         previewWrap.addView(editorPreview, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(232)));
@@ -2552,7 +2645,7 @@ public class MainActivity extends Activity {
                 Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         hintP.setMargins(0, 0, 0, dp(12));
         previewWrap.addView(zoomHint, hintP);
-        elevate(previewWrap, 4);
+        elevate(previewWrap, 4, 28);
         page.addView(previewWrap, lp(ViewGroup.LayoutParams.MATCH_PARENT, dp(232)));
         editorPreview.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
@@ -2849,7 +2942,7 @@ public class MainActivity extends Activity {
         shell.setAlpha(0f);
         shell.animate().translationY(0f).alpha(1f).setDuration(420)
                 .setInterpolator(new DecelerateInterpolator(1.7f)).start();
-        stagger(page, 90);
+        // Sheet slide is the editor's single entrance; no page stagger.
     }
 
     private int parseInt(String s) {
@@ -2920,13 +3013,45 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        // 1) Open dialog / fullscreen photo closes first.
+        if (backOverlay != null && backOverlay.getParent() == root) {
+            final View overlay = backOverlay;
+            backOverlay = null;
+            overlay.animate().cancel();
+            overlay.animate().alpha(0f).setDuration(180).withEndAction(new Runnable() {
+                @Override public void run() { root.removeView(overlay); }
+            }).start();
+            return;
+        }
+        backOverlay = null;
+        // 2) Editor returns to the product list.
         if (inEditor) {
             showMain("products");
-        } else if (categoryFilter != null && "products".equals(currentTab)) {
+            return;
+        }
+        // 3) Splash / login: back exits normally.
+        if (!inMainShell) {
+            super.onBackPressed();
+            return;
+        }
+        // 4) Category-filtered products return to Folders.
+        if (categoryFilter != null && "products".equals(currentTab)) {
             categoryFilter = null;
             showMain("folders");
-        } else {
+            return;
+        }
+        // 5) Any other tab: back opens Dashboard (nav pill slides there).
+        if (!"dashboard".equals(currentTab)) {
+            showMain("dashboard");
+            return;
+        }
+        // 6) On Dashboard: double back within 2 seconds exits.
+        long now = System.currentTimeMillis();
+        if (now - lastDashboardBackAt < 2000) {
             super.onBackPressed();
+        } else {
+            lastDashboardBackAt = now;
+            toast("Press back again to exit");
         }
     }
 }
