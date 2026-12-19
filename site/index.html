@@ -287,7 +287,7 @@ function toast(message){const t=$("toast");t.textContent=message;t.classList.add
 async function api(path,opts={}){const headers={"content-type":"application/json",...(opts.headers||{})};if(token)headers.authorization="Bearer "+token;const r=await fetch(API_BASE+path,{...opts,headers});const data=await r.json().catch(()=>({ok:false,error:"Server error"}));if(!r.ok){const err=new Error(data.error||"Something went wrong");err.code=data.code||"";err.status=r.status;throw err}return data}
 function orderId(p){if(p.sku)return p.sku;const m=String(p.description||"").match(/Order ID:\s*([^.\n]+)/i);return m?m[1].trim():"A1-"+p.id}
 function cleanDescription(p){return String(p.description||"").replace(/^Order ID:\s*[^.]+\.\s*/i,"")}
-function imageSrc(p){const src=String((p&&p.image_data)||"").trim();if(!src)return "";if(src.startsWith("/"))return "https://a1-decoration-git.pages.dev"+src;if(src.startsWith("products/"))return "https://a1-decoration-git.pages.dev/"+src;return src}
+function imageSrc(p){const src=String((p&&p.image_data)||"").trim();if(!src)return "";if(src.startsWith("/"))return "https://a1decor.pages.dev"+src;if(src.startsWith("products/"))return "https://a1decor.pages.dev/"+src;return src}
 function imgHtml(p){const src=imageSrc(p);return src?'<img loading="lazy" src="'+esc(src)+'" alt="'+esc(p.name)+'">':'<div class="fallback">A1</div>'}
 function priceHtml(p){if(!p.price||Number(p.price)<=0)return"";const off=p.mrp>p.price?Math.round((1-p.price/p.mrp)*100):0;return '<div class="price"><b>'+money(p.price)+'</b>'+(off?'<s>'+money(p.mrp)+'</s><span class="off">'+off+'% off</span>':"")+"</div>"}
 function switchSection(section){

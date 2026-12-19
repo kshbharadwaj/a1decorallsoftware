@@ -27,4 +27,4 @@ admin panel, backend API, native Android admin app and Windows admin app.
   `a1-decoration-store-db` serve `/api/*` (products, sign-in, admin). The
   website talks to that API; product photos are served by Pages.
 
-Live store: https://a1-decoration-git.pages.dev/
+Live store: https://a1decor.pages.dev/

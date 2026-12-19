@@ -113,7 +113,7 @@ const code = `async () => {
   pagesForm.append('branch', 'main');
   const deploymentResponse = await cloudflare.request({method:'POST', path:'/accounts/' + accountId + '/pages/projects/' + projectName + '/deployments', body:pagesForm});
   const deployment = deploymentResponse.result || {};
-  return {database_statements:dbStatements, worker_etag:(workerResponse.result||{}).etag, pages:{url:'https://a1-decoration-git.pages.dev/', admin_url:'https://a1-decoration-git.pages.dev/admin', deployment_id:deployment.id, deployment_url:deployment.url, environment:deployment.environment, asset_count:Object.keys(pagesManifest).length}};
+  return {database_statements:dbStatements, worker_etag:(workerResponse.result||{}).etag, pages:{url:'https://a1decor.pages.dev/', admin_url:'https://a1decor.pages.dev/admin', deployment_id:deployment.id, deployment_url:deployment.url, environment:deployment.environment, asset_count:Object.keys(pagesManifest).length}};
 }`;
 
 const argLen = JSON.stringify({code}).length;
