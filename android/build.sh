@@ -27,6 +27,7 @@ echo "== aapt2 link =="
   -o "$BUILD/unsigned.apk" \
   -I "$ANDROID_JAR" \
   --manifest "$APP_DIR/AndroidManifest.xml" \
+  -A "$APP_DIR/assets" \
   --java "$BUILD/gen" \
   "$BUILD/compiled/res.zip"
 
