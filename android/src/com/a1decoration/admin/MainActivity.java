@@ -1386,7 +1386,7 @@ public class MainActivity extends Activity {
         });
         page.addView(card);
 
-        TextView foot = text("A1 Decoration Admin v5.1 - Native", 12, cMuted, false);
+        TextView foot = text("A1 Decoration Admin v5.4 - Native", 12, cMuted, false);
         foot.setGravity(Gravity.CENTER);
         page.addView(foot, lpMargins(ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 0, 20, 0, 0));
@@ -2881,6 +2881,81 @@ public class MainActivity extends Activity {
         contentBox.addView(account, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 0, 14));
 
+        if (!isDeveloper()) {
+            LinearLayout security = column();
+            security.setBackground(cardBg());
+            elevate(security, 3);
+            security.setPadding(dp(20), dp(10), dp(20), dp(18));
+            security.addView(label("Change Password"));
+            security.addView(text("Owner can change their own password here.",
+                    13, cMuted, false));
+            final EditText currentPass = input("Current password",
+                    InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+            security.addView(currentPass, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 0, 12, 0, 0));
+            final EditText newPass = input("New password (at least 6 characters)",
+                    InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+            security.addView(newPass, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 0, 10, 0, 0));
+            final EditText confirmPass = input("Confirm new password",
+                    InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+            security.addView(confirmPass, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 0, 10, 0, 0));
+            final TextView passError = text("", 13, Color.parseColor("#D81B60"), false);
+            security.addView(passError, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 0, 8, 0, 0));
+            Button changePass = primaryButton("Change Password");
+            changePass.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    String current = currentPass.getText().toString();
+                    String next = newPass.getText().toString();
+                    String confirm = confirmPass.getText().toString();
+                    if (current.isEmpty() || next.isEmpty() || confirm.isEmpty()) {
+                        passError.setText("Fill all password fields.");
+                        return;
+                    }
+                    if (next.length() < 6) {
+                        passError.setText("New password must be at least 6 characters.");
+                        return;
+                    }
+                    if (!next.equals(confirm)) {
+                        passError.setText("New passwords do not match.");
+                        return;
+                    }
+                    passError.setText("");
+                    setLoading(true, "Changing password...");
+                    JSONObject body = new JSONObject();
+                    try {
+                        body.put("current_password", current);
+                        body.put("new_password", next);
+                    } catch (Exception ignored) { }
+                    api("POST", "/api/auth/change-password", body, new ApiCallback() {
+                        @Override public void onOk(JSONObject json) {
+                            setLoading(false, "");
+                            String fresh = json.optString("token", "");
+                            JSONObject u = json.optJSONObject("user");
+                            if (!fresh.isEmpty()) token = fresh;
+                            if (u != null) user = u;
+                            prefs.edit().putString("token", token)
+                                    .putString("user", user == null ? "" : user.toString()).apply();
+                            currentPass.setText("");
+                            newPass.setText("");
+                            confirmPass.setText("");
+                            toast("Password changed successfully.");
+                        }
+                        @Override public void onError(String message, int code) {
+                            setLoading(false, "");
+                            passError.setText(message);
+                        }
+                    });
+                }
+            });
+            security.addView(changePass, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 0, 12, 0, 0));
+            contentBox.addView(security, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 0, 14));
+        }
+
         LinearLayout appCard = column();
         appCard.setBackground(cardBg());
         elevate(appCard, 3);
@@ -2933,7 +3008,7 @@ public class MainActivity extends Activity {
         });
         contentBox.addView(signOut, lp(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
-        TextView version = text("A1 Decoration Admin v5.3 (Native)", 12, cMuted, false);
+        TextView version = text("A1 Decoration Admin v5.4 (Native)", 12, cMuted, false);
         version.setGravity(Gravity.CENTER);
         contentBox.addView(version, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 0, 16, 0, 0));
