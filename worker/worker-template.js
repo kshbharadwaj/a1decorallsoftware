@@ -83,6 +83,33 @@ async function checkLoginRate(env, key) {
   return true;
 }
 async function clearLoginRate(env, key) { await env.DB.prepare("DELETE FROM login_attempts WHERE attempt_key=?").bind(key).run(); }
+let folderSchemaReady = null;
+async function ensureFolderSchema(env) {
+  if (!folderSchemaReady) {
+    folderSchemaReady = (async () => {
+      try { await env.DB.prepare("ALTER TABLE categories ADD COLUMN section TEXT NOT NULL DEFAULT 'product'").run(); } catch (e) { /* already exists */ }
+      // Seed a folder row for every category already used by products.
+      await env.DB.prepare(`INSERT OR IGNORE INTO categories(name,sort_order,section)
+        SELECT category,99,COALESCE(section,'product') FROM products GROUP BY category`).run();
+      // A folder used only by decoration items belongs to Decoration.
+      await env.DB.prepare(`UPDATE categories SET section='decoration' WHERE name IN
+        (SELECT category FROM products WHERE COALESCE(section,'product')='decoration')
+        AND name NOT IN (SELECT category FROM products WHERE COALESCE(section,'product')='product')`).run();
+    })();
+  }
+  return folderSchemaReady;
+}
+async function folderList(env) {
+  await ensureFolderSchema(env);
+  const { results } = await env.DB.prepare(`SELECT c.id,c.name,COALESCE(c.section,'product') AS section,c.sort_order,
+    COUNT(p.id) AS total_count,
+    SUM(CASE WHEN p.status='active' THEN 1 ELSE 0 END) AS product_count,
+    (SELECT p2.image_data FROM products p2 WHERE p2.category=c.name AND p2.status='active'
+      AND p2.image_data IS NOT NULL AND p2.image_data<>'' ORDER BY p2.id LIMIT 1) AS image_data
+    FROM categories c LEFT JOIN products p ON p.category=c.name
+    GROUP BY c.id ORDER BY COALESCE(c.section,'product'),c.sort_order,c.name`).all();
+  return results.map(r => ({ ...r, total_count: r.total_count || 0, product_count: r.product_count || 0 }));
+}
 async function handleApi(request, env, url) {
   const path = url.pathname;
   if (request.method === "OPTIONS") return json({ ok:true });
@@ -93,12 +120,10 @@ async function handleApi(request, env, url) {
   if (path === "/api/categories" && request.method === "GET") {
     const sectionParam = cleanText(url.searchParams.get("section") || "", 20).toLowerCase();
     const section = sectionParam === "decoration" ? "decoration" : (sectionParam === "product" ? "product" : "");
-    let sql = `SELECT c.name, COUNT(p.id) AS product_count,
-      (SELECT p2.image_data FROM products p2 WHERE p2.category=c.name AND p2.status='active'${section ? " AND COALESCE(p2.section,'product')=?" : ""} AND p2.image_data IS NOT NULL AND p2.image_data<>'' ORDER BY p2.id LIMIT 1) AS image_data
-      FROM categories c LEFT JOIN products p ON p.category=c.name AND p.status='active'${section ? " AND COALESCE(p.section,'product')=?" : ""}
-      GROUP BY c.id${section ? " HAVING COUNT(p.id) > 0" : ""} ORDER BY c.sort_order,c.name`;
-    const stmt = env.DB.prepare(sql);
-    const { results } = section ? await stmt.bind(section, section).all() : await stmt.all();
+    const all = await folderList(env);
+    // Storefront (section given): only folders of that section that have
+    // live products. Admin (no section): every folder, even empty ones.
+    const results = section ? all.filter(c => c.section === section && c.product_count > 0) : all;
     return json({ ok:true, section: section || "all", categories: results });
   }
   if (path === "/api/products" && request.method === "GET") {
@@ -230,6 +255,32 @@ async function handleApi(request, env, url) {
       const { results } = await env.DB.prepare("SELECT id,name,mobile,created_at FROM users WHERE role='customer' ORDER BY id DESC LIMIT 500").all();
       return json({ok:true,customers:results});
     }
+    if (path === "/api/admin/folders" && request.method === "GET") {
+      return json({ ok:true, folders: await folderList(env) });
+    }
+    if (path === "/api/admin/folders" && request.method === "POST") {
+      const body = await readJson(request); if (!body) return json({ok:false,error:"Invalid request"},400);
+      const name = cleanText(body.name, 60);
+      const section = body.section === "decoration" ? "decoration" : "product";
+      if (name.length < 2) return json({ok:false,error:"Folder name is required"},400);
+      await ensureFolderSchema(env);
+      const existing = await env.DB.prepare("SELECT id,name,COALESCE(section,'product') AS section FROM categories WHERE lower(name)=lower(?)").bind(name).first();
+      if (existing) return json({ok:false,code:"FOLDER_EXISTS",error:"Folder \"" + existing.name + "\" already exists.",folder:existing},409);
+      const row = await env.DB.prepare("INSERT INTO categories(name,sort_order,section) VALUES(?,99,?) RETURNING id,name,section")
+        .bind(name, section).first();
+      return json({ok:true,folder:{...row,total_count:0,product_count:0,image_data:""}},201);
+    }
+    const folderMatch = path.match(/^\/api\/admin\/folders\/(\d+)$/);
+    if (folderMatch && request.method === "DELETE") {
+      await ensureFolderSchema(env);
+      const folder = await env.DB.prepare("SELECT id,name FROM categories WHERE id=?").bind(Number(folderMatch[1])).first();
+      if (!folder) return json({ok:false,error:"Folder not found"},404);
+      const count = await env.DB.prepare("SELECT COUNT(*) AS n FROM products WHERE category=?").bind(folder.name).first();
+      if (count && count.n > 0) return json({ok:false,code:"FOLDER_NOT_EMPTY",product_count:count.n,
+        error:"Folder \"" + folder.name + "\" has " + count.n + " product(s). Move or delete those products first, then delete the folder."},409);
+      await env.DB.prepare("DELETE FROM categories WHERE id=?").bind(folder.id).run();
+      return json({ok:true,deleted:true,folder:folder.name});
+    }
     const productMatch = path.match(/^\/api\/admin\/products\/(\d+)$/);
     if ((path === "/api/admin/products" && request.method === "POST") || (productMatch && request.method === "PUT")) {
       const body = await readJson(request); if (!body) return json({ok:false,error:"Invalid request"},400);
@@ -255,7 +306,9 @@ async function handleApi(request, env, url) {
       if (!Number.isFinite(stock) || stock < 0 || stock > 1000000) return json({ok:false,error:"Enter valid stock"},400);
       if (image && !(/^(data:image\/(jpeg|jpg|png|webp|svg\+xml);base64,[A-Za-z0-9+/=]+|\/products\/[A-Za-z0-9._\/-]+\.(jpg|jpeg|png|webp)|https:\/\/[A-Za-z0-9._~:\/?#\[\]@!$&'()*+,;=%-]+)$/.test(image))) return json({ok:false,error:"Only JPG, PNG or WebP product images are allowed"},400);
       if (image.length > 850000) return json({ok:false,error:"Image is too large after compression. Please choose a smaller photo."},413);
-      await env.DB.prepare("INSERT OR IGNORE INTO categories(name,sort_order) VALUES(?,99)").bind(category).run();
+      await ensureFolderSchema(env);
+      await env.DB.prepare(`INSERT INTO categories(name,sort_order,section) VALUES(?,99,?)
+        ON CONFLICT(name) DO UPDATE SET section=excluded.section`).bind(category, section).run();
       let row;
       if (request.method === "POST") {
         row = await env.DB.prepare(`INSERT INTO products(name,category,price,mrp,stock,status,section,description,image_data,is_sample)

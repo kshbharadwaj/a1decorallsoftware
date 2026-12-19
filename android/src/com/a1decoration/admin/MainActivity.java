@@ -129,6 +129,9 @@ public class MainActivity extends Activity {
     private String stockFilter = null; // null | "low" | "out"
     private String sortMode = "newest";
     private String editorSection = "product";
+    private String editorFolder = "";
+    private String editorFolderSection = "product";
+    private Button editorFolderButton;
     private boolean inEditor = false;
     private boolean inMainShell = false;
     private View backOverlay = null;
@@ -1824,14 +1827,26 @@ public class MainActivity extends Activity {
             }
             @Override public void onError(String m, int c) { done.onError(m, c); }
         });
-        api("GET", "/api/categories", null, new ApiCallback() {
+        api("GET", "/api/admin/folders", null, new ApiCallback() {
             @Override public void onOk(JSONObject json) {
                 categories.clear();
-                JSONArray arr = json.optJSONArray("categories");
+                JSONArray arr = json.optJSONArray("folders");
                 if (arr != null) for (int i = 0; i < arr.length(); i++) categories.add(arr.optJSONObject(i));
                 done.onOk(json);
             }
-            @Override public void onError(String m, int c) { done.onError(m, c); }
+            @Override public void onError(String m, int c) {
+                if (c == 401) { done.onError(m, c); return; }
+                // Older backend without folder API: fall back to categories.
+                api("GET", "/api/categories", null, new ApiCallback() {
+                    @Override public void onOk(JSONObject json) {
+                        categories.clear();
+                        JSONArray arr = json.optJSONArray("categories");
+                        if (arr != null) for (int i = 0; i < arr.length(); i++) categories.add(arr.optJSONObject(i));
+                        done.onOk(json);
+                    }
+                    @Override public void onError(String m2, int c2) { done.onError(m2, c2); }
+                });
+            }
         });
         api("GET", "/api/admin/customers", null, new ApiCallback() {
             @Override public void onOk(JSONObject json) {
@@ -2217,8 +2232,21 @@ public class MainActivity extends Activity {
     private void renderFolders() {
         contentBox.addView(heading("Category Folders"));
         contentBox.addView(subHeading("Tap a folder to manage only the products inside it."));
+        Button addFolder = primaryButton("+  Add New Folder");
+        addFolder.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                createFolderDialog("product", new FolderCallback() {
+                    @Override public void onCreated(String name, String section) {
+                        toast("Folder \"" + name + "\" created.");
+                        refreshAll(false);
+                    }
+                });
+            }
+        });
+        contentBox.addView(addFolder, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 0, 4, 0, 14));
         if (categories.isEmpty()) {
-            contentBox.addView(emptyCard("No categories loaded yet. Pull down to refresh."));
+            contentBox.addView(emptyCard("No folders yet. Tap Add New Folder to create your first folder."));
             return;
         }
         LinearLayout gridRow = null;
@@ -2255,6 +2283,18 @@ public class MainActivity extends Activity {
             name.setMaxLines(2);
         name.setEllipsize(android.text.TextUtils.TruncateAt.END);
             card.addView(name);
+            TextView sec = text("decoration".equals(cat.optString("section", "product"))
+                    ? "Decoration folder" : "Products folder", 12, cMuted, true);
+            sec.setPadding(dp(4), dp(3), dp(4), 0);
+            card.addView(sec);
+            Button delFolder = softButton("Delete Folder");
+            delFolder.setTextColor(cRed);
+            delFolder.setTextSize(13);
+            delFolder.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { deleteFolder(cat); }
+            });
+            card.addView(delFolder, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 0, 10, 0, 0));
             pressable(card);
             card.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) {
@@ -2269,6 +2309,210 @@ public class MainActivity extends Activity {
             View spacer = new View(this);
             gridRow.addView(spacer, weightedCard(6, 0, 0, 0));
         }
+    }
+
+    private interface FolderCallback { void onCreated(String name, String section); }
+
+    private void deleteFolder(final JSONObject cat) {
+        final String name = cat.optString("name", "Folder");
+        int total = cat.optInt("total_count", cat.optInt("product_count", 0));
+        if (total > 0) {
+            confirmDialog("Folder is not empty",
+                    "\"" + name + "\" has " + total + " product(s). Pehle un products ko "
+                            + "dusre folder mein daalo ya delete karo, phir folder delete hoga.",
+                    "Samajh gaya", null);
+            return;
+        }
+        confirmDialog("Delete folder?",
+                "Are you sure you want to delete the empty folder \"" + name + "\"?",
+                "Delete", new Runnable() {
+                    @Override public void run() {
+                        int id = cat.optInt("id", 0);
+                        if (id <= 0) {
+                            toast("Folder delete needs the new backend publish first.");
+                            return;
+                        }
+                        setLoading(true, "Deleting folder...");
+                        api("DELETE", "/api/admin/folders/" + id, null, new ApiCallback() {
+                            @Override public void onOk(JSONObject json) {
+                                setLoading(false, "");
+                                toast("Folder deleted.");
+                                refreshAll(false);
+                            }
+                            @Override public void onError(String message, int code) {
+                                setLoading(false, "");
+                                if (code == 401) sessionExpired(); else toast(message);
+                            }
+                        });
+                    }
+                });
+    }
+
+    private void createFolderDialog(String defaultSection, final FolderCallback cb) {
+        final String[] chosenSection = { "decoration".equals(defaultSection) ? "decoration" : "product" };
+        final FrameLayout overlay = new FrameLayout(this);
+        backOverlay = overlay;
+        overlay.setBackgroundColor(Color.argb(130, 40, 5, 25));
+        overlay.setClickable(true);
+        LinearLayout box = column();
+        box.setBackground(rounded(cCard, 30));
+        squircleClip(box, 30);
+        box.setPadding(dp(24), dp(22), dp(24), dp(20));
+        box.addView(text("Create New Folder", 19, cText, true));
+        TextView msg = text("Folder ka naam likho. Product isi folder mein jayega.", 14, cMuted, false);
+        msg.setPadding(0, dp(6), 0, dp(4));
+        box.addView(msg);
+        final EditText folderName = input("Folder name, e.g. Bags", InputType.TYPE_CLASS_TEXT);
+        folderName.setSingleLine(true);
+        box.addView(folderName, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 0, 8, 0, 0));
+        LinearLayout secRow = row();
+        secRow.setPadding(0, dp(12), 0, 0);
+        final Button prodBtn = softButton("Products");
+        final Button decBtn = softButton("Decoration");
+        styleChoiceButton(prodBtn, "product".equals(chosenSection[0]));
+        styleChoiceButton(decBtn, "decoration".equals(chosenSection[0]));
+        prodBtn.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                chosenSection[0] = "product";
+                styleChoiceButton(prodBtn, true); styleChoiceButton(decBtn, false);
+            }
+        });
+        decBtn.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                chosenSection[0] = "decoration";
+                styleChoiceButton(prodBtn, false); styleChoiceButton(decBtn, true);
+            }
+        });
+        secRow.addView(prodBtn, weightedCard(0, 0, 6, 0));
+        secRow.addView(decBtn, weightedCard(6, 0, 0, 0));
+        box.addView(secRow, lp(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)));
+        LinearLayout btns = row();
+        btns.setPadding(0, dp(16), 0, 0);
+        Button cancel = softButton("Cancel");
+        cancel.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { root.removeView(overlay); }
+        });
+        btns.addView(cancel, weightedCard(0, 0, 6, 0));
+        Button create = primaryButton("Create Folder");
+        create.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                final String name = folderName.getText().toString().trim();
+                if (name.length() < 2) { toast("Folder name is required."); shake(folderName); return; }
+                root.removeView(overlay);
+                setLoading(true, "Creating folder...");
+                JSONObject body = new JSONObject();
+                try { body.put("name", name); body.put("section", chosenSection[0]); }
+                catch (Exception ignored) { }
+                api("POST", "/api/admin/folders", body, new ApiCallback() {
+                    @Override public void onOk(JSONObject json) {
+                        setLoading(false, "");
+                        JSONObject f = json.optJSONObject("folder");
+                        if (f != null) categories.add(f);
+                        if (cb != null) cb.onCreated(name, chosenSection[0]);
+                    }
+                    @Override public void onError(String message, int code) {
+                        setLoading(false, "");
+                        if (code == 401) sessionExpired();
+                        else if (code == 409) {
+                            // Folder already exists: select it instead.
+                            toast(message);
+                            if (cb != null) cb.onCreated(name, chosenSection[0]);
+                        } else toast(message + " (Folder create needs the new backend publish.)");
+                    }
+                });
+            }
+        });
+        btns.addView(create, weightedCard(6, 0, 0, 0));
+        box.addView(btns, lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
+        p.setMargins(dp(26), 0, dp(26), 0);
+        overlay.addView(box, p);
+        box.setClickable(true);
+        root.addView(overlay, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        popIn(box);
+    }
+
+    private void folderPickerDialog(final Runnable onPicked) {
+        final FrameLayout overlay = new FrameLayout(this);
+        backOverlay = overlay;
+        overlay.setBackgroundColor(Color.argb(130, 40, 5, 25));
+        overlay.setClickable(true);
+        LinearLayout box = column();
+        box.setBackground(rounded(cCard, 30));
+        squircleClip(box, 30);
+        box.setPadding(dp(22), dp(20), dp(22), dp(18));
+        box.addView(text("Kis folder mein daalna hai?", 19, cText, true));
+        TextView msg = text("Choose a " + ("decoration".equals(editorSection) ? "Decoration" : "Products")
+                + " folder, or create a new one.", 14, cMuted, false);
+        msg.setPadding(0, dp(6), 0, dp(10));
+        box.addView(msg);
+        ScrollView listScroll = new ScrollView(this);
+        LinearLayout list = column();
+        int shown = 0;
+        for (JSONObject cat : categories) {
+            if (!editorSection.equals(cat.optString("section", "product"))) continue;
+            shown++;
+            final String catName = cat.optString("name", "");
+            Button item = softButton(catName + "   (" + cat.optInt("total_count",
+                    cat.optInt("product_count", 0)) + " items)");
+            item.setGravity(Gravity.CENTER_VERTICAL);
+            if (catName.equals(editorFolder)) styleChoiceButton(item, true);
+            item.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    editorFolder = catName;
+                    editorFolderSection = editorSection;
+                    root.removeView(overlay);
+                    if (onPicked != null) onPicked.run();
+                }
+            });
+            list.addView(item, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 0, 8));
+        }
+        if (shown == 0) {
+            list.addView(text("Is section mein abhi koi folder nahi hai. Naya folder banao.",
+                    14, cMuted, false));
+        }
+        listScroll.addView(list);
+        box.addView(listScroll, lp(ViewGroup.LayoutParams.MATCH_PARENT, dp(320)));
+        Button createNew = primaryButton("+  Create New Folder");
+        createNew.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                root.removeView(overlay);
+                createFolderDialog(editorSection, new FolderCallback() {
+                    @Override public void onCreated(String name, String section) {
+                        editorFolder = name;
+                        editorFolderSection = section;
+                        editorSection = section;
+                        if (onPicked != null) onPicked.run();
+                    }
+                });
+            }
+        });
+        box.addView(createNew, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 0, 12, 0, 0));
+        Button cancel = softButton("Cancel");
+        cancel.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { root.removeView(overlay); }
+        });
+        box.addView(cancel, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 0, 8, 0, 0));
+        FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
+        p.setMargins(dp(26), 0, dp(26), 0);
+        overlay.addView(box, p);
+        box.setClickable(true);
+        root.addView(overlay, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        popIn(box);
+    }
+
+    private void updateEditorFolderButton() {
+        if (editorFolderButton == null) return;
+        editorFolderButton.setText(editorFolder.isEmpty()
+                ? "Select Folder  >" : editorFolder + "  >");
     }
 
     // ================= products =================
@@ -2689,7 +2933,7 @@ public class MainActivity extends Activity {
         });
         contentBox.addView(signOut, lp(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
-        TextView version = text("A1 Decoration Admin v5.1 (Native)", 12, cMuted, false);
+        TextView version = text("A1 Decoration Admin v5.3 (Native)", 12, cMuted, false);
         version.setGravity(Gravity.CENTER);
         contentBox.addView(version, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 0, 16, 0, 0));
@@ -2833,34 +3077,7 @@ public class MainActivity extends Activity {
         if (product != null) name.setText(product.optString("name", ""));
         page.addView(name, lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        page.addView(label("Category"));
-        final EditText category = input("Category name", InputType.TYPE_CLASS_TEXT);
-        if (product != null) category.setText(product.optString("category", ""));
-        else if (categoryFilter != null) category.setText(categoryFilter);
-        page.addView(category, lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        if (!categories.isEmpty()) {
-            LinearLayout chips = row();
-            chips.setPadding(0, dp(10), 0, 0);
-            for (JSONObject cat : categories) {
-                final String catName = cat.optString("name", "");
-                Button chip = softButton(catName);
-                chip.setTextSize(12);
-                chip.setOnClickListener(new View.OnClickListener() {
-                    @Override public void onClick(View v) {
-                        category.setText(catName);
-                        popIn(chip);
-                    }
-                });
-                chips.addView(chip, lpMargins(ViewGroup.LayoutParams.WRAP_CONTENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 8, 0));
-            }
-            HorizontalScrollView hsv = new HorizontalScrollView(this);
-            hsv.setHorizontalScrollBarEnabled(false);
-            hsv.addView(chips);
-            page.addView(hsv, lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        }
-
-        page.addView(label("Order ID / SKU"));
+        page.addView(label("Order ID"));
         final EditText orderId = input("Example: OD-7650", InputType.TYPE_CLASS_TEXT);
         orderId.setSingleLine(true);
         if (product != null) orderId.setText(product.optString("sku", ""));
@@ -2872,6 +3089,26 @@ public class MainActivity extends Activity {
 
         editorSection = product != null && "decoration".equals(product.optString("section", "product"))
                 ? "decoration" : "product";
+        editorFolder = product != null ? product.optString("category", "")
+                : (categoryFilter != null ? categoryFilter : "");
+        editorFolderSection = editorSection;
+        page.addView(label("Folder - kis folder mein daalna hai?"));
+        editorFolderButton = softButton("Select Folder  >");
+        editorFolderButton.setTextSize(16);
+        updateEditorFolderButton();
+        editorFolderButton.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                folderPickerDialog(new Runnable() {
+                    @Override public void run() { updateEditorFolderButton(); }
+                });
+            }
+        });
+        page.addView(editorFolderButton, lp(ViewGroup.LayoutParams.MATCH_PARENT, dp(58)));
+        TextView folderNote = text("Folder choose karna zaroori hai. Naya folder chahiye to "
+                + "Select Folder mein + Create New Folder dabao.", 12, cMuted, false);
+        folderNote.setPadding(dp(2), dp(6), 0, 0);
+        page.addView(folderNote);
+
         page.addView(label("Section - where should this item appear?"));
         LinearLayout sectionRow = row();
         final Button productChoice = softButton("Product");
@@ -2883,6 +3120,9 @@ public class MainActivity extends Activity {
         productChoice.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 editorSection = "product";
+                if (!editorFolder.isEmpty() && !"product".equals(editorFolderSection)) {
+                    editorFolder = ""; updateEditorFolderButton();
+                }
                 styleChoiceButton(productChoice, true);
                 styleChoiceButton(decorationChoice, false);
                 popIn(productChoice);
@@ -2891,6 +3131,9 @@ public class MainActivity extends Activity {
         decorationChoice.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 editorSection = "decoration";
+                if (!editorFolder.isEmpty() && !"decoration".equals(editorFolderSection)) {
+                    editorFolder = ""; updateEditorFolderButton();
+                }
                 styleChoiceButton(productChoice, false);
                 styleChoiceButton(decorationChoice, true);
                 popIn(decorationChoice);
@@ -3006,9 +3249,16 @@ public class MainActivity extends Activity {
         save.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 String n = name.getText().toString().trim();
-                String cat = category.getText().toString().trim();
+                String cat = editorFolder.trim();
                 if (n.length() < 2) { toast("Product name is required."); shake(name); return; }
-                if (cat.isEmpty()) { toast("Category is required."); shake(category); return; }
+                if (cat.isEmpty()) {
+                    toast("Pehle folder choose karo - kis folder mein daalna hai?");
+                    shake(editorFolderButton);
+                    folderPickerDialog(new Runnable() {
+                        @Override public void run() { updateEditorFolderButton(); }
+                    });
+                    return;
+                }
                 JSONObject body = new JSONObject();
                 try {
                     body.put("name", n);
