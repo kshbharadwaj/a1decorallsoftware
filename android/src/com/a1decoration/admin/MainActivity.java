@@ -1440,26 +1440,55 @@ public class MainActivity extends Activity {
         slideEnter(contentBox, direction);
     }
 
-    /** Pull down at top of the list to refresh, with a hint pill. */
+    /** Pull down at top to refresh: needs a long deliberate pull (~130dp raw,
+     *  damped 50%) with a progress pill, so a slight scroll never refreshes. */
     private void attachPullToRefresh(final ScrollView scroll) {
         final float[] startY = {0f};
         final boolean[] pulling = {false};
+        final TextView[] pill = {null};
         scroll.setOnTouchListener(new View.OnTouchListener() {
+            private void hidePill() {
+                if (pill[0] != null) { root.removeView(pill[0]); pill[0] = null; }
+            }
             @Override public boolean onTouch(View v, MotionEvent e) {
-                if (scroll.getScrollY() == 0) {
-                    if (e.getAction() == MotionEvent.ACTION_DOWN) {
-                        startY[0] = e.getY();
-                        pulling[0] = true;
-                    } else if (e.getAction() == MotionEvent.ACTION_MOVE && pulling[0]) {
-                        float dy = e.getY() - startY[0];
-                        if (dy > dp(70)) {
-                            pulling[0] = false;
-                            toast("Refreshing store data...");
-                            refreshAll(true);
+                int action = e.getActionMasked();
+                if (action == MotionEvent.ACTION_DOWN) {
+                    pulling[0] = scroll.getScrollY() == 0;
+                    startY[0] = e.getY();
+                } else if (action == MotionEvent.ACTION_MOVE && pulling[0]) {
+                    if (scroll.getScrollY() > 0) { pulling[0] = false; hidePill(); return false; }
+                    float rawDy = e.getY() - startY[0];
+                    float dy = rawDy * 0.5f; // resistance / damping
+                    float threshold = dp(65); // ~130dp raw pull
+                    if (dy > dp(14)) {
+                        if (pill[0] == null) {
+                            pill[0] = text("", 13, Color.WHITE, true);
+                            pill[0].setGravity(Gravity.CENTER);
+                            pill[0].setPadding(dp(18), dp(10), dp(18), dp(10));
+                            pill[0].setBackground(gradient(cPrimary, cPrimaryDark, 999));
+                            elevate(pill[0], 10);
+                            FrameLayout.LayoutParams pp = new FrameLayout.LayoutParams(
+                                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                                    Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+                            pp.setMargins(0, dp(18), 0, 0);
+                            root.addView(pill[0], pp);
                         }
-                    } else if (e.getAction() == MotionEvent.ACTION_UP) {
-                        pulling[0] = false;
-                    }
+                        int pct = Math.min(100, Math.round(100f * dy / threshold));
+                        pill[0].setText(dy >= threshold ? "Release to refresh"
+                                : "Pull to refresh  " + pct + "%");
+                        float sc = 0.85f + 0.15f * Math.min(1f, dy / threshold);
+                        pill[0].setScaleX(sc); pill[0].setScaleY(sc);
+                        pill[0].setTranslationY(Math.min(dy, threshold) * 0.6f);
+                    } else hidePill();
+                } else if (action == MotionEvent.ACTION_UP
+                        || action == MotionEvent.ACTION_CANCEL) {
+                    float dy = (e.getY() - startY[0]) * 0.5f;
+                    boolean trigger = pulling[0] && scroll.getScrollY() == 0
+                            && action == MotionEvent.ACTION_UP && dy >= dp(65);
+                    pulling[0] = false;
+                    hidePill();
+                    if (trigger) { toast("Refreshing store data..."); refreshAll(true); }
                 }
                 return false;
             }
@@ -1755,6 +1784,39 @@ public class MainActivity extends Activity {
         showLogin();
     }
 
+    /** Big animated Products / Decoration option card on the dashboard. */
+    private View sectionOptionCard(String title, String subtitle, int count,
+                                   String bgAsset, final Runnable onTap) {
+        FrameLayout card = new FrameLayout(this);
+        card.setBackground(gradient(cAccent, cPrimaryDark, 26));
+        card.setClipToOutline(true);
+        elevate(card, 7);
+        ImageView bg = assetBackground(bgAsset);
+        bg.setAlpha(0.6f);
+        card.addView(bg, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        card.addView(new PetalRainView(), new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        LinearLayout inner = column();
+        inner.setPadding(dp(16), dp(14), dp(16), dp(14));
+        inner.setGravity(Gravity.BOTTOM);
+        TextView countTv = text("0", 30, Color.WHITE, true);
+        countUp(countTv, count);
+        inner.addView(countTv);
+        inner.addView(text(title, 19, Color.WHITE, true));
+        inner.addView(text(subtitle, 12, Color.parseColor("#FFE7F2"), false));
+        TextView open = text("Open  >", 13, Color.WHITE, true);
+        open.setPadding(0, dp(6), 0, 0);
+        inner.addView(open);
+        card.addView(inner, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        pressable(card);
+        card.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { popIn(v); onTap.run(); }
+        });
+        return card;
+    }
+
     // ================= dashboard =================
     private void renderDashboard() {
         // Premium gradient hero with blobs + parallax-ready layers
@@ -1803,6 +1865,28 @@ public class MainActivity extends Activity {
         int decorationCount = stats != null ? stats.optInt("decoration_products", 0) : 0;
         int productCount = stats != null ? stats.optInt("product_items", total - decorationCount)
                 : total - decorationCount;
+
+        // Two clear section options: Products | Decoration
+        contentBox.addView(heading("Choose Section"));
+        LinearLayout sectionOptions = row();
+        sectionOptions.addView(sectionOptionCard("Products",
+                "Bags, stationery & catalogue", productCount, "bg/rose.png",
+                new Runnable() {
+                    @Override public void run() {
+                        sectionFilter = "product"; categoryFilter = null;
+                        showMain("products");
+                    }
+                }), weightedCard(0, 0, 8, 0));
+        sectionOptions.addView(sectionOptionCard("Decoration",
+                "Decor items & setups", decorationCount, "bg/dark.png",
+                new Runnable() {
+                    @Override public void run() {
+                        sectionFilter = "decoration"; categoryFilter = null;
+                        showMain("products");
+                    }
+                }), weightedCard(0, 0, 0, 0));
+        contentBox.addView(sectionOptions, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(148), 0, 0, 0, 16));
 
         LinearLayout row1 = row();
         row1.addView(statCard(IconView.BOX, "Total Products", total), weightedCard(0, 0, 8, 0));
