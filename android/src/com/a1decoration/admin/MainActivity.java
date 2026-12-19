@@ -65,7 +65,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * A1 Decoration Admin v4.0 - fully native Android app.
+ * A1 Decoration Admin v4.1 - fully native Android app.
  * No WebView anywhere: every screen is native views + Canvas-drawn icons,
  * talking to the Cloudflare Worker API over HttpURLConnection.
  * Premium animated UI: splash, sliding transitions, animated nav pill,
@@ -74,7 +74,7 @@ import java.util.concurrent.Executors;
 public class MainActivity extends Activity {
 
     private static final String API_BASE = "https://a1-decoration-store.bharadwajrudraksh22-f35.workers.dev";
-    private static final String IMAGE_BASE = "https://a1-decoration.pages.dev";
+    private static final String IMAGE_BASE = "https://a1-decoration-git.pages.dev";
     private static final int REQ_PICK_PHOTO = 41;
 
     private boolean dark;
@@ -113,6 +113,8 @@ public class MainActivity extends Activity {
     private JSONObject stats;
     private String currentTab = "dashboard";
     private int lastTabIndex = 0;
+    private int prevTabIndex = 0;
+    private ValueAnimator navPillAnimator;
     private String categoryFilter = null;
     private String productSearch = "";
     private String sectionFilter = "all";
@@ -151,6 +153,7 @@ public class MainActivity extends Activity {
 
     /** Fade + rise entrance with soft overshoot. */
     private void enter(final View v, long delay) {
+        v.animate().cancel();
         v.setAlpha(0f);
         v.setTranslationY(dp(26));
         v.animate().alpha(1f).translationY(0f)
@@ -160,6 +163,7 @@ public class MainActivity extends Activity {
 
     /** Slide in from left/right (tab direction) + fade. */
     private void slideEnter(final View v, int direction) {
+        v.animate().cancel();
         v.setAlpha(0f);
         v.setTranslationX(dp(46) * direction);
         v.animate().alpha(1f).translationX(0f)
@@ -167,6 +171,7 @@ public class MainActivity extends Activity {
     }
 
     private void popIn(final View v) {
+        v.animate().cancel();
         v.setAlpha(0f);
         v.setScaleX(0.82f);
         v.setScaleY(0.82f);
@@ -185,9 +190,11 @@ public class MainActivity extends Activity {
         v.setOnTouchListener(new View.OnTouchListener() {
             @Override public boolean onTouch(View view, MotionEvent e) {
                 if (e.getAction() == MotionEvent.ACTION_DOWN) {
+                    view.animate().cancel();
                     view.animate().scaleX(0.96f).scaleY(0.96f).setDuration(90).start();
                 } else if (e.getAction() == MotionEvent.ACTION_UP
                         || e.getAction() == MotionEvent.ACTION_CANCEL) {
+                    view.animate().cancel();
                     view.animate().scaleX(1f).scaleY(1f).setDuration(180)
                             .setInterpolator(new OvershootInterpolator(2.2f)).start();
                 }
@@ -204,25 +211,41 @@ public class MainActivity extends Activity {
     }
 
     private void floatLoop(final View v, float amountDp, long duration) {
-        ObjectAnimator a = ObjectAnimator.ofFloat(v, "translationY", 0, -dp(amountDp), 0);
+        final ObjectAnimator a = ObjectAnimator.ofFloat(v, "translationY", 0, -dp(amountDp), 0);
         a.setDuration(duration);
         a.setRepeatCount(ValueAnimator.INFINITE);
         a.setInterpolator(new AccelerateDecelerateInterpolator());
+        v.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override public void onViewAttachedToWindow(View view) { if (!a.isStarted()) a.start(); }
+            @Override public void onViewDetachedFromWindow(View view) { a.cancel(); view.setTranslationY(0f); }
+        });
         a.start();
     }
 
     private void pulseLoop(final View v) {
-        ObjectAnimator sx = ObjectAnimator.ofFloat(v, "scaleX", 1f, 1.08f, 1f);
-        ObjectAnimator sy = ObjectAnimator.ofFloat(v, "scaleY", 1f, 1.08f, 1f);
+        final ObjectAnimator sx = ObjectAnimator.ofFloat(v, "scaleX", 1f, 1.08f, 1f);
+        final ObjectAnimator sy = ObjectAnimator.ofFloat(v, "scaleY", 1f, 1.08f, 1f);
         sx.setDuration(900); sy.setDuration(900);
         sx.setRepeatCount(ValueAnimator.INFINITE);
         sy.setRepeatCount(ValueAnimator.INFINITE);
+        v.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override public void onViewAttachedToWindow(View view) {
+                if (!sx.isStarted()) sx.start();
+                if (!sy.isStarted()) sy.start();
+            }
+            @Override public void onViewDetachedFromWindow(View view) {
+                sx.cancel(); sy.cancel(); view.setScaleX(1f); view.setScaleY(1f);
+            }
+        });
         sx.start(); sy.start();
     }
 
     private void countUp(final TextView tv, final int target) {
+        Object prev = tv.getTag();
+        if (prev instanceof ValueAnimator) ((ValueAnimator) prev).cancel();
         if (target <= 0) { tv.setText("0"); return; }
         ValueAnimator a = ValueAnimator.ofInt(0, target);
+        tv.setTag(a);
         a.setDuration(850);
         a.setInterpolator(new DecelerateInterpolator(1.6f));
         a.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
@@ -443,7 +466,7 @@ public class MainActivity extends Activity {
                     conn.setConnectTimeout(15000);
                     conn.setReadTimeout(20000);
                     conn.setRequestProperty("Accept", "application/json");
-                    conn.setRequestProperty("User-Agent", "A1DecorationAdminNative/4.0");
+                    conn.setRequestProperty("User-Agent", "A1DecorationAdminNative/4.1");
                     if (!token.isEmpty()) conn.setRequestProperty("Authorization", "Bearer " + token);
                     if (body != null) {
                         conn.setDoOutput(true);
@@ -715,7 +738,7 @@ public class MainActivity extends Activity {
                     Color.parseColor("#FFD166"), cGreen};
             for (int i = 0; i < 22; i++) {
                 double ang = i * 2.399963;
-                float dist = r * (1.15f + progress * 0.85f) * (0.75f + (i % 5) * 0.11f);
+                float dist = r * (1.05f + progress * 0.45f) * (0.72f + (i % 5) * 0.07f);
                 float x = cx + (float) Math.cos(ang) * dist;
                 float y = cy + (float) Math.sin(ang) * dist + progress * progress * dp(16);
                 paint.setStyle(Paint.Style.FILL);
@@ -772,6 +795,8 @@ public class MainActivity extends Activity {
         overlay.addView(box, p);
         root.addView(overlay, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        overlay.setAlpha(0f);
+        overlay.animate().alpha(1f).setDuration(200).start();
         popIn(box);
         main.postDelayed(new Runnable() {
             @Override public void run() {
@@ -828,8 +853,13 @@ public class MainActivity extends Activity {
         root.addView(overlay, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         overlay.setAlpha(0f);
-        overlay.animate().alpha(1f).setDuration(200).start();
-        popIn(box);
+        overlay.animate().alpha(1f).setDuration(220).start();
+        box.setAlpha(0f);
+        box.setTranslationY(dp(56));
+        box.setScaleX(0.94f);
+        box.setScaleY(0.94f);
+        box.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f)
+                .setDuration(420).setInterpolator(new OvershootInterpolator(1.5f)).start();
     }
 
     // ================= native vector icons =================
@@ -1184,7 +1214,7 @@ public class MainActivity extends Activity {
         page.addView(card);
         enter(card, 280);
 
-        TextView foot = text("A1 Decoration Admin v4.0 - Native", 12, cMuted, false);
+        TextView foot = text("A1 Decoration Admin v4.1 - Native", 12, cMuted, false);
         foot.setGravity(Gravity.CENTER);
         page.addView(foot, lpMargins(ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 0, 20, 0, 0));
@@ -1227,6 +1257,7 @@ public class MainActivity extends Activity {
         inEditor = false;
         int newIndex = tabIndex(tab);
         final int direction = newIndex >= lastTabIndex ? 1 : -1;
+        prevTabIndex = lastTabIndex;
         lastTabIndex = newIndex;
         currentTab = tab;
         root.removeAllViews();
@@ -1273,7 +1304,9 @@ public class MainActivity extends Activity {
         shell.addView(mainScroll, sp);
         attachPullToRefresh(mainScroll);
 
-        shell.addView(bottomNav(), lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        LinearLayout.LayoutParams navLp = lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        navLp.setMargins(dp(12), dp(4), dp(12), dp(12));
+        shell.addView(bottomNav(), navLp);
         root.addView(shell, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         renderTab();
@@ -1306,44 +1339,80 @@ public class MainActivity extends Activity {
         });
     }
 
-    /** Bottom navigation with a sliding gradient pill indicator. */
+    /** Bottom navigation: fixed-height bar, gradient pill clipped inside it.
+     *  Pill bounds are computed from the actual item bounds (no double padding),
+     *  height is smaller than the bar, and the slide animation is clamped so
+     *  the colour can never overflow outside the bar on any tab. */
     private View bottomNav() {
-        FrameLayout wrap = new FrameLayout(this);
-        wrap.setBackground(rounded(cCard, 0));
-        wrap.setPadding(dp(8), dp(8), dp(8), dp(12));
+        final FrameLayout wrap = new FrameLayout(this);
+        GradientDrawable barBg = rounded(cCard, 26);
+        barBg.setStroke(dp(1), cBorder);
+        wrap.setBackground(barBg);
+        wrap.setClipChildren(true);
+        wrap.setClipToPadding(true);
+        wrap.setPadding(dp(8), dp(6), dp(8), dp(8));
         elevate(wrap, 10);
+        // outer margin so the floating bar never touches screen edges
+        // (applied by caller layout params below via tag-free approach)
 
         final LinearLayout nav = row();
+        nav.setClipChildren(true);
+        nav.setClipToPadding(true);
         final View pill = new View(this);
         pill.setBackground(gradient(cAccent, cPrimaryDark, 20));
-        wrap.addView(pill, new FrameLayout.LayoutParams(dp(60), dp(56)));
+        pill.setAlpha(0f);
+        // pill lives INSIDE nav's coordinate space via wrap overlay:
+        // wrap padding (8,6) + nav at top-left of padded area.
+        FrameLayout.LayoutParams pillLp = new FrameLayout.LayoutParams(dp(56), dp(52));
+        pillLp.leftMargin = 0;
+        pillLp.topMargin = dp(2);
+        wrap.addView(pill, pillLp);
         wrap.addView(nav, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(56)));
 
         final int activeIndex = tabIndex(currentTab);
+        final LinearLayout[] items = new LinearLayout[TABS.length];
         for (int i = 0; i < TABS.length; i++) {
             final String tab = TABS[i][0];
             final int index = i;
             boolean active = i == activeIndex;
             LinearLayout item = column();
             item.setGravity(Gravity.CENTER);
-            item.setPadding(dp(4), dp(7), dp(4), dp(7));
+            item.setPadding(dp(2), dp(5), dp(2), dp(5));
+            item.setClipChildren(true);
             final IconView icon = new IconView(this, TAB_ICONS[i], active ? Color.WHITE : cMuted);
-            item.addView(icon, lp(dp(24), dp(24)));
+            item.addView(icon, lp(dp(23), dp(23)));
             TextView labelView = text(TABS[i][1], 11, active ? Color.WHITE : cMuted, true);
+            labelView.setSingleLine(true);
             labelView.setGravity(Gravity.CENTER);
             item.addView(labelView, lpMargins(ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT, 0, 3, 0, 0));
-            LinearLayout.LayoutParams p = lp(0, ViewGroup.LayoutParams.WRAP_CONTENT);
-            p.weight = 1;
-            p.setMargins(dp(2), 0, dp(2), 0);
-            item.setLayoutParams(p);
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 0, 2, 0, 0));
+            LinearLayout.LayoutParams ip = lp(0, ViewGroup.LayoutParams.MATCH_PARENT);
+            ip.weight = 1;
+            ip.setMargins(dp(2), 0, dp(2), 0);
+            item.setLayoutParams(ip);
+            items[i] = item;
             if (active) {
-                icon.setScaleX(0.6f);
-                icon.setScaleY(0.6f);
-                icon.animate().scaleX(1.12f).scaleY(1.12f).setDuration(420)
+                icon.setScaleX(0.55f);
+                icon.setScaleY(0.55f);
+                icon.setTranslationY(dp(4));
+                icon.animate().scaleX(1.12f).scaleY(1.12f).translationY(0f)
+                        .setStartDelay(90).setDuration(430)
                         .setInterpolator(new OvershootInterpolator(2.4f)).start();
+                labelView.setAlpha(0f);
+                labelView.setTranslationY(dp(6));
+                labelView.animate().alpha(1f).translationY(0f)
+                        .setStartDelay(140).setDuration(320)
+                        .setInterpolator(new DecelerateInterpolator(1.6f)).start();
+            } else {
+                // gentle staggered rise for inactive items
+                item.setAlpha(0f);
+                item.setTranslationY(dp(10));
+                item.animate().alpha(1f).translationY(0f)
+                        .setStartDelay(40L + i * 45L).setDuration(340)
+                        .setInterpolator(new DecelerateInterpolator(1.6f)).start();
             }
+            pressable(item);
             item.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) {
                     if (index == tabIndex(currentTab)) {
@@ -1357,20 +1426,70 @@ public class MainActivity extends Activity {
             });
             nav.addView(item);
         }
-        // Position pill under active tab, sliding from previous tab position
+        // Position pill exactly over the active item, sliding from previous tab.
         nav.post(new Runnable() {
             @Override public void run() {
-                int w = nav.getWidth();
-                if (w == 0) return;
-                int itemW = w / TABS.length;
+                if (nav.getWidth() == 0) return;
+                View activeItem = items[activeIndex];
+                View prevItem = items[Math.max(0, Math.min(prevTabIndex, TABS.length - 1))];
+                int pillW = Math.max(dp(40), activeItem.getWidth() - dp(4));
+                int pillH = dp(52);
                 FrameLayout.LayoutParams pp = (FrameLayout.LayoutParams) pill.getLayoutParams();
-                pp.width = itemW - dp(6);
-                pp.height = dp(56);
+                pp.width = pillW;
+                pp.height = pillH;
+                pp.topMargin = dp(2);
                 pill.setLayoutParams(pp);
-                float targetX = dp(8) + itemW * activeIndex + dp(3);
-                pill.setTranslationX(targetX);
-                pill.setAlpha(0f);
-                pill.animate().alpha(1f).setDuration(260).start();
+                // wrap padding-left is 8dp; item.getLeft() is inside nav which
+                // starts at wrap's padded left edge, so pill X = itemLeft + 2dp
+                // relative to padded area. Translation is from pill's laid-out
+                // position (padded left edge), hence no extra padding added.
+                float targetX = activeItem.getLeft() + dp(2);
+                float startX = prevItem.getLeft() + dp(2);
+                float maxX = nav.getWidth() - pillW - dp(2);
+                targetX = Math.max(dp(2), Math.min(targetX, maxX));
+                startX = Math.max(dp(2), Math.min(startX, maxX));
+                if (navPillAnimator != null) navPillAnimator.cancel();
+                pill.setAlpha(1f);
+                if (startX == targetX) {
+                    pill.setTranslationX(targetX);
+                    pill.setScaleX(0.82f);
+                    pill.setScaleY(0.82f);
+                    pill.animate().scaleX(1f).scaleY(1f).setDuration(380)
+                            .setInterpolator(new OvershootInterpolator(1.9f)).start();
+                } else {
+                    pill.setTranslationX(startX);
+                    final float fromX = startX;
+                    final float toX = targetX;
+                    final float fMaxX = maxX;
+                    navPillAnimator = ValueAnimator.ofFloat(0f, 1f);
+                    navPillAnimator.setDuration(460);
+                    navPillAnimator.setInterpolator(new DecelerateInterpolator(1.7f));
+                    navPillAnimator.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+                        @Override public void onAnimationUpdate(ValueAnimator anim) {
+                            float t = (Float) anim.getAnimatedValue();
+                            float x = fromX + (toX - fromX) * t;
+                            // hard clamp: colour never leaves the bar
+                            x = Math.max(dp(2), Math.min(x, fMaxX));
+                            pill.setTranslationX(x);
+                            // jelly stretch mid-slide, settles at 1.0
+                            float stretch = 1f + 0.16f * (float) Math.sin(Math.PI * t);
+                            pill.setScaleX(stretch);
+                            pill.setScaleY(1f - 0.05f * (float) Math.sin(Math.PI * t));
+                        }
+                    });
+                    navPillAnimator.addListener(new AnimatorListenerAdapter() {
+                        @Override public void onAnimationEnd(Animator animation) {
+                            pill.setTranslationX(toX);
+                            pill.setScaleX(1f);
+                            pill.setScaleY(1f);
+                        }
+                        @Override public void onAnimationCancel(Animator animation) {
+                            pill.setScaleX(1f);
+                            pill.setScaleY(1f);
+                        }
+                    });
+                    navPillAnimator.start();
+                }
             }
         });
         return wrap;
@@ -1587,7 +1706,7 @@ public class MainActivity extends Activity {
         actions.addView(quickAction(IconView.STORE, "Live Store", new Runnable() {
             @Override public void run() {
                 try { startActivity(new Intent(Intent.ACTION_VIEW,
-                        Uri.parse("https://a1-decoration.pages.dev/"))); }
+                        Uri.parse("https://a1-decoration-git.pages.dev/"))); }
                 catch (Exception e) { toast("Could not open the store."); }
             }
         }), weightedCard(0, 0, 6, 0));
@@ -1966,7 +2085,7 @@ public class MainActivity extends Activity {
         String msg = "A1 Decoration\n" + p.optString("name", "Product")
                 + "\nPrice: " + money(p.optInt("price", 0))
                 + (p.optString("sku", "").isEmpty() ? "" : "\nOrder ID: " + p.optString("sku", ""))
-                + "\nShop here: https://a1-decoration.pages.dev/";
+                + "\nShop here: https://a1-decoration-git.pages.dev/";
         try {
             Intent intent = new Intent(Intent.ACTION_VIEW,
                     Uri.parse("https://wa.me/?text=" + Uri.encode(msg)));
@@ -2059,7 +2178,7 @@ public class MainActivity extends Activity {
         account.addView(head);
         account.addView(detailRow("Account Type", accountType()));
         account.addView(detailRow("Store", "A1 Decoration"));
-        account.addView(detailRow("Live Website", "a1-decoration.pages.dev"));
+        account.addView(detailRow("Live Website", "a1-decoration-git.pages.dev"));
         account.addView(detailRow("Access", isDeveloper() ? "Owner Access" : "Shop Admin Access"));
         contentBox.addView(account, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 0, 14));
@@ -2095,7 +2214,7 @@ public class MainActivity extends Activity {
         openStore.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 try { startActivity(new Intent(Intent.ACTION_VIEW,
-                        Uri.parse("https://a1-decoration.pages.dev/"))); }
+                        Uri.parse("https://a1-decoration-git.pages.dev/"))); }
                 catch (Exception e) { toast("Could not open the store."); }
             }
         });
@@ -2116,7 +2235,7 @@ public class MainActivity extends Activity {
         });
         contentBox.addView(signOut, lp(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
-        TextView version = text("A1 Decoration Admin v4.0 (Native)", 12, cMuted, false);
+        TextView version = text("A1 Decoration Admin v4.1 (Native)", 12, cMuted, false);
         version.setGravity(Gravity.CENTER);
         contentBox.addView(version, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 0, 16, 0, 0));
