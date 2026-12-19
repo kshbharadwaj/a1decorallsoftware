@@ -220,7 +220,7 @@ footer p,footer a{color:#ffe6f2}
     <div class="eyebrow">A1 Decoration &bull; Khatima</div>
     <h1>Gifts, stationery &amp; decor at simple prices.</h1>
     <p>Browse products by category folder, add items to your cart, and place your order directly on WhatsApp with the product Order ID.</p>
-    <div class="hero-cta"><a class="btn btn-gold" href="#folders">Shop by Category</a><a class="btn btn-wa" target="_blank" rel="noopener" href="https://wa.me/916396123180?text=Hello%20A1%20Decoration%2C%20I%20would%20like%20information%20about%20a%20product.">Order on WhatsApp</a></div>
+    <div class="hero-cta"><a class="btn btn-gold" href="#folders">Shop by Category</a><button class="btn btn-wa" onclick="whatsappEnquiry('Hello A1 Decoration, I would like information about a product.')">Order on WhatsApp</button></div>
   </div>
   <aside class="hero-panel"><h3>Simple ordering</h3><ul><li>Choose a category folder</li><li>Add products to your cart</li><li>Send the order directly on WhatsApp</li><li>Store confirms availability and pickup or delivery</li></ul></aside>
 </div></section>
@@ -280,7 +280,7 @@ const API_BASE=location.hostname.endsWith(".pages.dev")?"https://a1-decoration-s
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const money=n=>"₹"+Number(n||0).toLocaleString("en-IN");
-let token=localStorage.getItem("a1_token")||"",user=null,pendingCartProductId=null;
+let token=localStorage.getItem("a1_token")||"",user=null,pendingCartProductId=null,pendingWhatsAppOrder=null;
 let products=[],categories=[],activeCategory="All",searchText="",sortMode="new",visibleCount=24,activeSection="product";
 let cart=JSON.parse(localStorage.getItem("a1_cart")||"[]");
 function toast(message){const t=$("toast");t.textContent=message;t.classList.add("show");clearTimeout(t._timer);t._timer=setTimeout(()=>t.classList.remove("show"),2800)}
@@ -304,7 +304,7 @@ async function loadCategories(){try{const d=await api("/api/categories?section="
 function renderFolders(){
   const total=categories.reduce((s,c)=>s+Number(c.product_count||0),0);
   const folders=[{name:"All",product_count:total,image_data:(categories.find(c=>c.image_data)||{}).image_data},...categories];
-  if(!categories.length){$("folderGrid").innerHTML='<div class="section-empty"><h3>'+(activeSection==="decoration"?"Decoration collection coming soon":"No categories yet")+'</h3><p>'+(activeSection==="decoration"?"Our decoration items will appear here very soon. For balloon setups, birthday decor, wedding decoration and custom themes, message us on WhatsApp and we will help you right away.":"Please check back soon or contact the store on WhatsApp.")+'</p><a class="btn btn-wa" target="_blank" rel="noopener" href="https://wa.me/'+WA+'?text='+encodeURIComponent("Hello A1 Decoration, I would like information about decoration items and setups.")+'">Ask on WhatsApp</a></div>';return}
+  if(!categories.length){$("folderGrid").innerHTML='<div class="section-empty"><h3>'+(activeSection==="decoration"?"Decoration collection coming soon":"No categories yet")+'</h3><p>'+(activeSection==="decoration"?"Our decoration items will appear here very soon. For balloon setups, birthday decor, wedding decoration and custom themes, message us on WhatsApp and we will help you right away.":"Please check back soon or contact the store on WhatsApp.")+'</p><button class="btn btn-wa" onclick="whatsappEnquiry(\'Hello A1 Decoration, I would like information about decoration items and setups.\')">Ask on WhatsApp</button></div>';return}
   $("folderGrid").innerHTML=folders.map((c,i)=>'<button class="folder '+(c.name===activeCategory?"active":"")+'" style="--delay:'+Math.min(i*45,450)+'ms" data-folder="'+esc(c.name)+'">'+(c.image_data?'<span class="folder-thumb"><img loading="lazy" src="'+esc(imageSrc(c))+'" alt=""></span>':'<span class="folder-icon">A1</span>')+'<b>'+esc(c.name==="All"?(activeSection==="decoration"?"All Decoration":"All Products"):c.name)+'</b><span>'+Number(c.product_count||0)+' item'+(Number(c.product_count)===1?"":"s")+'</span></button>').join("");
   document.querySelectorAll("[data-folder]").forEach(b=>b.onclick=()=>{activeCategory=b.dataset.folder;visibleCount=24;renderFolders();loadProducts();document.getElementById("shop").scrollIntoView({behavior:"smooth"})});
 }
@@ -320,7 +320,7 @@ function renderProducts(){
   const arr=sortedProducts();
   $("productsTitle").textContent=activeCategory==="All"?(activeSection==="decoration"?"All Decoration Items":"All Products"):activeCategory;
   $("resultText").textContent=arr.length+" item"+(arr.length===1?"":"s")+" available in "+(activeSection==="decoration"?"Decoration":"Products");
-  if(!arr.length){$("grid").innerHTML=activeSection==="decoration"&&!searchText?'<div class="section-empty"><h3>Decoration collection coming soon</h3><p>Beautiful decoration items and ready setups are on the way. Till then, tell us your occasion on WhatsApp and we will plan your decoration personally.</p><a class="btn btn-wa" target="_blank" rel="noopener" href="https://wa.me/'+WA+'?text='+encodeURIComponent("Hello A1 Decoration, I would like information about decoration items and setups.")+'">Ask on WhatsApp</a></div>':'<div class="empty"><h3>No items found</h3><p>Please try another category folder or contact the store on WhatsApp.</p><a class="btn btn-wa" target="_blank" rel="noopener" href="https://wa.me/'+WA+'">Ask on WhatsApp</a></div>';$("loadMoreBtn").style.display="none";return}
+  if(!arr.length){$("grid").innerHTML=activeSection==="decoration"&&!searchText?'<div class="section-empty"><h3>Decoration collection coming soon</h3><p>Beautiful decoration items and ready setups are on the way. Till then, tell us your occasion on WhatsApp and we will plan your decoration personally.</p><button class="btn btn-wa" onclick="whatsappEnquiry(\'Hello A1 Decoration, I would like information about decoration items and setups.\')">Ask on WhatsApp</button></div>':'<div class="empty"><h3>No items found</h3><p>Please try another category folder or contact the store on WhatsApp.</p><button class="btn btn-wa" onclick="whatsappEnquiry(\'Hello A1 Decoration, I would like information about a product.\')">Ask on WhatsApp</button></div>';$("loadMoreBtn").style.display="none";return}
   const visible=arr.slice(0,visibleCount);
   $("grid").innerHTML=visible.map((p,i)=>'<article class="card" style="--delay:'+Math.min(i*40,480)+'ms"><div class="pimg" onclick="openProduct('+p.id+')">'+imgHtml(p)+'</div><div class="pbody"><div class="pcat">'+esc(p.category)+'</div><div class="pname">'+esc(p.name)+'</div><div class="orderid">Order ID: '+esc(orderId(p))+'</div><div class="pdesc">'+esc(cleanDescription(p))+'</div>'+priceHtml(p)+'<div class="stock '+(p.stock>0?"in":"out")+'">'+(p.stock>0?"In stock":"Out of stock")+'</div><div class="trust">Order on WhatsApp &bull; Store confirmation</div><div class="card-actions"><button class="smallbtn primary" '+(p.stock>0?"":"disabled")+' onclick="addToCart('+p.id+')">'+(p.stock>0?"Add to Cart":"Sold Out")+'</button><button class="smallbtn wa" '+(p.stock>0?"":"disabled")+' onclick="orderNow('+p.id+')">WhatsApp Order</button></div></div></article>').join("");
   $("loadMoreBtn").style.display=arr.length>visibleCount?"inline-flex":"none";
@@ -339,7 +339,10 @@ function whatsappOrderUrl(items){
   const msg="Hello A1 Decoration, I would like to order the following items:\n\n"+lines+total+account+"\n\nPlease confirm availability and delivery or pickup details.";
   return "https://wa.me/"+WA+"?text="+encodeURIComponent(msg);
 }
-function orderNow(id){const p=findProduct(id);if(!p||p.stock<=0)return;window.open(whatsappOrderUrl([{...p,qty:1}]),"_blank","noopener")}
+function requireSignInForWhatsApp(pending,message){pendingWhatsAppOrder=pending;closeProduct();closeCart();openAuth("mobile",message)}
+function whatsappEnquiry(message){if(!user){requireSignInForWhatsApp({type:"enquiry",message:message},"Please sign in to continue on WhatsApp.");return}window.open("https://wa.me/"+WA+"?text="+encodeURIComponent(message),"_blank","noopener")}
+function checkoutWhatsApp(){if(!cart.length)return;if(!user){requireSignInForWhatsApp({type:"cart"},"Please sign in to place your WhatsApp order.");return}window.open(whatsappOrderUrl(cart),"_blank","noopener")}
+function orderNow(id){const p=findProduct(id);if(!p||p.stock<=0)return;if(!user){requireSignInForWhatsApp({type:"product",id:id},"Please sign in to order <b>"+esc(p.name)+"</b> on WhatsApp.");return}window.open(whatsappOrderUrl([{...p,qty:1}]),"_blank","noopener")}
 function openProduct(id){
   const p=findProduct(id);if(!p)return;
   $("productDetail").innerHTML='<div class="product-modal"><div>'+imgHtml(p)+'</div><div><div class="pcat">'+esc(p.category)+'</div><h2>'+esc(p.name)+'</h2><div class="orderid">Order ID: '+esc(orderId(p))+'</div><p class="sub">'+esc(cleanDescription(p))+'</p>'+priceHtml(p)+'<p class="stock '+(p.stock>0?"in":"out")+'">'+(p.stock>0?"In stock":"Out of stock")+'</p><div class="form detail-actions"><button class="btn btn-maroon" '+(p.stock>0?"":"disabled")+' onclick="addToCart('+p.id+')">Add to Cart</button><button class="btn btn-wa" '+(p.stock>0?"":"disabled")+' onclick="orderNow('+p.id+')">Order on WhatsApp</button><a class="btn btn-light" target="_blank" rel="noopener" href="'+INSTAGRAM_URL+'">View on Instagram</a></div></div></div>';
@@ -366,7 +369,7 @@ function renderCart(){
   $("cartItems").innerHTML=cart.map(x=>'<div class="cart-item">'+(x.image_data?'<img loading="eager" decoding="async" src="'+esc(imageSrc(x))+'" alt="">':'<div class="cart-fallback">A1</div>')+'<div><b>'+esc(x.name)+'</b><div class="orderid">Order ID: '+esc(orderId(x))+' &bull; '+esc(x.category||"")+'</div>'+(x.price>0?'<div>'+money(x.price)+'</div>':"")+'<div class="qty"><button onclick="changeQty('+x.id+',-1)" aria-label="Decrease quantity">−</button><span>'+x.qty+'</span><button onclick="changeQty('+x.id+',1)" aria-label="Increase quantity">+</button></div></div>'+(x.price>0?'<b>'+money(x.price*x.qty)+'</b>':"<span></span>")+"</div>").join("");
   const allPriced=cart.every(x=>x.price&&Number(x.price)>0);
   const total=allPriced?cart.reduce((s,x)=>s+x.price*x.qty,0):0;
-  $("cartSummary").innerHTML=(allPriced?'<div style="display:flex;justify-content:space-between;font-size:19px;margin:18px 0"><span>Total</span><b>'+money(total)+'</b></div>':"")+'<p class="sub">Your order will open directly in WhatsApp with the product name, Order ID, category and quantity. The store will confirm availability and delivery or pickup details.</p><a class="btn btn-wa" style="width:100%" target="_blank" rel="noopener" href="'+whatsappOrderUrl(cart)+'">Order on WhatsApp</a>'+(user?"":'<button class="btn btn-light" style="width:100%;margin-top:10px" onclick="closeCart();openAuth(\'mobile\')">Sign In</button>');
+  $("cartSummary").innerHTML=(allPriced?'<div style="display:flex;justify-content:space-between;font-size:19px;margin:18px 0"><span>Total</span><b>'+money(total)+'</b></div>':"")+'<p class="sub">Your order will open directly in WhatsApp with the product name, Order ID, category and quantity. The store will confirm availability and delivery or pickup details.</p><button class="btn btn-wa" style="width:100%" onclick="checkoutWhatsApp()">Order on WhatsApp</button>';
 }
 function openCart(){renderCart();$("cartDrawer").classList.add("open")}
 function closeCart(){$("cartDrawer").classList.remove("open")}
@@ -407,7 +410,14 @@ function completeAuth(d,successMessage){
   token=d.token;user=d.user;localStorage.setItem("a1_token",token);
   closeAuth();renderAccount();
   const pendingId=pendingCartProductId;pendingCartProductId=null;
-  if(pendingId&&addToCartInternal(pendingId)){const p=findProduct(pendingId);toast((p?p.name:"Product")+" has been added to your cart.");setTimeout(openCart,450)}
+  const pendingOrder=pendingWhatsAppOrder;pendingWhatsAppOrder=null;
+  if(pendingOrder){
+    toast(successMessage+" Opening WhatsApp...");
+    if(pendingOrder.type==="product"){const p=findProduct(pendingOrder.id);if(p)window.open(whatsappOrderUrl([{...p,qty:1}]),"_blank","noopener")}
+    else if(pendingOrder.type==="cart"&&cart.length){window.open(whatsappOrderUrl(cart),"_blank","noopener")}
+    else if(pendingOrder.type==="enquiry"){window.open("https://wa.me/"+WA+"?text="+encodeURIComponent(pendingOrder.message),"_blank","noopener")}
+  }
+  else if(pendingId&&addToCartInternal(pendingId)){const p=findProduct(pendingId);toast((p?p.name:"Product")+" has been added to your cart.");setTimeout(openCart,450)}
   else toast(successMessage);
 }
 function showAccount(){
