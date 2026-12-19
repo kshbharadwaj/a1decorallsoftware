@@ -1,4 +1,4 @@
-// Restores premium APK asset PNGs from assets-*.json (binary stored as base64 text).
+// Restores premium APK assets from assets-*.json (WebP q90 bytes, base64 text; Android decodes by content).
 import fs from 'node:fs';
 import path from 'node:path';
 const root = path.dirname(new URL(import.meta.url).pathname);
