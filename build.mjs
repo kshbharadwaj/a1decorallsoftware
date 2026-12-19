@@ -5,7 +5,7 @@ const root = path.dirname(new URL(import.meta.url).pathname);
 const dist = path.join(root, 'dist');
 fs.rmSync(dist, {recursive:true, force:true});
 fs.mkdirSync(dist, {recursive:true});
-for (const f of ['index.html','admin.html','favicon.svg']) {
+for (const f of ['index.html','admin.html','favicon.svg','_routes.json']) {
   fs.copyFileSync(path.join(root,'site',f), path.join(dist,f));
 }
 const images = JSON.parse(fs.readFileSync(path.join(root,'site','images.json'),'utf8'));
