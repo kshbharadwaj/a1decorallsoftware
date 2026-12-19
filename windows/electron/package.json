@@ -1,0 +1,49 @@
+{
+  "author": "Rudraksh Developer",
+  "build": {
+    "appId": "com.a1decoration.admin",
+    "asar": true,
+    "compression": "normal",
+    "files": [
+      "main.js",
+      "preload.js",
+      "src/**",
+      "assets/**",
+      "package.json"
+    ],
+    "portable": {
+      "artifactName": "A1-Decoration-Admin.exe"
+    },
+    "productName": "A1 Gifts & Decor",
+    "win": {
+      "artifactName": "A1-Decoration-Admin.exe",
+      "icon": "assets/app.ico",
+      "target": [
+        {
+          "arch": [
+            "x64"
+          ],
+          "target": "portable"
+        }
+      ],
+      "signExecutable": false
+    },
+    "electronLanguages": [
+      "en-US",
+      "hi"
+    ]
+  },
+  "description": "A1 Gifts & Decor - premium animated Windows app",
+  "devDependencies": {
+    "electron": "38.8.6",
+    "electron-builder": "26.18.0"
+  },
+  "license": "UNLICENSED",
+  "main": "main.js",
+  "name": "a1-decoration-admin",
+  "scripts": {
+    "dist": "electron-builder --win portable --x64",
+    "start": "electron ."
+  },
+  "version": "3.1.0"
+}

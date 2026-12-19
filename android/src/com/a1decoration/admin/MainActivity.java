@@ -5,6 +5,7 @@ import android.animation.AnimatorListenerAdapter;
 import android.animation.ObjectAnimator;
 import android.animation.ValueAnimator;
 import android.app.Activity;
+import android.content.ClipData;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
@@ -17,8 +18,12 @@ import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
+import android.content.res.ColorStateList;
+import android.graphics.drawable.ClipDrawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -34,11 +39,13 @@ import android.view.animation.AccelerateDecelerateInterpolator;
 import android.view.animation.DecelerateInterpolator;
 import android.view.animation.OvershootInterpolator;
 import android.widget.Button;
+import android.provider.Settings;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
@@ -48,6 +55,11 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.BufferedReader;
+import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.lang.ref.WeakReference;
+import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -62,13 +74,16 @@ import java.util.Comparator;
 import java.util.Locale;
 import java.util.TimeZone;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * A1 Decoration Admin v4.2 - fully native Android app.
+ * A1 Gifts & Decor v4.2 - fully native Android app.
  * No WebView anywhere: every screen is native views + Canvas-drawn icons,
  * talking to the Cloudflare Worker API over HttpURLConnection.
  * Premium animated UI: splash, sliding transitions, animated nav pill,
@@ -79,6 +94,29 @@ public class MainActivity extends Activity {
     private static final String API_BASE = "https://a1-decoration-store.bharadwajrudraksh22-f35.workers.dev";
     private static final String IMAGE_BASE = "https://a1decor.pages.dev";
     private static final int REQ_PICK_PHOTO = 41;
+    // Embedded app version: keep in sync with AndroidManifest.xml.
+    private static final String APP_VERSION = "6.0";
+    private static final int APP_VERSION_CODE = 50;
+    // The GitHub release tag stays "v4.0"; the release NAME carries the
+    // real version, e.g. "A1 Gifts & Decor v5.8".
+    private static final String UPDATE_API_URL =
+            "https://api.github.com/repos/kshbharadwaj/a1decorallsoftware/releases/tags/v4.0";
+    private static final String UPDATE_ASSET_NAME = "A1-Decoration-Admin.apk";
+    private static final String UPDATE_PROVIDER_AUTHORITY =
+            "com.a1decoration.admin.fileprovider";
+
+    private boolean updateCheckStarted = false;
+    private boolean updateChecking = false;
+    private volatile boolean updateDownloading = false;
+    private volatile boolean updateDownloadCancelled = false;
+    private boolean awaitingInstallPermission = false;
+    private String updateStatus = "Tap Check for Updates to see if a newer version is available.";
+    private TextView updateStatusView;
+    private FrameLayout updateProgressOverlay;
+    private ProgressBar updateProgressBar;
+    private TextView updateProgressText;
+    private File pendingInstallFile;
+    private String pendingInstallVersion;
 
     private boolean dark;
     private int cPrimary, cPrimaryDark, cAccent, cBg, cCard, cText, cMuted, cBorder, cSoft, cGreen, cRed, cAmber;
@@ -149,8 +187,23 @@ public class MainActivity extends Activity {
     private LinearLayout contentBox;
     private ScrollView mainScroll;
     private final ExecutorService io = Executors.newFixedThreadPool(4);
+    // Product photos get their OWN pool: the product list enqueues ~153
+    // images at once, which used to flood the shared 4-thread API pool
+    // (starving API calls and delaying every photo behind duplicates
+    // queued by each re-render / search keystroke).
+    private final ExecutorService imageIo = Executors.newFixedThreadPool(6);
     private final Handler main = new Handler(Looper.getMainLooper());
-    private final Map<String, Bitmap> imageCache = new HashMap<>();
+    // Thread-safe LRU (was a plain HashMap mutated by 4 io threads while
+    // the main thread read it: lost entries / bucket corruption races).
+    private final Map<String, Bitmap> imageCache = Collections.synchronizedMap(
+            new LinkedHashMap<String, Bitmap>(64, 0.75f, true) {
+                @Override protected boolean removeEldestEntry(Map.Entry<String, Bitmap> eldest) {
+                    return size() > 240;
+                }
+            });
+    // In-flight de-duplication: key -> views waiting for that image.
+    // Guarded by synchronized (imageInFlight).
+    private final Map<String, List<WeakReference<ImageView>>> imageInFlight = new HashMap<>();
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -164,8 +217,34 @@ public class MainActivity extends Activity {
             try { user = new JSONObject(savedUser); } catch (Exception ignored) { }
         }
         root = new FrameLayout(this);
+        root.setBackgroundColor(cBg);
         setContentView(root);
         showSplash();
+        // One silent background update check per app start. Delayed just
+        // past the splash so an "update available" dialog is not wiped
+        // away by the splash -> login/dashboard transition.
+        if (!updateCheckStarted) {
+            updateCheckStarted = true;
+            main.postDelayed(new Runnable() {
+                @Override public void run() { checkForUpdates(false); }
+            }, 3000);
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (awaitingInstallPermission) {
+            awaitingInstallPermission = false;
+            if (canInstallPackages() && pendingInstallFile != null
+                    && pendingInstallFile.exists()) {
+                launchInstaller(pendingInstallFile, pendingInstallVersion);
+            } else if (pendingInstallFile != null && pendingInstallFile.exists()) {
+                setUpdateStatus("Install permission was not allowed. The update is "
+                        + "downloaded - tap Install Downloaded Update in Settings to try again.");
+                toast("Install permission not allowed yet.");
+            }
+        }
     }
 
     // ================= animation helpers =================
@@ -292,6 +371,7 @@ public class MainActivity extends Activity {
     /** Full-screen premium background image from bundled assets. */
     private ImageView assetBackground(String path) {
         ImageView iv = new ImageView(this);
+        iv.setClickable(false);
         iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
         Bitmap bmp = assetBitmap(path, 2);
         if (bmp != null) iv.setImageBitmap(bmp);
@@ -300,51 +380,158 @@ public class MainActivity extends Activity {
         return iv;
     }
 
-    /** Falling pink petals using bundled sprites. */
-    private class PetalRainView extends View {
-        private final Bitmap[] sprites = new Bitmap[8];
-        private final float[] px = new float[26], py = new float[26],
-                ps = new float[26], pv = new float[26], pr = new float[26];
+    /**
+     * LIVE animated pink background (v5.9): a slowly shifting diagonal
+     * pink gradient wash + drifting soft glow blobs + falling petals,
+     * all Canvas-drawn in ONE view. Light by design: ~30fps throttle
+     * (postInvalidateDelayed), pre-allocated paints/path/arrays, stops
+     * when detached/hidden, phase seeded from the clock so a re-render
+     * continues the motion instead of restarting it. Alpha is kept low
+     * so headings stay readable over it; cards on top stay opaque.
+     * Full-screen use: (14 petals, 4 blobs, wash). Small cards: fewer.
+     */
+    private class LivePinkBackgroundView extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private long last;
-        PetalRainView() {
+        private final Path petalPath = new Path();
+        private final int petalCount;
+        private final int blobCount;
+        private final boolean wash;
+        private final float[] px, py, ps, pv, pr, pa;
+        private float phase;
+        private long lastDraw;
+        private boolean running = true;
+
+        LivePinkBackgroundView() { this(14, 4, true); }
+
+        LivePinkBackgroundView(int petals, int blobs, boolean gradientWash) {
             super(MainActivity.this);
             setClickable(false);
-            for (int i = 0; i < 8; i++) sprites[i] = assetBitmap("sprites/petal_" + i + ".png", 2);
+            setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+            petalCount = petals;
+            blobCount = blobs;
+            wash = gradientWash;
+            px = new float[petals]; py = new float[petals]; ps = new float[petals];
+            pv = new float[petals]; pr = new float[petals]; pa = new float[petals];
             java.util.Random r = new java.util.Random(42);
             float clock = System.currentTimeMillis() / 1000f;
-            for (int i = 0; i < px.length; i++) {
+            phase = clock * 0.35f % 100f;
+            for (int i = 0; i < petals; i++) {
                 px[i] = r.nextFloat();
-                ps[i] = 0.5f + r.nextFloat(); pv[i] = 0.025f + r.nextFloat() * 0.05f;
-                // clock-offset start: a re-render continues the rain instead
-                // of restarting it from the same seeded positions
+                ps[i] = 0.55f + r.nextFloat() * 0.9f;
+                pv[i] = 0.022f + r.nextFloat() * 0.045f;
                 py[i] = (r.nextFloat() + clock * pv[i]) % 1.1f - 0.05f;
-                pr[i] = (r.nextFloat() * 360f + clock * 40f) % 360f;
+                pr[i] = (r.nextFloat() * 360f + clock * 35f) % 360f;
+                pa[i] = 0.5f + r.nextFloat() * 0.5f;
             }
         }
+
+        @Override protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            running = true;
+            lastDraw = 0;
+            postInvalidateOnAnimation();
+        }
+
+        @Override protected void onDetachedFromWindow() {
+            running = false;
+            super.onDetachedFromWindow();
+        }
+
+        @Override protected void onVisibilityChanged(View changed, int visibility) {
+            super.onVisibilityChanged(changed, visibility);
+            if (visibility == VISIBLE && isAttachedToWindow()) {
+                running = true;
+                lastDraw = 0;
+                postInvalidateOnAnimation();
+            } else if (visibility != VISIBLE) {
+                running = false;
+            }
+        }
+
         @Override protected void onDraw(Canvas c) {
             super.onDraw(c);
-            long now = System.currentTimeMillis();
-            float dt = last == 0 ? 0.016f : Math.min(0.05f, (now - last) / 1000f);
-            last = now;
             int w = getWidth(), h = getHeight();
             if (w == 0 || h == 0) return;
-            for (int i = 0; i < px.length; i++) {
+            long now = System.currentTimeMillis();
+            float dt = lastDraw == 0 ? 0.033f
+                    : Math.min(0.06f, (now - lastDraw) / 1000f);
+            lastDraw = now;
+            phase += dt * 0.55f;
+
+            // 1) Animated gradient wash: endpoints drift in a slow Lissajous.
+            if (wash) {
+                float gx = (float) Math.sin(phase * 0.7f) * w * 0.35f;
+                float gy = (float) Math.cos(phase * 0.55f) * h * 0.25f;
+                int[] cols = dark
+                        ? new int[]{Color.argb(72, 224, 33, 138),
+                                Color.argb(26, 58, 15, 42),
+                                Color.argb(64, 255, 95, 168)}
+                        : new int[]{Color.argb(78, 255, 143, 191),
+                                Color.argb(30, 255, 240, 247),
+                                Color.argb(70, 255, 182, 217)};
+                paint.setShader(new LinearGradient(-gx, -gy, w + gx, h + gy,
+                        cols, null, Shader.TileMode.CLAMP));
+                c.drawRect(0, 0, w, h, paint);
+                paint.setShader(null);
+            }
+
+            // 2) Drifting glow blobs.
+            float[][] blobs = {
+                    {0.16f, 0.14f, 0.44f}, {0.88f, 0.26f, 0.38f},
+                    {0.74f, 0.84f, 0.48f}, {0.10f, 0.90f, 0.36f}};
+            int[] blobCols = {Color.argb(dark ? 66 : 88, 255, 95, 168),
+                    Color.argb(dark ? 52 : 72, 224, 33, 138),
+                    Color.argb(dark ? 58 : 78, 255, 160, 200),
+                    Color.argb(dark ? 44 : 62, 184, 18, 110)};
+            for (int i = 0; i < Math.min(blobCount, blobs.length); i++) {
+                float cx = (blobs[i][0] + 0.055f * (float) Math.sin(phase + i * 1.7f)) * w;
+                float cy = (blobs[i][1] + 0.05f * (float) Math.cos(phase * 0.9f + i * 2.1f)) * h;
+                float r = blobs[i][2] * Math.max(w, h) * (0.60f + 0.05f * (float) Math.sin(phase * 1.3f + i));
+                paint.setShader(new android.graphics.RadialGradient(cx, cy, r,
+                        blobCols[i], Color.TRANSPARENT, Shader.TileMode.CLAMP));
+                c.drawCircle(cx, cy, r, paint);
+            }
+            paint.setShader(null);
+
+            // 3) Falling petals (drawn paths, no bitmap work per frame).
+            paint.setStyle(Paint.Style.FILL);
+            for (int i = 0; i < petalCount; i++) {
                 py[i] += pv[i] * dt;
-                px[i] += (float) Math.sin(now / 700f + i) * 0.0006f;
-                pr[i] += dt * 40f;
-                if (py[i] > 1.05f) { py[i] = -0.05f; px[i] = (float) Math.random(); }
-                Bitmap b = sprites[i % 8];
-                if (b == null) continue;
-                float size = dp(26) * ps[i];
+                px[i] += (float) Math.sin(now / 800f + i * 1.3f) * 0.0007f;
+                pr[i] += dt * 42f;
+                if (py[i] > 1.06f) { py[i] = -0.06f; px[i] = (float) Math.random(); }
+                float size = dp(11) * ps[i];
+                paint.setColor(i % 3 == 0
+                        ? Color.argb((int) ((dark ? 95 : 135) * pa[i]), 255, 120, 180)
+                        : Color.argb((int) ((dark ? 75 : 110) * pa[i]), 255, 170, 205));
+                petalPath.reset();
+                petalPath.moveTo(0, -size);
+                petalPath.cubicTo(size * 0.72f, -size * 0.25f, size * 0.5f, size * 0.62f, 0, size);
+                petalPath.cubicTo(-size * 0.5f, size * 0.62f, -size * 0.72f, -size * 0.25f, 0, -size);
+                petalPath.close();
                 c.save();
                 c.translate(px[i] * w, py[i] * h);
                 c.rotate(pr[i]);
-                c.drawBitmap(b, null, new RectF(-size/2, -size/2, size/2, size/2), paint);
+                c.drawPath(petalPath, paint);
                 c.restore();
             }
-            if (isAttachedToWindow()) postInvalidateOnAnimation();
+            // ~30fps: plenty for a background, half the GPU/CPU of 60fps.
+            if (running && isAttachedToWindow()) postInvalidateDelayed(33);
         }
+    }
+
+    /** Add the live pink background filling a frame (behind later children). */
+    private void addLiveBackground(FrameLayout parent) {
+        parent.addView(new LivePinkBackgroundView(), new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
+    /** Edge-to-edge pink base gradient for full screens (not a card:
+     *  intentionally square at the physical screen edges). */
+    private GradientDrawable liveBaseGradient() {
+        return new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                dark ? new int[]{Color.parseColor("#3A0F2A"), cBg, Color.parseColor("#2A0E20")}
+                     : new int[]{Color.parseColor("#FFD6EC"), cBg, Color.parseColor("#FFE3F1")});
     }
 
     /** Animated in-app toast sliding up from the bottom. */
@@ -377,22 +564,27 @@ public class MainActivity extends Activity {
     }
 
     // ================= view helpers =================
+    // Squircle rule (v5.9): NO sharp/square corners anywhere. Every
+    // rounded()/gradient() background is forced to at least a 20dp
+    // radius (GradientDrawable caps it at half the height, so small
+    // chips/badges simply become pills). Full-screen bases use
+    // liveBaseGradient() instead, square only at the screen edge.
     private GradientDrawable rounded(int fill, float radiusDp) {
         GradientDrawable d = new GradientDrawable();
         d.setColor(fill);
-        d.setCornerRadius(dp(radiusDp));
+        d.setCornerRadius(dp(Math.max(20f, radiusDp)));
         return d;
     }
 
     private GradientDrawable gradient(int c1, int c2, float radiusDp) {
         GradientDrawable d = new GradientDrawable(
                 GradientDrawable.Orientation.LEFT_RIGHT, new int[]{c1, c2});
-        d.setCornerRadius(dp(radiusDp));
+        d.setCornerRadius(dp(Math.max(20f, radiusDp)));
         return d;
     }
 
     private GradientDrawable cardBg() {
-        GradientDrawable d = rounded(cCard, 32);
+        GradientDrawable d = rounded(cCard, 34);
         d.setStroke(dp(1), cBorder);
         return d;
     }
@@ -414,11 +606,43 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void elevate(View v, float dpVal) { elevate(v, dpVal, 30); }
+    private void elevate(View v, float dpVal) { elevate(v, dpVal, 34); }
 
     private void elevate(View v, float dpVal, float radiusDp) {
         v.setElevation(dp(dpVal));
         squircleClip(v, radiusDp);
+    }
+
+    /** Pink squircle switch tint (native rounded thumb/track). */
+    private void styleSwitch(Switch sw) {
+        int[][] states = {{android.R.attr.state_checked}, {}};
+        sw.setThumbTintList(new ColorStateList(states,
+                new int[]{Color.WHITE, Color.WHITE}));
+        sw.setTrackTintList(new ColorStateList(states,
+                new int[]{cPrimary, dark ? Color.parseColor("#5C2A47")
+                        : Color.parseColor("#F3B9D6")}));
+        squircleClip(sw, 999);
+    }
+
+    /** Fully rounded pink progress track (no square default bar). */
+    private void styleProgress(ProgressBar bar) {
+        GradientDrawable track = rounded(cSoft, 999);
+        GradientDrawable fill = gradient(cAccent, cPrimaryDark, 999);
+        ClipDrawable clipped = new ClipDrawable(fill, Gravity.START,
+                ClipDrawable.HORIZONTAL);
+        LayerDrawable layers = new LayerDrawable(
+                new android.graphics.drawable.Drawable[]{track, clipped});
+        layers.setId(0, android.R.id.background);
+        layers.setId(1, android.R.id.progress);
+        bar.setProgressDrawable(layers);
+        squircleClip(bar, 999);
+    }
+
+    /** No square scrollbar thumbs over the live background. */
+    private void noScrollBars(View scroll) {
+        scroll.setVerticalScrollBarEnabled(false);
+        scroll.setHorizontalScrollBarEnabled(false);
+        scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
     }
 
     private TextView text(String s, float size, int color, boolean bold) {
@@ -468,6 +692,7 @@ public class MainActivity extends Activity {
         b.setTypeface(Typeface.DEFAULT_BOLD);
         b.setAllCaps(false);
         b.setBackground(gradient(cAccent, cPrimaryDark, 999));
+        squircleClip(b, 999);
         b.setPadding(dp(18), dp(13), dp(18), dp(13));
         b.setMinHeight(dp(52));
         b.setMaxLines(1);
@@ -487,6 +712,7 @@ public class MainActivity extends Activity {
         GradientDrawable d = rounded(cSoft, 999);
         d.setStroke(dp(1), cBorder);
         b.setBackground(d);
+        squircleClip(b, 999);
         b.setPadding(dp(16), dp(11), dp(16), dp(11));
         b.setMinHeight(dp(48));
         b.setMaxLines(1);
@@ -503,14 +729,15 @@ public class MainActivity extends Activity {
         e.setTextColor(cText);
         e.setTextSize(16);
         e.setInputType(inputType);
-        GradientDrawable d = rounded(cCard, 22);
+        GradientDrawable d = rounded(cCard, 26);
         d.setStroke(dp(1), cBorder);
         e.setBackground(d);
+        squircleClip(e, 26);
         e.setPadding(dp(16), dp(14), dp(16), dp(14));
         e.setSingleLine(true);
         e.setOnFocusChangeListener(new View.OnFocusChangeListener() {
             @Override public void onFocusChange(View v, boolean hasFocus) {
-                GradientDrawable bg = rounded(cCard, 22);
+                GradientDrawable bg = rounded(cCard, 26);
                 bg.setStroke(dp(hasFocus ? 2 : 1), hasFocus ? cPrimary : cBorder);
                 v.setBackground(bg);
                 v.animate().cancel();
@@ -553,8 +780,8 @@ public class MainActivity extends Activity {
         loadingOverlay.setClickable(true);
         LinearLayout box = column();
         box.setGravity(Gravity.CENTER);
-        box.setBackground(rounded(cCard, 30));
-        squircleClip(box, 30);
+        box.setBackground(rounded(cCard, 34));
+        squircleClip(box, 34);
         box.setPadding(dp(30), dp(24), dp(30), dp(24));
         ImageView logo = new ImageView(this);
         try { logo.setImageDrawable(getDrawable(R.mipmap.ic_launcher)); } catch (Exception ignored) { }
@@ -654,54 +881,102 @@ public class MainActivity extends Activity {
     }
 
     // ================= images (fade-in) =================
-    private void loadImage(final ImageView view, final String imageData) {
-        if (imageData == null || imageData.isEmpty()) {
+    // Robust native loader. Previous version: shared the 4-thread API
+    // pool, no in-flight de-duplication (every re-render/search keystroke
+    // queued another ~153 duplicate downloads), unsynchronized HashMap
+    // cache, no HTTP status check, no User-Agent/Accept headers, silent
+    // catch (Exception) with no retry, and a sampled decode with no
+    // fallback (an OutOfMemoryError, being an Error, killed the task).
+    // Any one transient failure left a permanent pink placeholder.
+    private void loadImage(final ImageView view, final String imageDataRaw) {
+        final String imageData = imageDataRaw == null ? "" : imageDataRaw.trim();
+        if (imageData.isEmpty()) {
+            view.setTag(null);
             view.setImageDrawable(null);
-            view.setBackground(rounded(cSoft, 16));
+            view.setBackground(rounded(cSoft, 24));
             return;
         }
-        final String key = imageData.length() > 120
-                ? imageData.substring(0, 120) + imageData.length() : imageData;
+        final boolean isDataUri = imageData.startsWith("data:image");
+        final String url = isDataUri ? null : resolveImageUrl(imageData);
+        // Cache key: resolved URL for remote images (relative and
+        // absolute forms of the same photo share one entry); length +
+        // full hash for data URIs (the old first-120-chars key collided
+        // across different photos with the same JPEG header).
+        final String key = isDataUri
+                ? "data:" + imageData.length() + ":" + imageData.hashCode()
+                : url;
         view.setTag(key);
         Bitmap cached = imageCache.get(key);
-        if (cached != null) { view.setImageBitmap(cached); view.setAlpha(1f); return; }
+        if (cached != null && !cached.isRecycled()) {
+            view.setBackground(null);
+            view.setImageBitmap(cached);
+            view.setAlpha(1f);
+            return;
+        }
         view.setImageDrawable(null);
-        view.setBackground(rounded(cSoft, 16));
-        io.execute(new Runnable() {
+        view.setBackground(rounded(cSoft, 24));
+        synchronized (imageInFlight) {
+            List<WeakReference<ImageView>> waiters = imageInFlight.get(key);
+            if (waiters != null) {
+                waiters.add(new WeakReference<>(view));
+                return; // already downloading; do not queue a duplicate
+            }
+            waiters = new ArrayList<>();
+            waiters.add(new WeakReference<>(view));
+            imageInFlight.put(key, waiters);
+        }
+        imageIo.execute(new Runnable() {
             @Override public void run() {
                 Bitmap bmp = null;
-                try {
-                    if (imageData.startsWith("data:image")) {
-                        int comma = imageData.indexOf(',');
-                        byte[] bytes = Base64.decode(imageData.substring(comma + 1), Base64.DEFAULT);
-                        bmp = decodeSampled(bytes, 420);
-                    } else {
-                        String url = imageData.startsWith("http") ? imageData
-                                : IMAGE_BASE + (imageData.startsWith("/") ? imageData : "/" + imageData);
-                        HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
-                        conn.setConnectTimeout(12000);
-                        conn.setReadTimeout(15000);
-                        InputStream is = conn.getInputStream();
-                        ByteArrayOutputStream bos = new ByteArrayOutputStream();
-                        byte[] buf = new byte[8192];
-                        int n;
-                        while ((n = is.read(buf)) > 0) bos.write(buf, 0, n);
-                        is.close();
-                        conn.disconnect();
-                        bmp = decodeSampled(bos.toByteArray(), 420);
+                // One retry: a single transient network/decode failure
+                // must not leave a permanent placeholder.
+                for (int attempt = 0; attempt < 2 && bmp == null; attempt++) {
+                    try {
+                        byte[] bytes;
+                        if (isDataUri) {
+                            int comma = imageData.indexOf(',');
+                            if (comma < 0) break;
+                            bytes = Base64.decode(imageData.substring(comma + 1), Base64.DEFAULT);
+                        } else {
+                            bytes = fetchImageBytes(url);
+                        }
+                        if (bytes != null && bytes.length > 0) bmp = decodeRobust(bytes, 420);
+                    } catch (Throwable ignored) {
+                        bmp = null;
                     }
-                } catch (Exception ignored) { }
+                    if (bmp == null && attempt == 0 && !isDataUri) {
+                        try { Thread.sleep(600); } catch (InterruptedException ie) {
+                            Thread.currentThread().interrupt();
+                            break;
+                        }
+                    }
+                }
                 final Bitmap result = bmp;
                 if (result != null) imageCache.put(key, result);
+                final List<WeakReference<ImageView>> waiters;
+                synchronized (imageInFlight) {
+                    waiters = imageInFlight.remove(key);
+                }
                 main.post(new Runnable() {
                     @Override public void run() {
-                        if (result != null && key.equals(view.getTag())) {
-                            view.setBackground(null);
-                            view.setImageBitmap(result);
-                            view.animate().cancel();
-                            view.setAlpha(1f);
-                            view.setScaleX(1f);
-                            view.setScaleY(1f);
+                        if (waiters == null) return;
+                        for (WeakReference<ImageView> ref : waiters) {
+                            ImageView target = ref.get();
+                            if (target == null || !key.equals(target.getTag())) continue;
+                            if (result != null) {
+                                target.setBackground(null);
+                                target.setImageBitmap(result);
+                                target.animate().cancel();
+                                target.setAlpha(1f);
+                                target.setScaleX(1f);
+                                target.setScaleY(1f);
+                                target.invalidate();
+                            } else {
+                                // Real failure after retry: visible placeholder.
+                                target.setImageDrawable(null);
+                                target.setBackground(rounded(cSoft, 24));
+                                target.setAlpha(1f);
+                            }
                         }
                     }
                 });
@@ -709,14 +984,91 @@ public class MainActivity extends Activity {
         });
     }
 
+    /** Join an image_data value onto IMAGE_BASE without double slashes. */
+    private String resolveImageUrl(String imageData) {
+        String s = imageData.trim();
+        String url;
+        if (s.startsWith("http://") || s.startsWith("https://")) {
+            url = s;
+        } else if (s.startsWith("//")) {
+            url = "https:" + s;
+        } else {
+            int i = 0;
+            while (i < s.length() && s.charAt(i) == '/') i++;
+            url = IMAGE_BASE + "/" + s.substring(i);
+        }
+        return url.replace(" ", "%20");
+    }
+
+    /** Download image bytes with status + length verification. */
+    private byte[] fetchImageBytes(String url) throws Exception {
+        HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
+        try {
+            conn.setConnectTimeout(12000);
+            conn.setReadTimeout(15000);
+            conn.setInstanceFollowRedirects(true);
+            conn.setRequestProperty("User-Agent", "A1DecorationAdmin/" + APP_VERSION
+                    + " (Android)");
+            conn.setRequestProperty("Accept", "image/webp,image/png,image/jpeg,image/*");
+            int code = conn.getResponseCode();
+            if (code < 200 || code >= 300) return null;
+            long expected = conn.getContentLengthLong();
+            InputStream is = conn.getInputStream();
+            ByteArrayOutputStream bos = new ByteArrayOutputStream(
+                    expected > 0 && expected < 4 * 1024 * 1024 ? (int) expected : 16384);
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = is.read(buf)) != -1) {
+                if (n > 0) bos.write(buf, 0, n);
+            }
+            is.close();
+            byte[] bytes = bos.toByteArray();
+            // Truncated body (seen in testing: 3.3 KB of a 9.7 KB WebP)
+            // would fail decode silently; treat it as a failed attempt
+            // so the retry fetches it again.
+            if (expected > 0 && bytes.length != expected) return null;
+            return bytes;
+        } finally {
+            conn.disconnect();
+        }
+    }
+
+    /** Sampled decode with full-decode and stream fallbacks. */
+    private Bitmap decodeRobust(byte[] bytes, int maxDim) {
+        try {
+            Bitmap bmp = decodeSampled(bytes, maxDim);
+            if (bmp != null) return bmp;
+        } catch (OutOfMemoryError oom) {
+            try {
+                Bitmap bmp = decodeSampled(bytes, Math.max(96, maxDim / 4));
+                if (bmp != null) return bmp;
+            } catch (Throwable ignored) { }
+            return null;
+        } catch (Throwable ignored) { }
+        // Fallbacks: plain full decode, then stream decode. Covers
+        // bounds-decode quirks on some WebP variants.
+        try {
+            Bitmap bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+            if (bmp != null) return bmp;
+        } catch (Throwable ignored) { }
+        try {
+            return BitmapFactory.decodeStream(new ByteArrayInputStream(bytes));
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
     private Bitmap decodeSampled(byte[] bytes, int maxDim) {
         BitmapFactory.Options bounds = new BitmapFactory.Options();
         bounds.inJustDecodeBounds = true;
         BitmapFactory.decodeByteArray(bytes, 0, bytes.length, bounds);
         int sample = 1;
-        while (Math.max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= maxDim) sample *= 2;
+        if (bounds.outWidth > 0 && bounds.outHeight > 0) {
+            while (Math.max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= maxDim) sample *= 2;
+        }
         BitmapFactory.Options opts = new BitmapFactory.Options();
         opts.inSampleSize = sample;
+        opts.inPreferredConfig = Bitmap.Config.ARGB_8888;
         return BitmapFactory.decodeByteArray(bytes, 0, bytes.length, opts);
     }
 
@@ -729,6 +1081,8 @@ public class MainActivity extends Activity {
         overlay.setClickable(true);
         final ImageView img = new ImageView(this);
         img.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        img.setBackground(rounded(Color.argb(90, 60, 10, 38), 30));
+        squircleClip(img, 30);
         loadImage(img, imageData);
         FrameLayout.LayoutParams ip = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
@@ -736,6 +1090,8 @@ public class MainActivity extends Activity {
         overlay.addView(img, ip);
         TextView cap = text(caption, 15, Color.WHITE, true);
         cap.setGravity(Gravity.CENTER);
+        cap.setPadding(dp(16), dp(8), dp(16), dp(8));
+        cap.setBackground(rounded(Color.argb(120, 60, 10, 38), 999));
         FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
         cp.setMargins(dp(20), 0, dp(20), dp(26));
@@ -743,6 +1099,8 @@ public class MainActivity extends Activity {
         TextView hint = text("Tap photo to zoom  -  Tap outside to close", 12,
                 Color.parseColor("#FFC7E0"), false);
         hint.setGravity(Gravity.CENTER);
+        hint.setPadding(dp(14), dp(6), dp(14), dp(6));
+        hint.setBackground(rounded(Color.argb(110, 60, 10, 38), 999));
         FrameLayout.LayoutParams hp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP);
         hp.setMargins(dp(20), dp(20), dp(20), 0);
@@ -770,51 +1128,6 @@ public class MainActivity extends Activity {
     }
 
     // ================= custom animated views =================
-    /** Slowly drifting pink glow blobs behind splash / login / hero. */
-    private class BlobView extends View {
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private float phase = 0f;
-        private boolean running = true;
-
-        BlobView() {
-            super(MainActivity.this);
-            phase = (System.currentTimeMillis() / 1000f) * 0.48f % 100f;
-        }
-
-        @Override protected void onAttachedToWindow() {
-            super.onAttachedToWindow();
-            running = true;
-            postInvalidateOnAnimation();
-        }
-
-        @Override protected void onDetachedFromWindow() {
-            running = false;
-            super.onDetachedFromWindow();
-        }
-
-        @Override protected void onDraw(Canvas canvas) {
-            float w = getWidth(), h = getHeight();
-            phase += 0.008f;
-            float[][] blobs = {
-                    {0.18f, 0.16f, 0.42f}, {0.86f, 0.28f, 0.36f},
-                    {0.72f, 0.82f, 0.46f}, {0.12f, 0.88f, 0.34f}};
-            int[] colors = {Color.argb(dark ? 70 : 90, 255, 95, 168),
-                    Color.argb(dark ? 55 : 75, 224, 33, 138),
-                    Color.argb(dark ? 60 : 80, 255, 160, 200),
-                    Color.argb(dark ? 45 : 65, 184, 18, 110)};
-            for (int i = 0; i < blobs.length; i++) {
-                float cx = (blobs[i][0] + 0.045f * (float) Math.sin(phase + i * 1.7f)) * w;
-                float cy = (blobs[i][1] + 0.04f * (float) Math.cos(phase * 0.9f + i * 2.1f)) * h;
-                float r = blobs[i][2] * Math.max(w, h) * 0.62f;
-                paint.setShader(new android.graphics.RadialGradient(cx, cy, r,
-                        colors[i], Color.TRANSPARENT, Shader.TileMode.CLAMP));
-                canvas.drawCircle(cx, cy, r, paint);
-            }
-            paint.setShader(null);
-            if (running) postInvalidateOnAnimation();
-        }
-    }
-
     /** Moving shimmer bar for loading states. */
     private class ShimmerView extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -922,8 +1235,8 @@ public class MainActivity extends Activity {
         overlay.setClickable(true);
         LinearLayout box = column();
         box.setGravity(Gravity.CENTER);
-        box.setBackground(rounded(cCard, 30));
-        squircleClip(box, 30);
+        box.setBackground(rounded(cCard, 34));
+        squircleClip(box, 34);
         box.setPadding(dp(34), dp(22), dp(34), dp(26));
         ImageView successMascot = new ImageView(this);
         successMascot.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -963,8 +1276,8 @@ public class MainActivity extends Activity {
         overlay.setBackgroundColor(Color.argb(130, 40, 5, 25));
         overlay.setClickable(true);
         LinearLayout box = column();
-        box.setBackground(rounded(cCard, 30));
-        squircleClip(box, 30);
+        box.setBackground(rounded(cCard, 34));
+        squircleClip(box, 34);
         box.setPadding(dp(24), dp(22), dp(24), dp(20));
         box.addView(text(title, 19, cText, true));
         TextView msg = text(message, 15, cMuted, false);
@@ -1173,10 +1486,7 @@ public class MainActivity extends Activity {
             }
         };
         main.post(frameStep);
-        splash.addView(new BlobView(), new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        splash.addView(new PetalRainView(), new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        addLiveBackground(splash);
 
         LinearLayout center = column();
         center.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -1185,6 +1495,7 @@ public class MainActivity extends Activity {
         Bitmap hires = assetBitmap("logo_hires.png", 2);
         if (hires != null) logo.setImageBitmap(hires);
         else try { logo.setImageDrawable(getDrawable(R.mipmap.ic_launcher)); } catch (Exception ignored) { }
+        squircleClip(logo, 38);
         center.addView(logo, lp(dp(138), dp(138)));
         logo.setScaleX(0.3f);
         logo.setScaleY(0.3f);
@@ -1199,7 +1510,7 @@ public class MainActivity extends Activity {
         // App name, letter by letter
         LinearLayout nameRow = row();
         nameRow.setGravity(Gravity.CENTER);
-        String appName = "A1 Decoration";
+        String appName = "A1 Gifts & Decor";
         for (int i = 0; i < appName.length(); i++) {
             TextView ch = text(String.valueOf(appName.charAt(i)), 34, cText, true);
             ch.setAlpha(0f);
@@ -1260,19 +1571,15 @@ public class MainActivity extends Activity {
         lastDashboardBackAt = 0;
         root.removeAllViews();
         FrameLayout frame = new FrameLayout(this);
-        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                dark ? new int[]{Color.parseColor("#3A0F2A"), cBg}
-                     : new int[]{Color.parseColor("#FFD6EC"), cBg});
-        frame.setBackground(bg);
-        frame.addView(assetBackground(dark ? "bg/dark_premium.png" : "bg/tab_login.png"),
-                new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.MATCH_PARENT));
-        frame.addView(new PetalRainView(), new FrameLayout.LayoutParams(
+        frame.setBackground(liveBaseGradient());
+        ImageView loginBg = assetBackground(dark ? "bg/dark_premium.png" : "bg/tab_login.png");
+        loginBg.setAlpha(dark ? 0.65f : 0.55f);
+        frame.addView(loginBg, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        frame.addView(new BlobView(), new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        addLiveBackground(frame);
 
         ScrollView scroll = new ScrollView(this);
+        noScrollBars(scroll);
         scroll.setFillViewport(true);
         LinearLayout page = column();
         page.setPadding(dp(22), dp(44), dp(22), dp(32));
@@ -1288,7 +1595,7 @@ public class MainActivity extends Activity {
         page.addView(logo, lp(dp(132), dp(132)));
         floatLoop(logo, 6, 2200);
 
-        TextView title = text("A1 Decoration", 31, cText, true);
+        TextView title = text("A1 Gifts & Decor", 31, cText, true);
         title.setGravity(Gravity.CENTER);
         page.addView(title, lpMargins(ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 0, 14, 0, 0));
@@ -1315,7 +1622,8 @@ public class MainActivity extends Activity {
         pp.weight = 1;
         passRow.addView(password, pp);
         final FrameLayout eyeBtn = new FrameLayout(this);
-        eyeBtn.setBackground(rounded(cSoft, 16));
+        eyeBtn.setBackground(rounded(cSoft, 20));
+        squircleClip(eyeBtn, 20);
         pressable(eyeBtn);
         final IconView[] eyeIcon = {new IconView(this, IconView.EYE, cPrimaryDark)};
         eyeBtn.addView(eyeIcon[0], new FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER));
@@ -1391,7 +1699,7 @@ public class MainActivity extends Activity {
         });
         page.addView(card);
 
-        TextView foot = text("A1 Decoration Admin v5.8 - Native", 12, cMuted, false);
+        TextView foot = text("A1 Gifts & Decor v" + APP_VERSION + " - Native", 12, cMuted, false);
         foot.setGravity(Gravity.CENTER);
         page.addView(foot, lpMargins(ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 0, 20, 0, 0));
@@ -1410,7 +1718,7 @@ public class MainActivity extends Activity {
     }
 
     private String displayName() {
-        if (isDeveloper()) return "A1 Decoration";
+        if (isDeveloper()) return "A1 Gifts & Decor";
         return user != null ? user.optString("name", "Admin") : "Admin";
     }
 
@@ -1451,14 +1759,13 @@ public class MainActivity extends Activity {
         shellEntranceArmed = genuineNavigation;
         root.removeAllViews();
         FrameLayout shellWrap = new FrameLayout(this);
-        shellWrap.setBackgroundColor(cBg);
+        shellWrap.setBackground(liveBaseGradient());
         ImageView tabBg = assetBackground(dark ? "bg/dark_premium.png"
                 : "bg/tab_" + tab + ".png");
-        tabBg.setAlpha(dark ? 0.85f : 0.9f);
+        tabBg.setAlpha(dark ? 0.65f : 0.52f);
         shellWrap.addView(tabBg, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        shellWrap.addView(new BlobView(), new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        addLiveBackground(shellWrap);
         LinearLayout shell = column();
 
         // header with gradient strip
@@ -1466,11 +1773,11 @@ public class MainActivity extends Activity {
         header.setPadding(dp(16), dp(14), dp(16), dp(10));
         final ImageView logo = new ImageView(this);
         try { logo.setImageDrawable(getDrawable(R.mipmap.ic_launcher)); } catch (Exception ignored) { }
-        squircleClip(logo, 16);
+        squircleClip(logo, 18);
         header.addView(logo, lp(dp(48), dp(48)));
         LinearLayout titles = column();
         titles.setPadding(dp(12), 0, 0, 0);
-        titles.addView(text("A1 Decoration", 19, cText, true));
+        titles.addView(text("A1 Gifts & Decor", 19, cText, true));
         titles.addView(text("Premium Admin Panel", 13, cMuted, false));
         LinearLayout.LayoutParams tp = lp(0, ViewGroup.LayoutParams.WRAP_CONTENT);
         tp.weight = 1;
@@ -1491,6 +1798,7 @@ public class MainActivity extends Activity {
         header.addView(refreshBtn, lp(dp(48), dp(48)));
         shell.addView(header, lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         mainScroll = new ScrollView(this);
+        noScrollBars(mainScroll);
         contentBox = column();
         contentBox.setPadding(dp(18), dp(8), dp(18), dp(64));
         mainScroll.addView(contentBox);
@@ -1584,7 +1892,8 @@ public class MainActivity extends Activity {
         nav.setClipChildren(true);
         nav.setClipToPadding(true);
         final View pill = new View(this);
-        pill.setBackground(gradient(cAccent, cPrimaryDark, 24));
+        pill.setBackground(gradient(cAccent, cPrimaryDark, 26));
+        squircleClip(pill, 26);
         pill.setAlpha(0f);
         // pill lives INSIDE nav's coordinate space via wrap overlay:
         // wrap padding (8,6) + nav at top-left of padded area.
@@ -1740,7 +2049,7 @@ public class MainActivity extends Activity {
         LinearLayout card = column();
         card.setGravity(Gravity.CENTER_HORIZONTAL);
         card.setBackground(cardBg());
-        squircleClip(card, 30);
+        squircleClip(card, 34);
         card.setPadding(dp(20), dp(26), dp(20), dp(26));
         ImageView mascot = new ImageView(this);
         mascot.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -1765,7 +2074,7 @@ public class MainActivity extends Activity {
         for (int i = 0; i < 4; i++) {
             LinearLayout card = row();
             card.setBackground(cardBg());
-            squircleClip(card, 30);
+            squircleClip(card, 34);
             card.setPadding(dp(12), dp(12), dp(12), dp(12));
             ShimmerView thumb = new ShimmerView(this);
             card.addView(thumb, lp(dp(66), dp(66)));
@@ -1898,14 +2207,15 @@ public class MainActivity extends Activity {
                                    String bgAsset, int color1, int color2,
                                    final Runnable onTap) {
         FrameLayout card = new FrameLayout(this);
-        card.setBackground(gradient(color1, color2, 30));
-        elevate(card, 7, 30);
+        card.setBackground(gradient(color1, color2, 34));
+        elevate(card, 7, 34);
         ImageView bg = assetBackground(bgAsset);
         bg.setAlpha(0.6f);
         card.addView(bg, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        card.addView(new PetalRainView(), new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        card.addView(new LivePinkBackgroundView(5, 2, false),
+                new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT));
         LinearLayout inner = column();
         inner.setPadding(dp(20), dp(16), dp(20), dp(16));
         inner.setGravity(Gravity.BOTTOM);
@@ -1951,6 +2261,7 @@ public class MainActivity extends Activity {
 
         final View indicator = new View(this);
         indicator.setBackground(gradient(cPrimary, cPrimaryDark, 999));
+        squircleClip(indicator, 999);
         indicator.setAlpha(0f);
         wrap.addView(indicator, new FrameLayout.LayoutParams(
                 dp(80), ViewGroup.LayoutParams.MATCH_PARENT));
@@ -2069,10 +2380,9 @@ public class MainActivity extends Activity {
         heroBg.setAlpha(0.55f);
         hero.addView(heroBg, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        hero.addView(new PetalRainView(), new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        hero.addView(new BlobView(), new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        hero.addView(new LivePinkBackgroundView(6, 3, false),
+                new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT));
         LinearLayout heroInner = column();
         heroInner.setPadding(dp(20), dp(16), dp(116), dp(16));
         heroInner.setGravity(Gravity.CENTER_VERTICAL);
@@ -2213,7 +2523,8 @@ public class MainActivity extends Activity {
         elevate(card, 3);
         card.setPadding(dp(6), dp(14), dp(6), dp(12));
         FrameLayout badge = new FrameLayout(this);
-        badge.setBackground(gradient(cAccent, cPrimaryDark, 16));
+        badge.setBackground(gradient(cAccent, cPrimaryDark, 20));
+        squircleClip(badge, 20);
         IconView icon = new IconView(this, iconKind, Color.WHITE);
         badge.addView(icon, new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER));
         card.addView(badge, lp(dp(46), dp(46)));
@@ -2231,10 +2542,11 @@ public class MainActivity extends Activity {
     private View statCard(int iconKind, String labelText, int value) {
         LinearLayout card = column();
         card.setBackground(cardBg());
-        elevate(card, 3, 30);
+        elevate(card, 3, 34);
         card.setPadding(dp(18), dp(16), dp(18), dp(16));
         FrameLayout badge = new FrameLayout(this);
         badge.setBackground(rounded(cSoft, 999));
+        squircleClip(badge, 999);
         IconView icon = new IconView(this, iconKind,
                 dark ? Color.parseColor("#FF9CCB") : cPrimaryDark);
         badge.addView(icon, new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER));
@@ -2286,6 +2598,7 @@ public class MainActivity extends Activity {
             squircleClip(imgWrap, 24);
             ImageView img = new ImageView(this);
             img.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            squircleClip(img, 24);
             loadImage(img, cat.optString("image_data", ""));
             imgWrap.addView(img, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, dp(108)));
@@ -2375,8 +2688,8 @@ public class MainActivity extends Activity {
         overlay.setBackgroundColor(Color.argb(130, 40, 5, 25));
         overlay.setClickable(true);
         LinearLayout box = column();
-        box.setBackground(rounded(cCard, 30));
-        squircleClip(box, 30);
+        box.setBackground(rounded(cCard, 34));
+        squircleClip(box, 34);
         box.setPadding(dp(24), dp(22), dp(24), dp(20));
         box.addView(text("Create New Folder", 19, cText, true));
         TextView msg = text("Folder ka naam likho. Product isi folder mein jayega.", 14, cMuted, false);
@@ -2461,8 +2774,8 @@ public class MainActivity extends Activity {
         overlay.setBackgroundColor(Color.argb(130, 40, 5, 25));
         overlay.setClickable(true);
         LinearLayout box = column();
-        box.setBackground(rounded(cCard, 30));
-        squircleClip(box, 30);
+        box.setBackground(rounded(cCard, 34));
+        squircleClip(box, 34);
         box.setPadding(dp(22), dp(20), dp(22), dp(18));
         box.addView(text("Kis folder mein daalna hai?", 19, cText, true));
         TextView msg = text("Choose a " + ("decoration".equals(editorSection) ? "Decoration" : "Products")
@@ -2470,6 +2783,7 @@ public class MainActivity extends Activity {
         msg.setPadding(0, dp(6), 0, dp(10));
         box.addView(msg);
         ScrollView listScroll = new ScrollView(this);
+        noScrollBars(listScroll);
         LinearLayout list = column();
         int shown = 0;
         for (JSONObject cat : categories) {
@@ -2571,7 +2885,8 @@ public class MainActivity extends Activity {
 
         LinearLayout searchRow = row();
         FrameLayout searchIconWrap = new FrameLayout(this);
-        searchIconWrap.setBackground(rounded(cSoft, 16));
+        searchIconWrap.setBackground(rounded(cSoft, 20));
+        squircleClip(searchIconWrap, 20);
         IconView searchIcon = new IconView(this, IconView.SEARCH,
                 dark ? Color.parseColor("#FF9CCB") : cPrimaryDark);
         searchIconWrap.addView(searchIcon,
@@ -2715,7 +3030,7 @@ public class MainActivity extends Activity {
         card.setPadding(dp(10), dp(10), dp(12), dp(10));
         final ImageView img = new ImageView(this);
         img.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        squircleClip(img, 22);
+        squircleClip(img, 24);
         loadImage(img, p.optString("image_data", ""));
         pressable(img);
         img.setOnClickListener(new View.OnClickListener() {
@@ -2773,7 +3088,8 @@ public class MainActivity extends Activity {
         LinearLayout side = column();
         side.setGravity(Gravity.CENTER_HORIZONTAL);
         FrameLayout shareBtn = new FrameLayout(this);
-        shareBtn.setBackground(rounded(cSoft, 14));
+        shareBtn.setBackground(rounded(cSoft, 20));
+        squircleClip(shareBtn, 20);
         pressable(shareBtn);
         IconView shareIcon = new IconView(this, IconView.SHARE,
                 dark ? Color.parseColor("#FF9CCB") : cPrimaryDark);
@@ -2794,7 +3110,7 @@ public class MainActivity extends Activity {
     }
 
     private void shareProduct(JSONObject p) {
-        String msg = "A1 Decoration\n" + p.optString("name", "Product")
+        String msg = "A1 Gifts & Decor\n" + p.optString("name", "Product")
                 + "\nPrice: " + money(p.optInt("price", 0))
                 + (p.optString("sku", "").isEmpty() ? "" : "\nOrder ID: " + p.optString("sku", ""))
                 + "\nShop here: https://a1decor.pages.dev/";
@@ -2957,6 +3273,471 @@ public class MainActivity extends Activity {
         return monthly;
     }
 
+    // ================= in-app updates (GitHub Releases) =================
+    // Checks the fixed GitHub release, compares the version in the
+    // release name with APP_VERSION, downloads the APK asset with
+    // progress, verifies it, and hands it to the Android package
+    // installer through UpdateFileProvider. All failures are graceful:
+    // a silent startup check never shows an error dialog.
+
+    private void setUpdateStatus(String status) {
+        updateStatus = status;
+        if (updateStatusView != null) {
+            try { updateStatusView.setText(status); } catch (Exception ignored) { }
+        }
+    }
+
+    /** Numeric dotted-version compare: >0 if a is newer than b. */
+    private static int compareVersions(String a, String b) {
+        if (a == null) return -1;
+        if (b == null) return 1;
+        String[] pa = a.trim().split("\\.");
+        String[] pb = b.trim().split("\\.");
+        int n = Math.max(pa.length, pb.length);
+        for (int i = 0; i < n; i++) {
+            int va = 0, vb = 0;
+            try { if (i < pa.length) va = Integer.parseInt(pa[i].replaceAll("[^0-9]", "")); }
+            catch (Exception ignored) { }
+            try { if (i < pb.length) vb = Integer.parseInt(pb[i].replaceAll("[^0-9]", "")); }
+            catch (Exception ignored) { }
+            if (va != vb) return va > vb ? 1 : -1;
+        }
+        return 0;
+    }
+
+    /** Extract "5.8" from a release name like "A1 Gifts & Decor v5.8". */
+    private static String parseReleaseVersion(String releaseName) {
+        if (releaseName == null) return null;
+        Matcher m = Pattern.compile("(?i)\\bv\\s*(\\d+(?:\\.\\d+)+)").matcher(releaseName);
+        if (m.find()) return m.group(1);
+        m = Pattern.compile("(\\d+(?:\\.\\d+)+)").matcher(releaseName);
+        if (m.find()) return m.group(1);
+        return null;
+    }
+
+    /** GET with manual redirect following (GitHub asset URLs redirect). */
+    private HttpURLConnection openGet(String urlStr, boolean githubApi) throws IOException {
+        String current = urlStr;
+        for (int hop = 0; hop < 6; hop++) {
+            HttpURLConnection conn = (HttpURLConnection) new URL(current).openConnection();
+            conn.setConnectTimeout(15000);
+            conn.setReadTimeout(60000);
+            conn.setInstanceFollowRedirects(false);
+            conn.setRequestProperty("User-Agent", "A1DecorationAdmin/" + APP_VERSION);
+            if (githubApi) {
+                conn.setRequestProperty("Accept", "application/vnd.github+json");
+            }
+            int code = conn.getResponseCode();
+            if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
+                String location = conn.getHeaderField("Location");
+                conn.disconnect();
+                if (location == null || location.isEmpty()) {
+                    throw new IOException("Redirect without location");
+                }
+                current = new URL(new URL(current), location).toString();
+                continue;
+            }
+            if (code < 200 || code >= 300) {
+                conn.disconnect();
+                throw new IOException("HTTP " + code);
+            }
+            return conn;
+        }
+        throw new IOException("Too many redirects");
+    }
+
+    private void checkForUpdates(final boolean manual) {
+        if (updateDownloading) {
+            if (manual) toast("An update is already downloading.");
+            return;
+        }
+        if (updateChecking) {
+            if (manual) toast("Already checking for updates...");
+            return;
+        }
+        updateChecking = true;
+        setUpdateStatus("Checking for updates...");
+        io.execute(new Runnable() {
+            @Override public void run() {
+                String remoteVersion = null;
+                String downloadUrl = null;
+                long assetSize = -1;
+                String failure = null;
+                HttpURLConnection conn = null;
+                try {
+                    conn = openGet(UPDATE_API_URL, true);
+                    InputStream is = conn.getInputStream();
+                    ByteArrayOutputStream bos = new ByteArrayOutputStream();
+                    byte[] buf = new byte[8192];
+                    int n;
+                    while ((n = is.read(buf)) > 0) bos.write(buf, 0, n);
+                    is.close();
+                    JSONObject release = new JSONObject(
+                            new String(bos.toByteArray(), StandardCharsets.UTF_8));
+                    remoteVersion = parseReleaseVersion(release.optString("name", ""));
+                    if (remoteVersion == null) {
+                        remoteVersion = parseReleaseVersion(release.optString("tag_name", ""));
+                    }
+                    JSONArray assets = release.optJSONArray("assets");
+                    if (assets != null) {
+                        for (int i = 0; i < assets.length(); i++) {
+                            JSONObject asset = assets.optJSONObject(i);
+                            if (asset != null
+                                    && UPDATE_ASSET_NAME.equals(asset.optString("name", ""))) {
+                                downloadUrl = asset.optString("browser_download_url", "");
+                                assetSize = asset.optLong("size", -1);
+                                break;
+                            }
+                        }
+                    }
+                    if (remoteVersion == null) failure = "version";
+                    else if (compareVersions(remoteVersion, APP_VERSION) > 0
+                            && (downloadUrl == null || downloadUrl.isEmpty())) {
+                        failure = "asset";
+                    }
+                } catch (Exception e) {
+                    failure = "network";
+                } finally {
+                    if (conn != null) conn.disconnect();
+                }
+                final String fVersion = remoteVersion;
+                final String fUrl = downloadUrl;
+                final long fSize = assetSize;
+                final String fFailure = failure;
+                main.post(new Runnable() {
+                    @Override public void run() {
+                        updateChecking = false;
+                        if (fFailure != null) {
+                            setUpdateStatus("Could not check for updates. "
+                                    + "Check your internet connection and try again.");
+                            if (manual) toast("Could not check for updates. "
+                                    + "Check your internet connection.");
+                            return;
+                        }
+                        if (compareVersions(fVersion, APP_VERSION) > 0) {
+                            setUpdateStatus("Update available: v" + fVersion
+                                    + " (current version v" + APP_VERSION + ").");
+                            showUpdateAvailableDialog(fVersion, fUrl, fSize);
+                        } else {
+                            setUpdateStatus("You're up to date. Current version: v"
+                                    + APP_VERSION + ".");
+                            if (manual) toast("You're up to date (v" + APP_VERSION + ").");
+                        }
+                    }
+                });
+            }
+        });
+    }
+
+    private void showUpdateAvailableDialog(final String version, final String url,
+                                           final long size) {
+        if (root == null) return;
+        final FrameLayout overlay = new FrameLayout(this);
+        backOverlay = overlay;
+        overlay.setBackgroundColor(Color.argb(130, 40, 5, 25));
+        overlay.setClickable(true);
+        LinearLayout box = column();
+        box.setBackground(rounded(cCard, 34));
+        squircleClip(box, 34);
+        box.setPadding(dp(24), dp(22), dp(24), dp(20));
+        box.addView(text("Update available v" + version, 19, cText, true));
+        StringBuilder msg = new StringBuilder();
+        msg.append("A new version of A1 Gifts & Decor is available.\n\n");
+        msg.append("Current version: v").append(APP_VERSION).append("\n");
+        msg.append("New version: v").append(version);
+        if (size > 0) {
+            msg.append("\nDownload size: about ")
+               .append(String.format(Locale.US, "%.0f MB", size / 1048576.0));
+        }
+        msg.append("\n\nThe update will download in the app, then Android "
+                + "will ask you to confirm the installation.");
+        TextView msgView = text(msg.toString(), 15, cMuted, false);
+        msgView.setPadding(0, dp(8), 0, dp(18));
+        box.addView(msgView);
+        Button download = primaryButton("Download & Install");
+        download.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                root.removeView(overlay);
+                if (backOverlay == overlay) backOverlay = null;
+                downloadAndInstallUpdate(version, url, size);
+            }
+        });
+        box.addView(download, lp(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+        Button later = softButton("Later");
+        later.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                if (backOverlay == overlay) backOverlay = null;
+                overlay.animate().alpha(0f).setDuration(180).withEndAction(new Runnable() {
+                    @Override public void run() { root.removeView(overlay); }
+                }).start();
+            }
+        });
+        box.addView(later, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 0, 10, 0, 0));
+        FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER);
+        p.setMargins(dp(30), 0, dp(30), 0);
+        overlay.addView(box, p);
+        box.setClickable(true);
+        root.addView(overlay, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        box.setAlpha(0f);
+        box.setTranslationY(dp(56));
+        box.setScaleX(0.94f);
+        box.setScaleY(0.94f);
+        box.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f)
+                .setDuration(420).setInterpolator(new OvershootInterpolator(1.5f)).start();
+    }
+
+    private void showUpdateProgress(String version) {
+        hideUpdateProgress();
+        final FrameLayout overlay = new FrameLayout(this);
+        updateProgressOverlay = overlay;
+        overlay.setBackgroundColor(Color.argb(130, 40, 5, 25));
+        overlay.setClickable(true);
+        LinearLayout box = column();
+        box.setBackground(rounded(cCard, 34));
+        squircleClip(box, 34);
+        box.setPadding(dp(24), dp(22), dp(24), dp(20));
+        box.addView(text("Downloading update v" + version, 19, cText, true));
+        updateProgressText = text("Starting download... 0%", 15, cMuted, false);
+        updateProgressText.setPadding(0, dp(8), 0, dp(12));
+        box.addView(updateProgressText);
+        updateProgressBar = new ProgressBar(this, null,
+                android.R.attr.progressBarStyleHorizontal);
+        updateProgressBar.setMax(100);
+        updateProgressBar.setProgress(0);
+        styleProgress(updateProgressBar);
+        box.addView(updateProgressBar, lp(ViewGroup.LayoutParams.MATCH_PARENT, dp(14)));
+        Button cancel = softButton("Cancel");
+        cancel.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                updateDownloadCancelled = true;
+                if (updateProgressText != null) {
+                    updateProgressText.setText("Cancelling download...");
+                }
+            }
+        });
+        box.addView(cancel, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 0, 16, 0, 0));
+        FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER);
+        p.setMargins(dp(30), 0, dp(30), 0);
+        overlay.addView(box, p);
+        box.setClickable(true);
+        root.addView(overlay, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        box.setAlpha(0f);
+        box.setTranslationY(dp(40));
+        box.animate().alpha(1f).translationY(0f).setDuration(320)
+                .setInterpolator(new DecelerateInterpolator(1.6f)).start();
+    }
+
+    private void hideUpdateProgress() {
+        if (updateProgressOverlay != null) {
+            if (updateProgressOverlay.getParent() == root) {
+                root.removeView(updateProgressOverlay);
+            }
+            updateProgressOverlay = null;
+            updateProgressBar = null;
+            updateProgressText = null;
+        }
+    }
+
+    private void downloadAndInstallUpdate(final String version, final String url,
+                                          final long expectedSize) {
+        if (updateDownloading) return;
+        updateDownloading = true;
+        updateDownloadCancelled = false;
+        setUpdateStatus("Downloading update v" + version + "...");
+        showUpdateProgress(version);
+        io.execute(new Runnable() {
+            @Override public void run() {
+                File partFile = null;
+                String failure = null;
+                boolean cancelled = false;
+                HttpURLConnection conn = null;
+                try {
+                    File dir = new File(getCacheDir(), "updates");
+                    if (!dir.exists()) dir.mkdirs();
+                    partFile = new File(dir, UPDATE_ASSET_NAME + ".part");
+                    conn = openGet(url, false);
+                    long total = expectedSize > 0 ? expectedSize : conn.getContentLengthLong();
+                    InputStream is = conn.getInputStream();
+                    FileOutputStream fos = new FileOutputStream(partFile);
+                    byte[] buf = new byte[65536];
+                    long downloaded = 0;
+                    int lastPercent = -1;
+                    int n;
+                    try {
+                        while ((n = is.read(buf)) > 0) {
+                            if (updateDownloadCancelled) {
+                                cancelled = true;
+                                break;
+                            }
+                            fos.write(buf, 0, n);
+                            downloaded += n;
+                            final int percent = total > 0
+                                    ? (int) Math.min(100, downloaded * 100 / total) : -1;
+                            if (percent != lastPercent) {
+                                lastPercent = percent;
+                                final long fDownloaded = downloaded;
+                                final long fTotal = total;
+                                main.post(new Runnable() {
+                                    @Override public void run() {
+                                        if (updateProgressBar != null && percent >= 0) {
+                                            updateProgressBar.setProgress(percent);
+                                        }
+                                        if (updateProgressText != null) {
+                                            String text = percent >= 0
+                                                    ? "Downloading... " + percent + "%"
+                                                    : "Downloading...";
+                                            text += "  (" + String.format(Locale.US,
+                                                    "%.0f MB", fDownloaded / 1048576.0);
+                                            if (fTotal > 0) {
+                                                text += " of " + String.format(Locale.US,
+                                                        "%.0f MB", fTotal / 1048576.0);
+                                            }
+                                            text += ")";
+                                            updateProgressText.setText(text);
+                                        }
+                                    }
+                                });
+                            }
+                        }
+                    } finally {
+                        try { fos.close(); } catch (Exception ignored) { }
+                        try { is.close(); } catch (Exception ignored) { }
+                    }
+                    if (cancelled) {
+                        partFile.delete();
+                    } else {
+                        if (expectedSize > 0 && partFile.length() != expectedSize) {
+                            throw new IOException("Download incomplete: expected "
+                                    + expectedSize + " bytes, got " + partFile.length());
+                        }
+                        // Verify it really is a newer build of this app
+                        // before handing anything to the installer.
+                        android.content.pm.PackageInfo info = getPackageManager()
+                                .getPackageArchiveInfo(partFile.getAbsolutePath(), 0);
+                        if (info == null || !getPackageName().equals(info.packageName)) {
+                            throw new IOException("Downloaded file is not this app");
+                        }
+                        if (info.versionCode <= APP_VERSION_CODE) {
+                            throw new IOException("Downloaded build is not newer");
+                        }
+                        File finalFile = new File(dir, UPDATE_ASSET_NAME);
+                        if (finalFile.exists()) finalFile.delete();
+                        if (!partFile.renameTo(finalFile)) {
+                            throw new IOException("Could not save the update");
+                        }
+                        pendingInstallFile = finalFile;
+                        pendingInstallVersion = version;
+                    }
+                } catch (Exception e) {
+                    failure = e.getMessage();
+                    if (partFile != null && partFile.exists()) partFile.delete();
+                } finally {
+                    if (conn != null) conn.disconnect();
+                }
+                final boolean fCancelled = cancelled;
+                final String fFailure = failure;
+                main.post(new Runnable() {
+                    @Override public void run() {
+                        updateDownloading = false;
+                        hideUpdateProgress();
+                        if (fCancelled) {
+                            setUpdateStatus("Update download cancelled. "
+                                    + "Current version: v" + APP_VERSION + ".");
+                            toast("Update download cancelled.");
+                        } else if (fFailure != null) {
+                            setUpdateStatus("Update download failed. Check your "
+                                    + "internet connection and try again.");
+                            toast("Update download failed. Please try again.");
+                        } else {
+                            setUpdateStatus("Update v" + version
+                                    + " downloaded. Opening installer...");
+                            launchInstaller(pendingInstallFile, version);
+                        }
+                    }
+                });
+            }
+        });
+    }
+
+    private boolean canInstallPackages() {
+        if (Build.VERSION.SDK_INT < 26) return true;
+        try {
+            return getPackageManager().canRequestPackageInstalls();
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private void launchInstaller(final File apkFile, final String version) {
+        if (apkFile == null || !apkFile.exists()) {
+            toast("Downloaded update not found. Please check for updates again.");
+            setUpdateStatus("Downloaded update not found. Tap Check for Updates.");
+            return;
+        }
+        pendingInstallFile = apkFile;
+        if (version != null) pendingInstallVersion = version;
+        if (!canInstallPackages()) {
+            // Android 8+: this app needs the per-app "install unknown
+            // apps" permission before the installer will open.
+            confirmDialog("Allow app installs?",
+                    "Android needs your permission before A1 Gifts & Decor "
+                            + "can install its own update. Tap Open Settings, turn on "
+                            + "\"Allow from this source\", then come back - the "
+                            + "installer will open automatically.",
+                    "Open Settings", new Runnable() {
+                        @Override public void run() {
+                            awaitingInstallPermission = true;
+                            try {
+                                Intent intent = new Intent(
+                                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                        Uri.parse("package:" + getPackageName()));
+                                startActivity(intent);
+                            } catch (Exception e) {
+                                awaitingInstallPermission = false;
+                                try {
+                                    startActivity(new Intent(
+                                            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES));
+                                    awaitingInstallPermission = true;
+                                } catch (Exception e2) {
+                                    toast("Could not open Settings. Allow installs for "
+                                            + "this app in Android Settings > Apps.");
+                                }
+                            }
+                        }
+                    });
+            return;
+        }
+        try {
+            Uri uri = new Uri.Builder()
+                    .scheme("content")
+                    .authority(UPDATE_PROVIDER_AUTHORITY)
+                    .appendPath("updates")
+                    .appendPath(apkFile.getName())
+                    .build();
+            Intent intent = new Intent(Intent.ACTION_VIEW);
+            intent.setDataAndType(uri, "application/vnd.android.package-archive");
+            intent.setClipData(ClipData.newRawUri("", uri));
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivity(intent);
+            setUpdateStatus("Installer opened for update v"
+                    + (version == null ? "" : version)
+                    + ". Confirm the installation to finish updating.");
+        } catch (Exception e) {
+            toast("Could not open the installer. Please try again.");
+            setUpdateStatus("Could not open the installer. Tap Install Downloaded "
+                    + "Update in Settings to try again.");
+        }
+    }
+
     // ================= settings =================
     private void renderSettings() {
         contentBox.addView(heading("Settings"));
@@ -2972,8 +3753,8 @@ public class MainActivity extends Activity {
         Bitmap logoBmp = assetBitmap("mascot/settings.png", 3);
         if (logoBmp != null) avatar.setImageBitmap(logoBmp);
         else try { avatar.setImageDrawable(getDrawable(R.mipmap.ic_launcher)); } catch (Exception ignored) { }
-        avatar.setBackground(rounded(Color.parseColor("#FFD6EC"), 20));
-        squircleClip(avatar, 20);
+        avatar.setBackground(rounded(Color.parseColor("#FFD6EC"), 22));
+        squircleClip(avatar, 22);
         head.addView(avatar, lp(dp(58), dp(58)));
         LinearLayout info = column();
         info.setPadding(dp(14), 0, 0, 0);
@@ -2982,7 +3763,7 @@ public class MainActivity extends Activity {
         head.addView(info);
         account.addView(head);
         account.addView(detailRow("Account Type", accountType()));
-        account.addView(detailRow("Store", "A1 Decoration"));
+        account.addView(detailRow("Store", "A1 Gifts & Decor"));
         account.addView(detailRow("Live Website", "a1decor.pages.dev"));
         account.addView(detailRow("Access", isDeveloper() ? "Developer Access" : "Owner Access"));
         contentBox.addView(account, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
@@ -3076,6 +3857,7 @@ public class MainActivity extends Activity {
         dip.weight = 1;
         darkRow.addView(darkInfo, dip);
         Switch darkSwitch = new Switch(this);
+        styleSwitch(darkSwitch);
         darkSwitch.setChecked(dark);
         darkSwitch.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener() {
             @Override public void onCheckedChanged(android.widget.CompoundButton button, boolean isChecked) {
@@ -3109,13 +3891,43 @@ public class MainActivity extends Activity {
         contentBox.addView(appCard, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 0, 14));
 
+        LinearLayout updateCard = column();
+        updateCard.setBackground(cardBg());
+        elevate(updateCard, 3);
+        updateCard.setPadding(dp(20), dp(10), dp(20), dp(18));
+        updateCard.addView(label("App Updates"));
+        updateCard.addView(text("Current version: v" + APP_VERSION
+                + " (" + APP_VERSION_CODE + ")", 16, cText, true));
+        updateStatusView = text(updateStatus, 13, cMuted, false);
+        updateCard.addView(updateStatusView, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 0, 6, 0, 0));
+        final boolean hasDownloadedUpdate = pendingInstallFile != null
+                && pendingInstallFile.exists() && pendingInstallVersion != null
+                && compareVersions(pendingInstallVersion, APP_VERSION) > 0;
+        Button checkUpdates = primaryButton(hasDownloadedUpdate
+                ? "Install Downloaded Update v" + pendingInstallVersion
+                : "Check for Updates");
+        checkUpdates.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                if (hasDownloadedUpdate) {
+                    launchInstaller(pendingInstallFile, pendingInstallVersion);
+                } else {
+                    checkForUpdates(true);
+                }
+            }
+        });
+        updateCard.addView(checkUpdates, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 0, 14, 0, 0));
+        contentBox.addView(updateCard, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 0, 14));
+
         Button signOut = primaryButton("Sign Out");
         signOut.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { confirmSignOut(); }
         });
         contentBox.addView(signOut, lp(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
-        TextView version = text("A1 Decoration Admin v5.8 (Native)", 12, cMuted, false);
+        TextView version = text("A1 Gifts & Decor v" + APP_VERSION + " (Native)", 12, cMuted, false);
         version.setGravity(Gravity.CENTER);
         contentBox.addView(version, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 0, 16, 0, 0));
@@ -3184,11 +3996,12 @@ public class MainActivity extends Activity {
         editorImageData = product != null ? product.optString("image_data", "") : "";
         root.removeAllViews();
         FrameLayout shellWrap = new FrameLayout(this);
-        shellWrap.setBackgroundColor(cBg);
+        shellWrap.setBackground(liveBaseGradient());
         ImageView editorBg = assetBackground(dark ? "bg/dark_premium.png" : "bg/tab_editor.png");
-        editorBg.setAlpha(0.9f);
+        editorBg.setAlpha(dark ? 0.65f : 0.52f);
         shellWrap.addView(editorBg, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        addLiveBackground(shellWrap);
         LinearLayout shell = column();
         LinearLayout header = row();
         header.setPadding(dp(16), dp(14), dp(16), dp(8));
@@ -3204,7 +4017,8 @@ public class MainActivity extends Activity {
         header.addView(title, titleP);
         if (product != null) {
             FrameLayout shareBtn = new FrameLayout(this);
-            shareBtn.setBackground(rounded(cSoft, 16));
+            shareBtn.setBackground(rounded(cSoft, 20));
+            squircleClip(shareBtn, 20);
             pressable(shareBtn);
             IconView shareIcon = new IconView(this, IconView.SHARE,
                     dark ? Color.parseColor("#FF9CCB") : cPrimaryDark);
@@ -3218,6 +4032,7 @@ public class MainActivity extends Activity {
         shell.addView(header, lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         ScrollView scroll = new ScrollView(this);
+        noScrollBars(scroll);
         LinearLayout page = column();
         page.setPadding(dp(16), dp(6), dp(16), dp(72));
 
@@ -3416,6 +4231,7 @@ public class MainActivity extends Activity {
         sip.weight = 1;
         statusRow.addView(statusInfo, sip);
         final Switch statusSwitch = new Switch(this);
+        styleSwitch(statusSwitch);
         statusSwitch.setChecked(product == null
                 || "active".equals(product.optString("status", "active")));
         statusSwitch.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener() {
@@ -3613,6 +4429,12 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        // 0) An update download in progress is not dismissed by back.
+        if (updateDownloading && updateProgressOverlay != null
+                && updateProgressOverlay.getParent() == root) {
+            toast("Update is downloading. Use Cancel to stop it.");
+            return;
+        }
         // 1) Open dialog / fullscreen photo closes first.
         if (backOverlay != null && backOverlay.getParent() == root) {
             final View overlay = backOverlay;

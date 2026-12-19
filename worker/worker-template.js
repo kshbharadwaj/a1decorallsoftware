@@ -141,7 +141,7 @@ async function handleApi(request, env, url) {
   if (request.method === "OPTIONS") return json({ ok:true });
   if (path === "/api/health" && request.method === "GET") {
     const row = await env.DB.prepare("SELECT COUNT(*) AS products FROM products WHERE status='active'").first();
-    return json({ ok:true, service:"A1 Decoration Store API", active_products: row?.products ?? 0, instagram: INSTAGRAM_URL });
+    return json({ ok:true, service:"A1 Gifts & Decor Store API", active_products: row?.products ?? 0, instagram: INSTAGRAM_URL });
   }
   if (path === "/api/categories" && request.method === "GET") {
     const sectionParam = cleanText(url.searchParams.get("section") || "", 20).toLowerCase();

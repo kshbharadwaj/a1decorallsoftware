@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>A1 Decoration — Gifts, Stationery & Decor in Khatima</title>
-<meta name="description" content="Browse category folders and order products from A1 Decoration, Khatima, directly on WhatsApp.">
+<title>A1 Gifts &amp; Decor — Khatima</title>
+<meta name="description" content="Browse category folders and order products from A1 Gifts &amp; Decor, Khatima, directly on WhatsApp.">
 <link rel="icon" href="/favicon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
@@ -204,7 +204,7 @@ footer p,footer a{color:#ffe6f2}
 </style>
 </head>
 <body>
-<div class="utility">A1 Decoration, Khatima &bull; Open 10:00 AM&ndash;5:00 PM &bull; Call / WhatsApp 63961 23180</div>
+<div class="utility">A1 Gifts &amp; Decor, Khatima &bull; Open 10:00 AM&ndash;5:00 PM &bull; Call / WhatsApp 63961 23180</div>
 <header><div class="nav">
   <a class="logo" href="#top"><span class="logo-bg" role="img" aria-label="A-One Gifts and Decor logo"></span></a>
   <form class="search" id="searchForm"><input id="searchInput" placeholder="Search products or Order ID" aria-label="Search products or Order ID"><button>Search</button></form>
@@ -217,10 +217,10 @@ footer p,footer a{color:#ffe6f2}
 
 <section class="hero" id="top"><div class="hero-inner">
   <div>
-    <div class="eyebrow">A1 Decoration &bull; Khatima</div>
+    <div class="eyebrow">A1 Gifts &amp; Decor &bull; Khatima</div>
     <h1>Gifts, stationery &amp; decor at simple prices.</h1>
     <p>Browse products by category folder, add items to your cart, and place your order directly on WhatsApp with the product Order ID.</p>
-    <div class="hero-cta"><a class="btn btn-gold" href="#folders">Shop by Category</a><button class="btn btn-wa" onclick="whatsappEnquiry('Hello A1 Decoration, I would like information about a product.')">Order on WhatsApp</button></div>
+    <div class="hero-cta"><a class="btn btn-gold" href="#folders">Shop by Category</a><button class="btn btn-wa" onclick="whatsappEnquiry('Hello A1 Gifts &amp; Decor, I would like information about a product.')">Order on WhatsApp</button></div>
   </div>
   <aside class="hero-panel"><h3>Simple ordering</h3><ul><li>Choose a category folder</li><li>Add products to your cart</li><li>Send the order directly on WhatsApp</li><li>Store confirms availability and pickup or delivery</li></ul></aside>
 </div></section>
@@ -250,7 +250,7 @@ footer p,footer a{color:#ffe6f2}
 </main>
 
 <footer><div class="footer-inner">
-  <div><h4>A1 Decoration</h4><p>Gifts, stationery, home decor and event decoration in Khatima.</p></div>
+  <div><h4>A1 Gifts &amp; Decor</h4><p>Gifts, stationery, home decor and event decoration in Khatima.</p></div>
   <div><h4>Contact</h4><a href="tel:+916396123180">Call: 63961 23180</a><a target="_blank" rel="noopener" href="https://wa.me/916396123180">WhatsApp: 63961 23180</a><a target="_blank" rel="noopener" href="https://www.instagram.com/a_one_decoration_khatima?evlk=MWF4NzVyZXE2dWo5dQ==">Instagram</a></div>
   <div><h4>Visit Us</h4><p>Degree College Road, Khatima<br>Pilibhit Road, Khatima<br>10:00 AM&ndash;5:00 PM</p></div>
 </div></footer>
@@ -268,7 +268,7 @@ footer p,footer a{color:#ffe6f2}
 </div></div>
 
 <div class="modal" id="authModal"><div class="backdrop" data-close-auth></div><div class="modal-card" style="width:min(520px,94vw)">
-  <div class="panel-head"><h2 id="authTitle">Welcome to A1 Decoration</h2><button class="close" data-close-auth aria-label="Close account">&times;</button></div>
+  <div class="panel-head"><h2 id="authTitle">Welcome to A1 Gifts &amp; Decor</h2><button class="close" data-close-auth aria-label="Close account">&times;</button></div>
   <div id="authBody" style="margin-top:16px"></div>
 </div></div>
 
@@ -304,7 +304,7 @@ async function loadCategories(){try{const d=await api("/api/categories?section="
 function renderFolders(){
   const total=categories.reduce((s,c)=>s+Number(c.product_count||0),0);
   const folders=[{name:"All",product_count:total,image_data:(categories.find(c=>c.image_data)||{}).image_data},...categories];
-  if(!categories.length){$("folderGrid").innerHTML='<div class="section-empty"><h3>'+(activeSection==="decoration"?"Decoration collection coming soon":"No categories yet")+'</h3><p>'+(activeSection==="decoration"?"Our decoration items will appear here very soon. For balloon setups, birthday decor, wedding decoration and custom themes, message us on WhatsApp and we will help you right away.":"Please check back soon or contact the store on WhatsApp.")+'</p><button class="btn btn-wa" onclick="whatsappEnquiry(\'Hello A1 Decoration, I would like information about decoration items and setups.\')">Ask on WhatsApp</button></div>';return}
+  if(!categories.length){$("folderGrid").innerHTML='<div class="section-empty"><h3>'+(activeSection==="decoration"?"Decoration collection coming soon":"No categories yet")+'</h3><p>'+(activeSection==="decoration"?"Our decoration items will appear here very soon. For balloon setups, birthday decor, wedding decoration and custom themes, message us on WhatsApp and we will help you right away.":"Please check back soon or contact the store on WhatsApp.")+'</p><button class="btn btn-wa" onclick="whatsappEnquiry(\'Hello A1 Gifts & Decor, I would like information about decoration items and setups.\')">Ask on WhatsApp</button></div>';return}
   $("folderGrid").innerHTML=folders.map((c,i)=>'<button class="folder '+(c.name===activeCategory?"active":"")+'" style="--delay:'+Math.min(i*45,450)+'ms" data-folder="'+esc(c.name)+'">'+(c.image_data?'<span class="folder-thumb"><img loading="lazy" src="'+esc(imageSrc(c))+'" alt=""></span>':'<span class="folder-icon">A1</span>')+'<b>'+esc(c.name==="All"?(activeSection==="decoration"?"All Decoration":"All Products"):c.name)+'</b><span>'+Number(c.product_count||0)+' item'+(Number(c.product_count)===1?"":"s")+'</span></button>').join("");
   document.querySelectorAll("[data-folder]").forEach(b=>b.onclick=()=>{activeCategory=b.dataset.folder;visibleCount=24;renderFolders();loadProducts();document.getElementById("shop").scrollIntoView({behavior:"smooth"})});
 }
@@ -320,7 +320,7 @@ function renderProducts(){
   const arr=sortedProducts();
   $("productsTitle").textContent=activeCategory==="All"?(activeSection==="decoration"?"All Decoration Items":"All Products"):activeCategory;
   $("resultText").textContent=arr.length+" item"+(arr.length===1?"":"s")+" available in "+(activeSection==="decoration"?"Decoration":"Products");
-  if(!arr.length){$("grid").innerHTML=activeSection==="decoration"&&!searchText?'<div class="section-empty"><h3>Decoration collection coming soon</h3><p>Beautiful decoration items and ready setups are on the way. Till then, tell us your occasion on WhatsApp and we will plan your decoration personally.</p><button class="btn btn-wa" onclick="whatsappEnquiry(\'Hello A1 Decoration, I would like information about decoration items and setups.\')">Ask on WhatsApp</button></div>':'<div class="empty"><h3>No items found</h3><p>Please try another category folder or contact the store on WhatsApp.</p><button class="btn btn-wa" onclick="whatsappEnquiry(\'Hello A1 Decoration, I would like information about a product.\')">Ask on WhatsApp</button></div>';$("loadMoreBtn").style.display="none";return}
+  if(!arr.length){$("grid").innerHTML=activeSection==="decoration"&&!searchText?'<div class="section-empty"><h3>Decoration collection coming soon</h3><p>Beautiful decoration items and ready setups are on the way. Till then, tell us your occasion on WhatsApp and we will plan your decoration personally.</p><button class="btn btn-wa" onclick="whatsappEnquiry(\'Hello A1 Gifts & Decor, I would like information about decoration items and setups.\')">Ask on WhatsApp</button></div>':'<div class="empty"><h3>No items found</h3><p>Please try another category folder or contact the store on WhatsApp.</p><button class="btn btn-wa" onclick="whatsappEnquiry(\'Hello A1 Gifts & Decor, I would like information about a product.\')">Ask on WhatsApp</button></div>';$("loadMoreBtn").style.display="none";return}
   const visible=arr.slice(0,visibleCount);
   $("grid").innerHTML=visible.map((p,i)=>'<article class="card" style="--delay:'+Math.min(i*40,480)+'ms"><div class="pimg" onclick="openProduct('+p.id+')">'+imgHtml(p)+'</div><div class="pbody"><div class="pcat">'+esc(p.category)+'</div><div class="pname">'+esc(p.name)+'</div><div class="orderid">Order ID: '+esc(orderId(p))+'</div><div class="pdesc">'+esc(cleanDescription(p))+'</div>'+priceHtml(p)+'<div class="stock '+(p.stock>0?"in":"out")+'">'+(p.stock>0?"In stock":"Out of stock")+'</div><div class="trust">Order on WhatsApp &bull; Store confirmation</div><div class="card-actions"><button class="smallbtn primary" '+(p.stock>0?"":"disabled")+' onclick="addToCart('+p.id+')">'+(p.stock>0?"Add to Cart":"Sold Out")+'</button><button class="smallbtn wa" '+(p.stock>0?"":"disabled")+' onclick="orderNow('+p.id+')">WhatsApp Order</button></div></div></article>').join("");
   $("loadMoreBtn").style.display=arr.length>visibleCount?"inline-flex":"none";
@@ -336,7 +336,7 @@ function whatsappOrderUrl(items){
   const allPriced=items.length&&items.every(x=>x.price&&Number(x.price)>0);
   const total=allPriced?"\n\nTotal: "+money(items.reduce((s,x)=>s+x.price*x.qty,0)):"";
   const account=user?("\n\nName: "+user.name+"\nMobile: "+user.mobile):"";
-  const msg="Hello A1 Decoration, I would like to order the following items:\n\n"+lines+total+account+"\n\nPlease confirm availability and delivery or pickup details.";
+  const msg="Hello A1 Gifts & Decor, I would like to order the following items:\n\n"+lines+total+account+"\n\nPlease confirm availability and delivery or pickup details.";
   return "https://wa.me/"+WA+"?text="+encodeURIComponent(msg);
 }
 function requireSignInForWhatsApp(pending,message){pendingWhatsAppOrder=pending;closeProduct();closeCart();openAuth("mobile",message)}

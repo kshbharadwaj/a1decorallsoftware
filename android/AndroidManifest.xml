@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.a1decoration.admin"
-    android:versionCode="48"
-    android:versionName="5.8">
+    android:versionCode="50"
+    android:versionName="6.0">
 
     <uses-sdk
         android:minSdkVersion="24"
@@ -10,6 +10,7 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
         android:allowBackup="true"
@@ -33,6 +34,14 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Serves the downloaded update APK (app cache/updates only)
+             to the Android package installer via per-URI grants. -->
+        <provider
+            android:name=".UpdateFileProvider"
+            android:authorities="com.a1decoration.admin.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true" />
 
 </application>
 </manifest>

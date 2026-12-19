@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A1 Gifts &amp; Decor</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<!-- Splash animation: bundled frame sequence -->
+<div id="splash">
+  <img id="splashFrame" alt="">
+  <div class="splash-brand">
+    <img src="../assets/logo_hires.png" alt="A1 Gifts &amp; Decor">
+    <h1>A1 Gifts &amp; Decor</h1>
+    <p>A-One Gifts &amp; Decor · Khatima</p>
+    <div class="splash-bar"><span id="splashBarFill"></span></div>
+  </div>
+</div>
+
+<canvas id="petals"></canvas>
+
+<!-- Login -->
+<section id="loginView" class="view hidden">
+  <div class="login-card pop-in">
+    <div class="login-hero">
+      <img class="login-mascot floaty" src="../assets/mascot/login.png" alt="">
+      <h1>A1 Gifts &amp; Decor</h1>
+      <p>A-One Gifts &amp; Decor · Khatima</p>
+      <ul class="login-feats">
+        <li>Products &amp; Decoration catalogue</li>
+        <li>Folders, stock &amp; Order ID control</li>
+        <li>Customers and monthly logins</li>
+      </ul>
+    </div>
+    <form id="loginForm" class="login-form">
+      <h2>Welcome back</h2>
+      <p class="muted">Sign in to the admin panel</p>
+      <label>Username</label>
+      <input id="loginUser" type="text" autocomplete="username" placeholder="owner / developer username">
+      <label>Password</label>
+      <div class="pass-wrap">
+        <input id="loginPass" type="password" autocomplete="current-password" placeholder="Your password">
+        <button type="button" class="eye-btn" data-eye="loginPass">Show</button>
+      </div>
+      <label class="check"><input id="loginRemember" type="checkbox" checked> Remember me on this PC</label>
+      <p id="loginError" class="error"></p>
+      <button id="loginBtn" class="btn primary big shine" type="submit">Sign In</button>
+      <p class="muted small center">a1decor.pages.dev</p>
+    </form>
+  </div>
+</section>
+
+<!-- Main shell -->
+<section id="mainView" class="view hidden">
+  <aside id="sidebar">
+    <div class="brand">
+      <img src="../assets/logo_hires.png" alt="">
+      <div><strong>A1 Gifts &amp; Decor</strong><span>Admin Panel</span></div>
+    </div>
+    <nav id="nav">
+      <button data-tab="dashboard" class="nav-btn active"><span class="nav-ic">▦</span>Dashboard</button>
+      <button data-tab="products" class="nav-btn"><span class="nav-ic">▣</span>Products</button>
+      <button data-tab="folders" class="nav-btn"><span class="nav-ic">▤</span>Folders</button>
+      <button data-tab="customers" class="nav-btn"><span class="nav-ic">☺</span>Customers</button>
+      <button data-tab="settings" class="nav-btn"><span class="nav-ic">⚙</span>Settings</button>
+      <span id="navIndicator"></span>
+    </nav>
+    <img class="side-mascot floaty" src="../assets/mascot/welcome.png" alt="">
+    <button id="signOutBtn" class="btn ghost-light">Sign Out</button>
+  </aside>
+
+  <main id="content">
+    <header id="topbar">
+      <div>
+        <h2 id="pageTitle">Dashboard</h2>
+        <p id="pageSub" class="muted">Live store · a1decor.pages.dev</p>
+      </div>
+      <div class="top-actions">
+        <span id="statusText" class="muted small"></span>
+        <button id="refreshBtn" class="btn soft shine">↻ Refresh</button>
+      </div>
+    </header>
+
+    <!-- Dashboard -->
+    <div class="tab-page" id="page-dashboard">
+      <div class="hero rise">
+        <div>
+          <h3 id="heroTitle">Welcome back</h3>
+          <p>Products, folders, stock and customers at a glance.</p>
+          <span class="pill light">Live store · a1decor.pages.dev</span>
+        </div>
+        <img class="hero-mascot floaty" src="../assets/mascot/welcome.png" alt="">
+        <button id="dashAddBtn" class="btn white shine">+ Add New Product</button>
+      </div>
+      <div class="stat-grid" id="statGrid"></div>
+      <h4 class="section-label">Choose Section</h4>
+      <div class="two-col">
+        <button class="big-choice rise" id="choiceProducts"><strong>Products</strong><span id="choiceProductsCount"></span></button>
+        <button class="big-choice decoration rise" id="choiceDecoration"><strong>Decoration</strong><span id="choiceDecorationCount"></span></button>
+      </div>
+      <div class="two-col">
+        <button class="stock-card low rise" id="lowStockCard"><strong>Low Stock</strong><span id="lowStockCount"></span></button>
+        <button class="stock-card out rise" id="outStockCard"><strong>Out of Stock</strong><span id="outStockCount"></span></button>
+      </div>
+      <h4 class="section-label">Recent Products</h4>
+      <div id="recentList" class="row-list"></div>
+    </div>
+
+    <!-- Products -->
+    <div class="tab-page hidden" id="page-products">
+      <div class="toolbar card rise">
+        <input id="prodSearch" type="search" placeholder="Search name, category or Order ID...">
+        <select id="prodSection">
+          <option value="0">All Sections</option>
+          <option value="1">Products</option>
+          <option value="2">Decoration</option>
+        </select>
+        <select id="prodCategory"><option value="">All Categories</option></select>
+        <select id="prodSort">
+          <option value="0">Sort: Default</option>
+          <option value="1">Name A–Z</option>
+          <option value="2">Price: Low to High</option>
+          <option value="3">Price: High to Low</option>
+          <option value="4">Stock: Low First</option>
+        </select>
+      </div>
+      <div class="toolbar-row">
+        <button id="prodAddBtn" class="btn primary shine">+ Add New Product</button>
+        <button id="prodClearStock" class="btn soft hidden">Show All Products</button>
+        <span id="prodCount" class="muted"></span>
+      </div>
+      <div id="productGrid" class="product-grid"></div>
+      <div id="productEmpty" class="empty hidden">
+        <img src="../assets/mascot/empty.png" alt="">
+        <h3>No products found</h3><p class="muted">Try a different search or filter.</p>
+      </div>
+    </div>
+
+    <!-- Folders -->
+    <div class="tab-page hidden" id="page-folders">
+      <div class="toolbar-row">
+        <button id="folderAddBtn" class="btn primary shine">+ Add New Folder</button>
+        <span class="muted">Tap a folder to see only its products. Empty folders can be deleted.</span>
+      </div>
+      <div id="folderGrid" class="folder-grid"></div>
+    </div>
+
+    <!-- Customers -->
+    <div class="tab-page hidden" id="page-customers">
+      <div class="card rise monthly-card">
+        <div class="monthly-head">
+          <div>
+            <h3>Monthly Logins</h3>
+            <p class="muted small">Owner and developer sign-ins, counted in IST.</p>
+          </div>
+          <img class="mini-mascot floaty" src="../assets/mascot/customers.png" alt="">
+        </div>
+        <div class="chip-row">
+          <button id="monthThisBtn" class="chip active">This Month</button>
+          <button id="monthPrevBtn" class="chip">Previous Month</button>
+        </div>
+        <h4 id="monthHeading" class="month-heading"></h4>
+        <div id="monthDetails" class="month-details"></div>
+      </div>
+      <h4 class="section-label" id="customerCount"></h4>
+      <div id="customerList" class="row-list"></div>
+    </div>
+
+    <!-- Settings -->
+    <div class="tab-page hidden" id="page-settings">
+      <div class="settings-grid">
+        <div class="card rise settings-card">
+          <img class="mini-mascot floaty" src="../assets/mascot/settings.png" alt="">
+          <h3 id="setName">Admin</h3>
+          <p id="setType" class="muted"></p>
+          <dl class="detail-list">
+            <div><dt>Account Type</dt><dd id="setAccountType"></dd></div>
+            <div><dt>Store</dt><dd>A1 Gifts &amp; Decor</dd></div>
+            <div><dt>Live Website</dt><dd>a1decor.pages.dev</dd></div>
+            <div><dt>Access</dt><dd id="setAccess"></dd></div>
+          </dl>
+          <div class="toggle-row">
+            <span>Dark Mode</span>
+            <button id="darkToggle" class="switch" role="switch" aria-checked="false"><span class="knob"></span></button>
+          </div>
+        </div>
+        <div class="card rise settings-card" id="passwordCard">
+          <h3>Change Password</h3>
+          <p class="muted small">Owner can change their own password here.</p>
+          <label>Current Password</label>
+          <div class="pass-wrap"><input id="passCurrent" type="password"><button type="button" class="eye-btn" data-eye="passCurrent">Show</button></div>
+          <label>New Password (at least 6 characters)</label>
+          <div class="pass-wrap"><input id="passNew" type="password"><button type="button" class="eye-btn" data-eye="passNew">Show</button></div>
+          <label>Confirm New Password</label>
+          <div class="pass-wrap"><input id="passConfirm" type="password"><button type="button" class="eye-btn" data-eye="passConfirm">Show</button></div>
+          <p id="passMsg" class="error"></p>
+          <button id="passBtn" class="btn primary shine">Change Password</button>
+        </div>
+        <div class="card rise settings-card hidden" id="appCard">
+          <h3>App</h3>
+          <p class="muted">Premium animated Windows edition with bundled artwork, splash animation and auto-update.</p>
+          <img class="app-card-logo floaty" src="../assets/logo_hires.png" alt="">
+        </div>
+      </div>
+      <div class="settings-actions">
+        <button id="openStoreBtn" class="btn soft shine">Open Live Store</button>
+        <button id="setRefreshBtn" class="btn soft shine">Refresh Data</button>
+        <button id="setSignOutBtn" class="btn danger-soft">Sign Out</button>
+        <button id="updateBtn" class="btn primary shine">↻ Check for Updates</button>
+      </div>
+      <p id="updateStatus" class="update-status">Updates are checked automatically on startup.</p>
+      <p id="versionText" class="muted small">A1 Gifts &amp; Decor v3.1 (Premium Windows)</p>
+    </div>
+  </main>
+</section>
+
+<!-- Product editor modal -->
+<div id="editorOverlay" class="overlay hidden">
+  <form id="editorForm" class="modal pop-in">
+    <div class="modal-head">
+      <h3 id="editorTitle">Add Product</h3>
+      <button type="button" class="icon-btn" id="editorClose">✕</button>
+    </div>
+    <div class="editor-grid">
+      <div>
+        <label>Product Name</label>
+        <input id="edName" type="text" required>
+        <label>Section</label>
+        <div class="chip-row" id="edSectionChips">
+          <button type="button" class="chip active" data-section="product">Products</button>
+          <button type="button" class="chip" data-section="decoration">Decoration</button>
+        </div>
+        <label>Category Folder (required)</label>
+        <div class="folder-pick">
+          <select id="edCategory"></select>
+          <button type="button" id="edNewFolder" class="btn soft">+ Create New Folder</button>
+        </div>
+        <label>Order ID</label>
+        <input id="edOrderId" type="text" placeholder="e.g. A1-1001">
+        <div class="three-col">
+          <div><label>Selling Price ₹</label><input id="edPrice" type="number" min="0" required></div>
+          <div><label>MRP ₹</label><input id="edMrp" type="number" min="0"></div>
+          <div><label>Stock</label><input id="edStock" type="number" min="0"></div>
+        </div>
+        <label class="check"><input id="edActive" type="checkbox" checked> Live on store</label>
+        <label>Description</label>
+        <textarea id="edDesc" rows="3"></textarea>
+      </div>
+      <div>
+        <label>Product Photo</label>
+        <div id="edPhotoBox" class="photo-box">
+          <img id="edPhotoPreview" alt="">
+          <span id="edPhotoHint">No photo chosen</span>
+        </div>
+        <input id="edPhotoFile" type="file" accept="image/*" class="hidden">
+        <button type="button" id="edPhotoBtn" class="btn soft shine full">Choose Product Photo</button>
+        <button type="button" id="edPhotoRemove" class="btn danger-soft full">Remove Photo</button>
+      </div>
+    </div>
+    <p id="editorError" class="error"></p>
+    <div class="modal-actions">
+      <button type="button" id="editorDelete" class="btn danger-soft hidden">Delete Product</button>
+      <span class="spacer"></span>
+      <button type="button" id="editorCancel" class="btn soft">Cancel</button>
+      <button type="submit" id="editorSave" class="btn primary shine">Save Product</button>
+    </div>
+  </form>
+</div>
+
+<!-- Folder modal -->
+<div id="folderOverlay" class="overlay hidden">
+  <form id="folderForm" class="modal small pop-in">
+    <div class="modal-head"><h3>Create New Folder</h3><button type="button" class="icon-btn" id="folderClose">✕</button></div>
+    <label>Folder Name</label>
+    <input id="folderName" type="text" placeholder="e.g. Bags" required>
+    <label>Section — where should this folder appear?</label>
+    <div class="chip-row" id="folderSectionChips">
+      <button type="button" class="chip active" data-section="product">Products</button>
+      <button type="button" class="chip" data-section="decoration">Decoration</button>
+    </div>
+    <p id="folderError" class="error"></p>
+    <div class="modal-actions">
+      <button type="button" id="folderCancel" class="btn soft">Cancel</button>
+      <button type="submit" class="btn primary shine">Create Folder</button>
+    </div>
+  </form>
+</div>
+
+<!-- Confirm / update modal -->
+<div id="confirmOverlay" class="overlay hidden">
+  <div class="modal small pop-in center">
+    <img class="confirm-mascot floaty" src="../assets/mascot/success.png" alt="">
+    <h3 id="confirmTitle">Are you sure?</h3>
+    <p id="confirmText" class="muted"></p>
+    <div class="modal-actions center">
+      <button id="confirmNo" class="btn soft">Cancel</button>
+      <button id="confirmYes" class="btn primary shine">Yes</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="hidden"></div>
+<div id="busy" class="hidden"><div class="spinner"></div><span id="busyText">Loading...</span></div>
+
+<script src="app.js"></script>
+</body>
+</html>
