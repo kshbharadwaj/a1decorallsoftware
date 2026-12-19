@@ -1,7 +1,7 @@
 const {app,BrowserWindow,shell}=require('electron');
 function createWindow(){
   const win=new BrowserWindow({width:1280,height:820,minWidth:900,minHeight:600,title:'A1 Decoration Admin',backgroundColor:'#fff0f7',autoHideMenuBar:true,webPreferences:{contextIsolation:true,nodeIntegration:false}});
-  win.loadURL('https://a1-decoration.pages.dev/admin?v=windows');
+  win.loadURL('https://a1-decoration-git.pages.dev/admin?v=windows');
   win.webContents.setWindowOpenHandler(({url})=>{shell.openExternal(url);return{action:'deny'}});
 }
 app.whenReady().then(createWindow);
