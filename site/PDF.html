@@ -796,10 +796,9 @@ async function buildPdf(){
     alpha(0.4,function(){ fill([255,236,244]); doc.circle(118,H+16,40,"F"); });
     const gradSteps=30;
     for(let i=0;i<gradSteps;i++){ fill(lerp(deep,pink,i/(gradSteps-1))); doc.rect(0,i*(H/gradSteps),27,H/gradSteps+0.3,"F"); }
-    fill([255,250,252]); doc.ellipse(27,H/2,21,74,"F");
-    stroke(gold); doc.setLineWidth(0.9); doc.ellipse(29.5,H/2,21,74,"S");
+    fill(gold); doc.rect(27,0,1.2,H,"F");
     // Header: panda logo + shop name
-    const tx=50, tw=photoX-tx-10;
+    const tx=40, tw=photoX-tx-10;
     fill([255,255,255]); stroke([243,198,218]); doc.setLineWidth(0.3);
     doc.roundedRect(tx,13,19,19,4,4,"FD");
     try{ doc.addImage(LOGO_SRC,"PNG",tx+1.2,14.2,16.6,16.6,"a1logo","FAST"); }catch(e){}
@@ -838,11 +837,12 @@ async function buildPdf(){
       y+=16;
     }
     if(it.details){
-      fill([255,240,246]); doc.roundedRect(tx-3,y-6,tw+6,Math.min(H-36-y+8,44),4,4,"F");
-      text([92,67,80]); doc.setFont("helvetica","bold"); doc.setFontSize(12.5);
+      doc.setFont("helvetica","bold"); doc.setFontSize(12.5);
       const maxLines=Math.max(1,Math.floor((H-36-y)/7.6));
-      doc.splitTextToSize(String(it.details).toUpperCase(),tw).slice(0,maxLines)
-        .forEach(function(l){ doc.text(l,tx,y); y+=7.6; });
+      const dLines=doc.splitTextToSize(String(it.details).toUpperCase(),tw-6).slice(0,maxLines);
+      fill([255,240,246]); doc.roundedRect(tx,y-6,tw,dLines.length*7.6+7,4,4,"F");
+      text([92,67,80]);
+      dLines.forEach(function(l){ doc.text(l,tx+3,y); y+=7.6; });
     }
     // Footer inside left panel
     stroke(gold); doc.setLineWidth(0.6); doc.line(tx,H-27,photoX-10,H-27);
