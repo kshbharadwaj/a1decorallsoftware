@@ -396,7 +396,7 @@ async function handleApi(request, env, url) {
         code = candidate;
       } catch (e) { if (attempt === 4) throw e; }
     }
-    return json({ ok:true, code, order_url:"https://a1decor.pages.dev/order/" + code, total, items }, 201);
+    return json({ ok:true, code, order_url:"https://a1decor.pages.dev/order?code=" + code, total, items }, 201);
   }
   const orderMatch = path.match(/^\/api\/orders\/([A-Za-z0-9-]{6,40})$/);
   if (orderMatch && request.method === "GET") {

@@ -346,7 +346,7 @@ function whatsappOrderMessage(items,orderCode){
   const allPriced=items.length&&items.every(x=>x.price&&Number(x.price)>0);
   const total=allPriced?"\n\nTotal: "+money(items.reduce((s,x)=>s+x.price*x.qty,0)):"";
   const account=user?("\n\nName: "+user.name+"\nMobile: "+user.mobile):"";
-  const orderLink=orderCode?("\n\nOrder photos and details: https://a1decor.pages.dev/order/"+orderCode):"";
+  const orderLink=orderCode?("\n\nOrder photos and details: https://a1decor.pages.dev/order?code="+orderCode):"";
   return "Hello A1 Gifts & Decor, I would like to order the following items:\n\n"+lines+total+orderLink+account+"\n\nPlease confirm availability and delivery or pickup details.";
 }
 function whatsappOrderUrl(items,orderCode){
