@@ -200,6 +200,13 @@ details.add-new .panel{margin-top:10px}
   }catch(e){}
 })();
 </script>
+
+<style id="ios-safari-fix">
+html{-webkit-text-size-adjust:100%}
+body{min-height:100dvh;padding-bottom:env(safe-area-inset-bottom)}
+input,select,textarea{font-size:16px!important}
+button,a{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+</style>
 </head>
 <body>
 <header><div class="head-row">
@@ -878,6 +885,19 @@ $("downloadBtn").addEventListener("click",async function(){
   const btn=$("downloadBtn"); btn.disabled=true;
   try{
     const blob=await makePdfBlob(); if(!blob) return;
+    const isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+    if(isIOS){
+      const file=new File([blob],pdfFilename(),{type:"application/pdf"});
+      if(navigator.canShare && navigator.canShare({files:[file]})){
+        await navigator.share({files:[file],title:"A1 Gifts & Decor — "+catalogueTitle()});
+        toast("PDF ready — save it to Files or send it on WhatsApp.");
+        return;
+      }
+      const url=URL.createObjectURL(blob);
+      window.open(url,"_blank");
+      toast("PDF opened — tap Share, then Save to Files.");
+      return;
+    }
     const url=URL.createObjectURL(blob);
     const a=document.createElement("a");
     a.href=url; a.download=pdfFilename();
