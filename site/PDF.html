@@ -140,11 +140,11 @@ body.view .editor-only{display:none!important}
 <h2>A1 Gifts &amp; Decor</h2>
 <div class="cat" id="coverCat">Products Catalogue</div>
 <div class="meta">Khatima, Uttarakhand<br><span id="coverDate"></span><br>
-Email: [email to be added] · Phone: [phone to be added]</div>
+Email: [email to be added] · Phone: <a href="tel:+916396123180" style="color:inherit;text-decoration:none;font-weight:700">+91 63961 23180</a></div>
 </div>
 <div class="items" id="itemsGrid"></div>
 <div class="sheet-foot"><b>A1 Gifts &amp; Decor</b> · Khatima, Uttarakhand<br>
-Email: [email to be added] · Phone: [phone to be added]<br>
+Email: [email to be added] · Phone: <a href="tel:+916396123180" style="color:inherit;text-decoration:none;font-weight:700">+91 63961 23180</a><br>
 To order, send the Order ID on WhatsApp.</div>
 </section>
 </main>
@@ -492,7 +492,7 @@ async function buildPdf(){
     alpha(0.9,function(){ fill([255,255,255]); doc.roundedRect(38,176,W-76,24,5,5,"F"); });
     text(deep); doc.setFont("helvetica","bold"); doc.setFontSize(11);
     doc.text("Email: [email to be added]",W/2,185,{align:"center"});
-    doc.text("Phone: [phone to be added]",W/2,192.5,{align:"center"});
+    doc.text("Phone: +91 63961 23180",W/2,192.5,{align:"center"});
     text([255,255,255]); doc.setFont("helvetica","normal"); doc.setFontSize(12);
     doc.text("To order, send the Order ID on WhatsApp.",W/2,H-30,{align:"center"});
     text(goldSoft); doc.setFont("helvetica","bold"); doc.setFontSize(10.5);
@@ -518,7 +518,7 @@ async function buildPdf(){
     text([255,255,255]); doc.setFont("helvetica","bold"); doc.setFontSize(9);
     doc.text("A1 Gifts & Decor · Khatima",M,H-6);
     doc.setFont("helvetica","normal"); doc.setFontSize(8.5);
-    doc.text("Email: [email to be added] · Phone: [phone to be added]",W/2+8,H-6,{align:"center"});
+    doc.text("Email: [email to be added] · Phone: +91 63961 23180",W/2+8,H-6,{align:"center"});
     text(goldSoft); doc.setFont("helvetica","bold"); doc.setFontSize(9);
     doc.text("Page "+page,W-M,H-6,{align:"right"});
   }
