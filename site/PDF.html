@@ -812,30 +812,37 @@ async function buildPdf(){
     let y=46;
     if(it.category){
       text(deep); doc.setFont("helvetica","bold"); doc.setFontSize(11);
-      doc.text(String(it.category).toUpperCase(),tx,y); y+=8;
+      doc.splitTextToSize(String(it.category).toUpperCase(),tw).slice(0,2)
+        .forEach(function(l){ doc.text(l,tx,y); y+=5.5; });
+      y+=3;
     }
     if(name){
       const fs=name.length<=26?29:(name.length<=52?24:19);
       doc.setFont("helvetica","bold"); doc.setFontSize(fs); text(ink);
       const lines=doc.splitTextToSize(name.toUpperCase(),tw).slice(0,5);
-      const lh=fs*0.44;
+      const lh=fs*0.52;
       lines.forEach(function(l){ doc.text(l,tx,y); y+=lh; });
       y+=4;
     }
     if(it.orderId){
       text(deep); doc.setFont("helvetica","bold"); doc.setFontSize(13);
-      doc.splitTextToSize("Order ID: "+it.orderId,tw).slice(0,2).forEach(function(l){ doc.text(l,tx,y); y+=6.5; });
-      y+=3;
+      doc.splitTextToSize("Order ID: "+it.orderId,tw).slice(0,2).forEach(function(l){ doc.text(l,tx,y); y+=7.5; });
+      y+=4;
     }
     if(money(it.price)){
-      text(deep); doc.setFont("helvetica","bold"); doc.setFontSize(27);
-      doc.text(money(it.price)+"/-",tx,y+6); y+=19;
+      const priceTxt=money(it.price)+"/-";
+      doc.setFont("helvetica","bold"); doc.setFontSize(24);
+      const pw=doc.getTextWidth(priceTxt)+16;
+      fill(pink); doc.roundedRect(tx,y-9,pw,17,8.5,8.5,"F");
+      text([255,255,255]); doc.text(priceTxt,tx+8,y+3);
+      y+=16;
     }
     if(it.details){
-      text([92,67,80]); doc.setFont("helvetica","bold"); doc.setFontSize(13.5);
-      const maxLines=Math.max(1,Math.floor((H-34-y)/6.4));
+      fill([255,240,246]); doc.roundedRect(tx-3,y-6,tw+6,Math.min(H-36-y+8,44),4,4,"F");
+      text([92,67,80]); doc.setFont("helvetica","bold"); doc.setFontSize(12.5);
+      const maxLines=Math.max(1,Math.floor((H-36-y)/7.6));
       doc.splitTextToSize(String(it.details).toUpperCase(),tw).slice(0,maxLines)
-        .forEach(function(l){ doc.text(l,tx,y); y+=6.4; });
+        .forEach(function(l){ doc.text(l,tx,y); y+=7.6; });
     }
     // Footer inside left panel
     stroke(gold); doc.setLineWidth(0.6); doc.line(tx,H-27,photoX-10,H-27);
