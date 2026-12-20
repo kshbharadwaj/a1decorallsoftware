@@ -461,6 +461,12 @@ async function handleApi(request, env, url) {
       const { results } = await env.DB.prepare("SELECT * FROM orders ORDER BY id DESC LIMIT 100").all();
       return json({ ok:true, orders: results.map(publicOrder) });
     }
+    const adminOrderDelete = path.match(/^\/api\/admin\/orders\/([A-Za-z0-9-]{6,40})$/);
+    if (adminOrderDelete && request.method === "DELETE") {
+      await ensureOrdersSchema(env);
+      await env.DB.prepare("DELETE FROM orders WHERE code=?").bind(adminOrderDelete[1]).run();
+      return json({ ok:true });
+    }
     if (path === "/api/admin/customers" && request.method === "GET") {
       const { results } = await env.DB.prepare("SELECT id,name,mobile,created_at FROM users WHERE role='customer' ORDER BY id DESC LIMIT 500").all();
       return json({ok:true,customers:results});
