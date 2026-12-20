@@ -50,7 +50,7 @@ body{margin:0;font-family:Inter,Roboto,ui-sans-system,system-ui,-apple-system,"S
   <div class="actions">
     <a class="btn btn-wa" href="https://wa.me/916396123180" target="_blank" rel="noopener">WhatsApp A1 Gifts &amp; Decor</a>
     <a class="btn btn-light" href="tel:+916396123180">Call: 63961 23180</a>
-    <a class="btn btn-light" href="https://a1decor.pages.dev/">Open Store Website</a>
+    <a class="btn btn-light" href="https://aonegiftsanddecor.pages.dev/">Open Store Website</a>
   </div>
   <p class="foot">A1 Gifts &amp; Decor, Khatima &bull; Call / WhatsApp 63961 23180</p>
 </div>
@@ -58,7 +58,7 @@ body{margin:0;font-family:Inter,Roboto,ui-sans-system,system-ui,-apple-system,"S
 const API_BASE=location.hostname.endsWith(".pages.dev")?"https://a1-decoration-store.bharadwajrudraksh22-f35.workers.dev":"";
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const money=n=>"₹"+Number(n||0).toLocaleString("en-IN");
-function imageSrc(v){const src=String(v||"").trim();if(!src)return "";if(src.startsWith("/"))return "https://a1decor.pages.dev"+src;if(src.startsWith("products/"))return "https://a1decor.pages.dev/"+src;return src}
+function imageSrc(v){const src=String(v||"").trim();if(!src)return "";if(src.startsWith("/"))return "https://aonegiftsanddecor.pages.dev"+src;if(src.startsWith("products/"))return "https://aonegiftsanddecor.pages.dev/"+src;return src}
 function orderCodeFromUrl(){
   const q=new URLSearchParams(location.search).get("code");
   if(q)return q.trim().toUpperCase();

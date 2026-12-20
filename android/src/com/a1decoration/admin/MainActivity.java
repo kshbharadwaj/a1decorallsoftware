@@ -92,7 +92,7 @@ import java.util.concurrent.Executors;
 public class MainActivity extends Activity {
 
     private static final String API_BASE = "https://a1-decoration-store.bharadwajrudraksh22-f35.workers.dev";
-    private static final String IMAGE_BASE = "https://a1decor.pages.dev";
+    private static final String IMAGE_BASE = "https://aonegiftsanddecor.pages.dev";
     private static final int REQ_PICK_PHOTO = 41;
     // Embedded app version: keep in sync with AndroidManifest.xml.
     private static final String APP_VERSION = "6.1";
@@ -2491,7 +2491,7 @@ public class MainActivity extends Activity {
         actions.addView(quickAction(IconView.STORE, "Live Store", new Runnable() {
             @Override public void run() {
                 try { startActivity(new Intent(Intent.ACTION_VIEW,
-                        Uri.parse("https://a1decor.pages.dev/"))); }
+                        Uri.parse("https://aonegiftsanddecor.pages.dev/"))); }
                 catch (Exception e) { toast("Could not open the store."); }
             }
         }), weightedCard(0, 0, 6, 0));
@@ -3114,7 +3114,7 @@ public class MainActivity extends Activity {
         String msg = "A1 Gifts & Decor\n" + p.optString("name", "Product")
                 + "\nPrice: " + money(p.optInt("price", 0))
                 + (p.optString("sku", "").isEmpty() ? "" : "\nOrder ID: " + p.optString("sku", ""))
-                + "\nShop here: https://a1decor.pages.dev/";
+                + "\nShop here: https://aonegiftsanddecor.pages.dev/";
         try {
             Intent intent = new Intent(Intent.ACTION_VIEW,
                     Uri.parse("https://wa.me/?text=" + Uri.encode(msg)));
@@ -3824,7 +3824,7 @@ public class MainActivity extends Activity {
         account.addView(head);
         account.addView(detailRow("Account Type", accountType()));
         account.addView(detailRow("Store", "A1 Gifts & Decor"));
-        account.addView(detailRow("Live Website", "a1decor.pages.dev"));
+        account.addView(detailRow("Live Website", "aonegiftsanddecor.pages.dev"));
         account.addView(detailRow("Access", isDeveloper() ? "Developer Access" : "Owner Access"));
         contentBox.addView(account, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 0, 14));
@@ -3936,7 +3936,7 @@ public class MainActivity extends Activity {
         openStore.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 try { startActivity(new Intent(Intent.ACTION_VIEW,
-                        Uri.parse("https://a1decor.pages.dev/"))); }
+                        Uri.parse("https://aonegiftsanddecor.pages.dev/"))); }
                 catch (Exception e) { toast("Could not open the store."); }
             }
         });
