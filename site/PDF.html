@@ -807,7 +807,7 @@ async function buildPdf(){
     text(deep); doc.setFontSize(10.5);
     doc.text(catalogueTitle(),tx+23,27.5);
     // Product name, big and bold; shrink for long names
-    const name=String(it.name||"").trim();
+    const name=String(it.name||"").trim().toLowerCase().replace(/(^|\s|[-/])([a-z])/g,function(m,a,b){return a+b.toUpperCase();});
     let y=46;
     if(it.category){
       text(deep); doc.setFont("helvetica","bold"); doc.setFontSize(11);
