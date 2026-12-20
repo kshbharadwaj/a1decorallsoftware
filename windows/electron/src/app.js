@@ -6,12 +6,16 @@ const money = (v) => '₹' + Number(v || 0).toLocaleString('en-IN');
 const params = new URLSearchParams(location.search);
 const DEMO = params.get('demo') === '1';
 
-let token = localStorage.getItem('a1_admin_token') || sessionStorage.getItem('a1_admin_token') || '';
+let token = '';
+let rememberedUsername = '';
+let rememberMe = true;
 let user = null, products = [], folders = [], customers = [], monthly = [], stats = null;
 let tab = 'dashboard', stockFilter = 0, monthPeriod = 0;
 let editorId = null, editorSection = 'product', editorImage = '';
 let folderSection = 'product', folderFromEditor = false;
 let pendingUpdate = null;
+let customersError = '';
+const animatedOnce = new Set(); // entrance animations run once, never replay
 
 const isDeveloper = () => {
   if (!user) return false;
@@ -38,6 +42,50 @@ const imgSrc = (p) => {
 const folderImg = (f) => {
   const p = products.find((x) => x.category === f.name && x.image_data);
   return p ? imgSrc(p) : '../assets/bg/tab_folders.png';
+};
+
+/* ---- remembered sign-in (userData via main process, safeStorage) ---- */
+async function persistSession() {
+  const payload = {
+    token: rememberMe ? token : '',
+    user: rememberMe ? user : null,
+    username: rememberedUsername,
+    dark: document.body.classList.contains('dark'),
+    remember: rememberMe,
+  };
+  try {
+    if (window.a1?.setSession) {
+      const r = await window.a1.setSession(payload);
+      if (r && r.ok === false) throw new Error(r.error || 'save failed');
+      return true;
+    }
+  } catch (_) { /* fall through to localStorage fallback */ }
+  try {
+    if (payload.token) localStorage.setItem('a1_admin_token', payload.token);
+    else localStorage.removeItem('a1_admin_token');
+    localStorage.setItem('a1_dark', payload.dark ? '1' : '0');
+    return true;
+  } catch (_) { return false; }
+}
+async function clearPersistedSession() {
+  try { await window.a1?.clearSession?.(); } catch (_) {}
+  try {
+    localStorage.removeItem('a1_admin_token');
+    sessionStorage.removeItem('a1_admin_token');
+  } catch (_) {}
+}
+
+/* ---- stat icons: inline SVG (font glyphs vanished after webfont swap) ---- */
+const svgIcon = (paths) =>
+  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" ` +
+  `stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+const STAT_ICONS = {
+  box: svgIcon('<path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3 8l9 5 9-5"/><path d="M12 13v8"/>'),
+  check: svgIcon('<circle cx="12" cy="12" r="9"/><path d="M8.5 12.5l2.5 2.5 4.5-5.5"/>'),
+  folder: svgIcon('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'),
+  users: svgIcon('<circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><path d="M16 5.2a3.5 3.5 0 0 1 0 6.1"/><path d="M17.5 14.8c2.1.7 3.5 2.6 3.5 5.2"/>'),
+  grid: svgIcon('<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/>'),
+  flower: svgIcon('<circle cx="12" cy="6.5" r="3.2"/><circle cx="12" cy="17.5" r="3.2"/><circle cx="6.5" cy="12" r="3.2"/><circle cx="17.5" cy="12" r="3.2"/><circle cx="12" cy="12" r="2.2"/>'),
 };
 
 function toast(msg) {
@@ -74,14 +122,17 @@ async function api(path, options = {}) {
   });
   let data = {};
   try { data = await res.json(); } catch (_) {}
-  if (res.status === 401 && token) { sessionExpired(); }
-  if (!res.ok || data.ok === false) throw new Error(data.error || `Request failed (${res.status})`);
+  if (!res.ok || data.ok === false) {
+    const err = new Error(data.error || `Request failed (${res.status})`);
+    err.status = res.status;
+    if (res.status === 401 && token && !path.includes('/api/auth/login')) sessionExpired();
+    throw err;
+  }
   return data;
 }
 function sessionExpired() {
   token = ''; user = null;
-  localStorage.removeItem('a1_admin_token');
-  sessionStorage.removeItem('a1_admin_token');
+  clearPersistedSession();
   showLogin('Session expired. Please sign in again.');
 }
 
@@ -154,16 +205,32 @@ function switchTab(next) {
   document.querySelectorAll('.tab-page').forEach((p) => p.classList.add('hidden'));
   const page = $('page-' + next);
   page.classList.remove('hidden');
-  page.style.animation = 'none'; void page.offsetWidth; page.style.animation = '';
+  if (!animatedOnce.has('page:' + next)) {
+    animatedOnce.add('page:' + next);
+    page.style.animation = 'none'; void page.offsetWidth; page.style.animation = '';
+  } else {
+    page.style.animation = 'none'; // already seen: final state, no replay
+  }
   $('pageTitle').textContent = TAB_TITLES[next][0];
   $('pageSub').textContent = TAB_TITLES[next][1];
+  if (next === 'products') {
+    const sec = document.getElementById('prodSection')?.value;
+    if (stockFilter === 1) $('pageSub').textContent = 'Low stock only (1-5 left), all sections.';
+    else if (stockFilter === 2) $('pageSub').textContent = 'Out of stock only, all sections.';
+    else if (sec === '1') $('pageSub').textContent = 'Products section only.';
+    else if (sec === '2') $('pageSub').textContent = 'Decoration section only.';
+  }
   if (next === 'dashboard') renderDashboard();
   if (next === 'products') renderProducts();
   if (next === 'folders') renderFolders();
   if (next === 'customers') renderCustomers();
   if (next === 'settings') renderSettings();
 }
-document.querySelectorAll('.nav-btn').forEach((b) => b.onclick = () => switchTab(b.dataset.tab));
+document.querySelectorAll('.nav-btn').forEach((b) => b.onclick = () => {
+  if (b.dataset.tab === 'products' && typeof goToProducts === 'function') {
+    goToProducts({ section: '0', stock: 0, label: TAB_TITLES.products[1] });
+  } else switchTab(b.dataset.tab);
+});
 
 function showLogin(error = '') {
   $('mainView').classList.add('hidden');
@@ -188,7 +255,8 @@ async function loadAll(quiet = false) {
     if (s.status === 'fulfilled') { stats = s.value.stats; if (s.value.admin) user = { ...user, ...s.value.admin }; }
     if (p.status === 'fulfilled') products = p.value.products || [];
     if (f.status === 'fulfilled') folders = f.value.folders || [];
-    if (c.status === 'fulfilled') customers = c.value.customers || [];
+    if (c.status === 'fulfilled') { customers = c.value.customers || []; customersError = ''; }
+    else customersError = c.reason?.message || 'Could not load website customers.';
     if (m.status === 'fulfilled') monthly = m.value.months || [];
     const now = new Date();
     $('statusText').textContent = 'Updated ' + now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
@@ -228,37 +296,58 @@ function renderDashboard() {
   $('heroTitle').textContent = 'Welcome back, ' + displayName();
   const total = stats?.total_products ?? products.length;
   const cards = [
-    ['▣', '#ffe0ef', total, 'Total Products'],
-    ['✓', '#dcf8e8', stats?.active_products ?? products.filter(p => p.status === 'active').length, 'Live Products'],
-    ['▤', '#ece2ff', folders.length, 'Categories'],
-    ['☺', '#dff2ff', stats?.customers ?? customers.length, 'Customers'],
-    ['⬢', '#ffe9d6', stats?.product_items ?? products.filter(p => p.section !== 'decoration').length, 'Products Section'],
-    ['✿', '#ffd9ec', stats?.decoration_products ?? products.filter(p => p.section === 'decoration').length, 'Decoration Items'],
+    [STAT_ICONS.box, 'linear-gradient(135deg,#ff5cab,#c91872)', total, 'Total Products'],
+    [STAT_ICONS.check, 'linear-gradient(135deg,#2fce7e,#0d9e57)', stats?.active_products ?? products.filter(p => p.status === 'active').length, 'Live Products'],
+    [STAT_ICONS.folder, 'linear-gradient(135deg,#b565f0,#7c3aed)', folders.length, 'Categories'],
+    [STAT_ICONS.users, 'linear-gradient(135deg,#38b6ff,#1473d9)', stats?.customers ?? customers.length, 'Customers'],
+    [STAT_ICONS.grid, 'linear-gradient(135deg,#ffb03a,#f07d00)', stats?.product_items ?? products.filter(p => p.section !== 'decoration').length, 'Products Section'],
+    [STAT_ICONS.flower, 'linear-gradient(135deg,#ff7ac0,#e0218a)', stats?.decoration_products ?? products.filter(p => p.section === 'decoration').length, 'Decoration Items'],
   ];
+  const firstDash = !animatedOnce.has('dashboard-cards');
+  animatedOnce.add('dashboard-cards');
   $('statGrid').innerHTML = cards.map(([ic, bg, num, label], i) => `
-    <div class="stat-card" style="animation-delay:${i * 70}ms">
+    <div class="stat-card${firstDash ? '' : ' no-anim'}" style="animation-delay:${firstDash ? i * 70 : 0}ms">
       <span class="stat-ic" style="background:${bg}">${ic}</span>
-      <div><div class="stat-num" data-count="${num}">0</div><div class="stat-label">${label}</div></div>
+      <div><div class="stat-num" data-count="${num}">${firstDash ? 0 : Number(num).toLocaleString('en-IN')}</div><div class="stat-label">${label}</div></div>
     </div>`).join('');
-  document.querySelectorAll('.stat-num').forEach((el) => countUp(el, Number(el.dataset.count)));
+  if (firstDash) document.querySelectorAll('.stat-num').forEach((el) => countUp(el, Number(el.dataset.count)));
   const prodCount = products.filter(p => p.section !== 'decoration').length;
   const decoCount = products.filter(p => p.section === 'decoration').length;
   $('choiceProductsCount').textContent = prodCount + ' items';
   $('choiceDecorationCount').textContent = decoCount + ' items';
   $('lowStockCount').textContent = products.filter(p => p.status === 'active' && p.stock >= 1 && p.stock <= 5).length + ' products need attention';
   $('outStockCount').textContent = products.filter(p => p.status === 'active' && Number(p.stock) === 0).length + ' products are sold out';
+  const firstRecent = !animatedOnce.has('recent');
+  animatedOnce.add('recent');
   $('recentList').innerHTML = products.slice(0, 8).map((p, i) => `
-    <div class="row-card" style="animation-delay:${i * 55}ms">
+    <div class="row-card${firstRecent ? '' : ' no-anim'}" style="animation-delay:${firstRecent ? i * 55 : 0}ms">
       <img class="thumb" src="${esc(imgSrc(p))}" alt="" loading="lazy">
       <div class="grow"><div class="name">${esc(p.name)}</div>
       <div class="muted small">${esc(p.category)}${orderIdOf(p) ? ' · Order ID: ' + esc(orderIdOf(p)) : ''}</div></div>
       ${stockPill(p)}<span class="price">${money(p.price)}</span>
     </div>`).join('') || '<p class="muted">No products yet.</p>';
 }
-$('choiceProducts').onclick = () => { stockFilter = 0; $('prodSection').value = '1'; switchTab('products'); };
-$('choiceDecoration').onclick = () => { stockFilter = 0; $('prodSection').value = '2'; switchTab('products'); };
-$('lowStockCard').onclick = () => { stockFilter = 1; switchTab('products'); };
-$('outStockCard').onclick = () => { stockFilter = 2; switchTab('products'); };
+/* Dashboard banners: each one resets every other filter first, then
+   applies exactly its own filter, so a stale search/category/section
+   can never make a banner show the wrong list. */
+function goToProducts({ section = '0', stock = 0, label = '' } = {}) {
+  stockFilter = stock;
+  $('prodSearch').value = '';
+  $('prodSection').value = section;
+  fillCategoryFilter();
+  $('prodCategory').value = '';
+  $('prodSort').value = stock ? '4' : '0';
+  switchTab('products');
+  if (label) $('pageSub').textContent = label;
+}
+$('choiceProducts').onclick = () =>
+  goToProducts({ section: '1', stock: 0, label: 'Products section only.' });
+$('choiceDecoration').onclick = () =>
+  goToProducts({ section: '2', stock: 0, label: 'Decoration section only.' });
+$('lowStockCard').onclick = () =>
+  goToProducts({ section: '0', stock: 1, label: 'Low stock only (1-5 left), all sections.' });
+$('outStockCard').onclick = () =>
+  goToProducts({ section: '0', stock: 2, label: 'Out of stock only, all sections.' });
 $('dashAddBtn').onclick = () => openEditor(null);
 
 /* ---------------- products ---------------- */
@@ -288,10 +377,14 @@ function visibleProducts() {
 function renderProducts() {
   const vis = visibleProducts();
   $('prodCount').textContent = `${vis.length} of ${products.length} products`;
-  $('prodClearStock').classList.toggle('hidden', stockFilter === 0);
+  const anyFilter = stockFilter !== 0 || $('prodSection').value !== '0' ||
+    !!$('prodCategory').value || !!$('prodSearch').value.trim();
+  $('prodClearStock').classList.toggle('hidden', !anyFilter);
   $('productEmpty').classList.toggle('hidden', vis.length > 0);
+  const firstGrid = !animatedOnce.has('product-grid');
+  animatedOnce.add('product-grid');
   $('productGrid').innerHTML = vis.map((p, i) => `
-    <article class="product-card" style="animation-delay:${Math.min(i, 14) * 45}ms">
+    <article class="product-card${firstGrid ? '' : ' no-anim'}" style="animation-delay:${firstGrid ? Math.min(i, 14) * 45 : 0}ms">
       <div class="product-photo"><img src="${esc(imgSrc(p))}" alt="" loading="lazy">${stockPill(p)}</div>
       <div class="product-body">
         <div class="name">${esc(p.name)}</div>
@@ -312,7 +405,7 @@ function renderProducts() {
 ['prodSearch', 'prodSection', 'prodCategory', 'prodSort'].forEach((id) =>
   $(id).addEventListener('input', renderProducts));
 $('prodAddBtn').onclick = () => openEditor(null);
-$('prodClearStock').onclick = () => { stockFilter = 0; renderProducts(); };
+$('prodClearStock').onclick = () => goToProducts({ section: '0', stock: 0, label: TAB_TITLES.products[1] });
 
 async function deleteProduct(p) {
   if (!p) return;
@@ -429,11 +522,13 @@ $('editorForm').onsubmit = async (e) => {
 
 /* ---------------- folders ---------------- */
 function renderFolders() {
+  const firstFolders = !animatedOnce.has('folder-grid');
+  animatedOnce.add('folder-grid');
   $('folderGrid').innerHTML = folders.map((f, i) => {
     const count = f.total_count ?? f.product_count ??
       products.filter((p) => p.category === f.name).length;
     return `
-    <div class="folder-card" data-folder="${esc(f.name)}" style="animation-delay:${Math.min(i, 14) * 45}ms">
+    <div class="folder-card${firstFolders ? '' : ' no-anim'}" data-folder="${esc(f.name)}" style="animation-delay:${firstFolders ? Math.min(i, 14) * 45 : 0}ms">
       <img class="bg" src="${esc(folderImg(f))}" alt="" loading="lazy">
       <div class="shade"></div>
       <button class="folder-del" data-folder-delete="${f.id}" data-count="${count}">Delete</button>
@@ -537,18 +632,35 @@ function renderCustomers() {
         return `${esc(u.username || type)} (${esc(type)}) — ${u.logins} login(s)`;
       }).join('<br>');
   }
-  $('customerCount').textContent = customers.length + ' registered customers';
-  $('customerList').innerHTML = customers.map((c, i) => {
+  const q = ($('customerSearch')?.value || '').trim().toLowerCase();
+  const visible = customers.filter((c) => !q ||
+    String(c.name || '').toLowerCase().includes(q) ||
+    String(c.mobile || '').replace(/\D/g, '').includes(q.replace(/\D/g, '') || q));
+  $('customerCount').textContent = visible.length + ' of ' + customers.length + ' website customers';
+  const firstCustomers = !animatedOnce.has('customer-list');
+  animatedOnce.add('customer-list');
+  if (customersError && !customers.length) {
+    $('customerList').innerHTML = `<div class="card"><h3>Could not load website customers</h3>
+      <p class="muted">${esc(customersError)} Check internet and tap Refresh — your sign-in is saved.</p></div>`;
+    return;
+  }
+  if (!visible.length) {
+    $('customerList').innerHTML = `<div class="card"><h3>${customers.length ? 'No customer found' : 'No website customers yet'}</h3>
+      <p class="muted">${customers.length ? 'Try another name or mobile number.' :
+        'When someone signs up on a1decor.pages.dev with their mobile number, they will appear here with name, mobile and joining date.'}</p></div>`;
+    return;
+  }
+  $('customerList').innerHTML = visible.map((c, i) => {
     const initials = String(c.name || '?').split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
     const digits = String(c.mobile || '').replace(/\D/g, '');
     return `
-    <div class="row-card" style="animation-delay:${Math.min(i, 14) * 45}ms">
+    <div class="row-card${firstCustomers ? '' : ' no-anim'}" style="animation-delay:${firstCustomers ? Math.min(i, 14) * 45 : 0}ms">
       <span class="avatar">${esc(initials)}</span>
       <div class="grow"><div class="name">${esc(c.name)}</div>
-      <div class="muted small">${esc(c.mobile || '')}${c.created_at ? ' · Joined ' + esc(String(c.created_at).slice(0, 10)) : ''}</div></div>
+      <div class="muted small">${c.mobile ? '+91 ' + esc(String(c.mobile).replace(/^91(?=\d{10}$)/, '')) : ''}${c.created_at ? ' · Joined ' + esc(new Date(String(c.created_at).replace(' ', 'T') + (String(c.created_at).includes('T') ? '' : 'Z')).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })) : ''}</div></div>
       ${digits ? `<button class="btn soft shine" data-wa="${digits}">WhatsApp</button>` : ''}
     </div>`;
-  }).join('') || '<p class="muted">No customers yet.</p>';
+  }).join('');
   document.querySelectorAll('[data-wa]').forEach((b) => b.onclick = () => {
     let d = b.dataset.wa;
     if (d.length === 10) d = '91' + d;
@@ -557,6 +669,7 @@ function renderCustomers() {
 }
 $('monthThisBtn').onclick = () => { monthPeriod = 0; renderCustomers(); };
 $('monthPrevBtn').onclick = () => { monthPeriod = 1; renderCustomers(); };
+$('customerSearch').addEventListener('input', renderCustomers);
 
 /* ---------------- settings ---------------- */
 function renderSettings() {
@@ -572,7 +685,8 @@ function renderSettings() {
 }
 $('darkToggle').onclick = () => {
   const dark = document.body.classList.toggle('dark');
-  localStorage.setItem('a1_dark', dark ? '1' : '0');
+  try { localStorage.setItem('a1_dark', dark ? '1' : '0'); } catch (_) {}
+  persistSession();
   renderSettings();
   toast(dark ? 'Dark Mode on.' : 'Dark Mode off.');
 };
@@ -599,8 +713,7 @@ $('passBtn').onclick = async () => {
     });
     if (d.token) {
       token = d.token;
-      if (localStorage.getItem('a1_admin_token')) localStorage.setItem('a1_admin_token', token);
-      else sessionStorage.setItem('a1_admin_token', token);
+      await persistSession();
     }
     if (d.user) user = { ...user, ...d.user };
     $('passCurrent').value = $('passNew').value = $('passConfirm').value = '';
@@ -626,9 +739,11 @@ $('loginForm').onsubmit = async (e) => {
     });
     if (d.user?.role !== 'admin') throw new Error('This account is not an admin account.');
     token = d.token; user = d.user;
-    if ($('loginRemember').checked) localStorage.setItem('a1_admin_token', token);
-    else sessionStorage.setItem('a1_admin_token', token);
+    rememberMe = $('loginRemember').checked;
+    rememberedUsername = identifier;
+    const saved = await persistSession();
     $('loginPass').value = '';
+    if (rememberMe && !saved) toast('Signed in, but sign-in could not be saved on this PC.');
     showMain();
     toast('Welcome back, ' + displayName() + '!');
     await loadAll();
@@ -643,8 +758,7 @@ async function signOut() {
   if (!await askConfirm('Sign out?', 'Are you sure you want to sign out of the admin panel?', 'Sign Out')) return;
   try { if (!DEMO) await api('/api/auth/logout', { method: 'POST', body: '{}' }); } catch (_) {}
   token = ''; user = null; products = []; folders = []; customers = []; monthly = []; stats = null;
-  localStorage.removeItem('a1_admin_token');
-  sessionStorage.removeItem('a1_admin_token');
+  await clearPersistedSession();
   showLogin('You have been signed out.');
 }
 $('signOutBtn').onclick = signOut;
@@ -719,25 +833,54 @@ function loadDemo() {
 
 /* ---------------- boot ---------------- */
 (async function boot() {
-  if (localStorage.getItem('a1_dark') === '1') document.body.classList.add('dark');
   playSplash();
   startPetals();
   if (DEMO) {
+    if (params.get('dark') === '1' || localStorage.getItem('a1_dark') === '1') document.body.classList.add('dark');
     loadDemo();
     showMain();
     renderAll();
-    $('updateStatus').textContent = 'You are up to date (v3.2).';
+    $('updateStatus').textContent = 'You are up to date (v3.3).';
     return;
+  }
+  // Restore remembered sign-in from userData (main process).
+  let saved = null;
+  try { saved = await window.a1?.getSession?.(); } catch (_) {}
+  if (saved?.dark || localStorage.getItem('a1_dark') === '1') document.body.classList.add('dark');
+  rememberedUsername = saved?.username || '';
+  rememberMe = saved?.remember !== false;
+  if (rememberedUsername) $('loginUser').value = rememberedUsername;
+  $('loginRemember').checked = rememberMe;
+  token = saved?.token || '';
+  if (saved?.user) user = saved.user;
+  if (!token) {
+    // One-time migration from the old localStorage token.
+    try { token = localStorage.getItem('a1_admin_token') || ''; } catch (_) {}
+    if (token) { rememberMe = true; await persistSession(); }
   }
   if (token) {
     try {
       const d = await api('/api/auth/me');
-      if (d.user?.role !== 'admin') throw new Error('not admin');
+      if (d.user?.role !== 'admin') throw Object.assign(new Error('not admin'), { status: 403 });
       user = d.user;
+      await persistSession(); // refresh cached user in userData
       showMain();
       await loadAll();
       return;
-    } catch (_) { token = ''; localStorage.removeItem('a1_admin_token'); }
+    } catch (e) {
+      if (e.status === 401 || e.status === 403) {
+        token = ''; user = null;
+        await clearPersistedSession();
+      } else if (user) {
+        // Offline / server hiccup: keep the saved sign-in, open the app
+        // with the cached account instead of throwing the user out.
+        showMain();
+        toast('Could not reach the store. Your sign-in is saved; tap Refresh when online.');
+        await loadAll(true);
+        return;
+      }
+      // No cached user and cannot verify: keep token saved for next launch.
+    }
   }
   showLogin();
 })();

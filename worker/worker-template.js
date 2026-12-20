@@ -41,7 +41,8 @@ function randomToken() {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
   return b64(bytes).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
 }
-async function createSession(env, userId, days = 30) {
+const SESSION_DAYS = { customer: 365, admin: 180 };
+async function createSession(env, userId, days = SESSION_DAYS.customer) {
   const token = randomToken();
   const tokenHash = await sha256Hex(token);
   const expires = Math.floor(Date.now()/1000) + days*86400;
@@ -55,6 +56,18 @@ async function currentUser(request, env) {
   const row = await env.DB.prepare(`SELECT u.id,u.name,u.username,u.mobile,u.role,COALESCE(u.is_developer,0) AS is_developer,u.created_at,s.expires_at
     FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=?`).bind(tokenHash).first();
   if (!row || row.expires_at < Math.floor(Date.now()/1000)) return null;
+  // Sliding renewal: an active sign-in never expires under the user.
+  // When less than half the lifetime remains, extend it back to full.
+  const days = row.role === "admin" ? SESSION_DAYS.admin : SESSION_DAYS.customer;
+  const nowSec = Math.floor(Date.now()/1000);
+  if (row.expires_at - nowSec < days * 43200) {
+    const extended = nowSec + days * 86400;
+    try {
+      await env.DB.prepare("UPDATE sessions SET expires_at=? WHERE token_hash=?")
+        .bind(extended, tokenHash).run();
+      row.expires_at = extended;
+    } catch (_) { /* renewal is best-effort, session still valid */ }
+  }
   return row;
 }
 async function requireAdmin(request, env) {
@@ -189,7 +202,7 @@ async function handleApi(request, env, url) {
     const { hash, salt } = await hashPassword(password);
     const inserted = await env.DB.prepare("INSERT INTO users(name,mobile,password_hash,password_salt,role) VALUES(?,?,?,?,'customer') RETURNING id,name,username,mobile,role,created_at")
       .bind(name,mobile,hash,salt).first();
-    const token = await createSession(env, inserted.id, 30);
+    const token = await createSession(env, inserted.id, SESSION_DAYS.customer);
     return json({ ok:true, token, user: publicUser(inserted) }, 201);
   }
   if (path === "/api/auth/login" && request.method === "POST") {
@@ -212,7 +225,7 @@ async function handleApi(request, env, url) {
     if (!timingSafeEqual(hash, user.password_hash)) return json({ok:false,error:"Invalid mobile/username or password"},401);
     await clearLoginRate(env, rateKey);
     if (user.role === "admin") await recordAdminLogin(env, user);
-    const token = await createSession(env, user.id, user.role === "admin" ? 7 : 30);
+    const token = await createSession(env, user.id, user.role === "admin" ? SESSION_DAYS.admin : SESSION_DAYS.customer);
     return json({ ok:true, token, user: publicUser(user) });
   }
   if (path === "/api/auth/me" && request.method === "GET") {
@@ -257,7 +270,7 @@ async function handleApi(request, env, url) {
     const fresh = await hashPassword(next);
     await env.DB.prepare("UPDATE users SET password_hash=?,password_salt=? WHERE id=?").bind(fresh.hash,fresh.salt,user.id).run();
     await env.DB.prepare("DELETE FROM sessions WHERE user_id=?").bind(user.id).run();
-    const token = await createSession(env, user.id, user.role === "admin" ? 7 : 30);
+    const token = await createSession(env, user.id, user.role === "admin" ? SESSION_DAYS.admin : SESSION_DAYS.customer);
     return json({ok:true,token,user:publicUser(user)});
   }
 

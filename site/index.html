@@ -281,6 +281,8 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const money=n=>"₹"+Number(n||0).toLocaleString("en-IN");
 let token=localStorage.getItem("a1_token")||"",user=null,pendingCartProductId=null,pendingWhatsAppOrder=null;
+try{user=token?JSON.parse(localStorage.getItem("a1_user")||"null"):null}catch(e){user=null}
+function saveSession(){try{if(token){localStorage.setItem("a1_token",token);if(user)localStorage.setItem("a1_user",JSON.stringify(user))}else{localStorage.removeItem("a1_token");localStorage.removeItem("a1_user")}}catch(e){}}
 let products=[],categories=[],activeCategory="All",searchText="",sortMode="new",visibleCount=24,activeSection="product";
 let cart=JSON.parse(localStorage.getItem("a1_cart")||"[]");
 function toast(message){const t=$("toast");t.textContent=message;t.classList.add("show");clearTimeout(t._timer);t._timer=setTimeout(()=>t.classList.remove("show"),2800)}
@@ -373,7 +375,7 @@ function renderCart(){
 }
 function openCart(){renderCart();$("cartDrawer").classList.add("open")}
 function closeCart(){$("cartDrawer").classList.remove("open")}
-async function loadUser(){if(!token){user=null;renderAccount();return}try{const d=await api("/api/auth/me");user=d.user}catch(e){token="";localStorage.removeItem("a1_token");user=null}renderAccount()}
+async function loadUser(){renderAccount();if(!token){user=null;renderAccount();return}try{const d=await api("/api/auth/me");user=d.user;saveSession()}catch(e){if(e.status===401||e.status===403){token="";user=null;saveSession()}/* network/server error: keep the saved sign-in, stay signed in */}renderAccount()}
 function renderAccount(){$("accountBtn").textContent=user?("Hi, "+String(user.name||"Account").split(" ")[0]):"Sign In"}
 function authMessage(message){return message?'<div class="note">'+message+"</div>":""}
 function openAuth(mode="mobile",message="",mobile=""){
@@ -407,7 +409,7 @@ function openAuth(mode="mobile",message="",mobile=""){
   };
 }
 function completeAuth(d,successMessage){
-  token=d.token;user=d.user;localStorage.setItem("a1_token",token);
+  token=d.token;user=d.user;saveSession();
   closeAuth();renderAccount();
   const pendingId=pendingCartProductId;pendingCartProductId=null;
   const pendingOrder=pendingWhatsAppOrder;pendingWhatsAppOrder=null;
@@ -423,13 +425,13 @@ function completeAuth(d,successMessage){
 function showAccount(){
   $("authModal").classList.add("open");$("authTitle").textContent="My Account";
   $("authBody").innerHTML='<div class="form"><div class="note"><b>'+esc(user.name)+'</b><br>Mobile: '+esc(user.mobile||"")+'<br>Account type: '+esc(user.role)+'</div><button class="btn btn-light" id="changePassBtn">Change Password</button><button class="btn btn-maroon" id="logoutBtn">Sign Out</button></div>';
-  $("logoutBtn").onclick=async()=>{try{await api("/api/auth/logout",{method:"POST",body:"{}"})}catch(e){}token="";user=null;localStorage.removeItem("a1_token");renderAccount();closeAuth();toast("You have been signed out.")};
+  $("logoutBtn").onclick=async()=>{try{await api("/api/auth/logout",{method:"POST",body:"{}"})}catch(e){}token="";user=null;saveSession();renderAccount();closeAuth();toast("You have been signed out.")};
   $("changePassBtn").onclick=renderChangePassword;
 }
 function renderChangePassword(){
   $("authBody").innerHTML='<form class="form" id="cpForm"><div class="field"><label>Current Password</label><input name="current" type="password" autocomplete="current-password" required></div><div class="field"><label>New Password</label><input name="next" type="password" autocomplete="new-password" minlength="6" required></div><div class="error" id="authError"></div><button class="btn btn-maroon">Update Password</button></form>';
   $("cpForm").onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target);
-    try{const d=await api("/api/auth/change-password",{method:"POST",body:JSON.stringify({current_password:f.get("current"),new_password:f.get("next")})});token=d.token;localStorage.setItem("a1_token",token);toast("Your password has been updated.");showAccount()}
+    try{const d=await api("/api/auth/change-password",{method:"POST",body:JSON.stringify({current_password:f.get("current"),new_password:f.get("next")})});token=d.token;if(d.user)user=d.user;saveSession();toast("Your password has been updated.");showAccount()}
     catch(err){$("authError").textContent=err.message}};
 }
 function closeAuth(){$("authModal").classList.remove("open");document.body.classList.remove("auth-open")}

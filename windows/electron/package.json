@@ -3,7 +3,7 @@
   "build": {
     "appId": "com.a1decoration.admin",
     "asar": true,
-    "compression": "normal",
+    "compression": "maximum",
     "files": [
       "main.js",
       "updater.js",
@@ -46,5 +46,5 @@
     "dist": "electron-builder --win portable --x64",
     "start": "electron ."
   },
-  "version": "3.2.0"
+  "version": "3.3.0"
 }

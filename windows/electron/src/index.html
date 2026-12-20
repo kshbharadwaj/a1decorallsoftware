@@ -59,11 +59,11 @@
       <div><strong>A1 Gifts &amp; Decor</strong><span>Admin Panel</span></div>
     </div>
     <nav id="nav">
-      <button data-tab="dashboard" class="nav-btn active"><span class="nav-ic">▦</span>Dashboard</button>
-      <button data-tab="products" class="nav-btn"><span class="nav-ic">▣</span>Products</button>
-      <button data-tab="folders" class="nav-btn"><span class="nav-ic">▤</span>Folders</button>
-      <button data-tab="customers" class="nav-btn"><span class="nav-ic">☺</span>Customers</button>
-      <button data-tab="settings" class="nav-btn"><span class="nav-ic">⚙</span>Settings</button>
+      <button data-tab="dashboard" class="nav-btn active"><span class="nav-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg></span>Dashboard</button>
+      <button data-tab="products" class="nav-btn"><span class="nav-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3 8l9 5 9-5"/><path d="M12 13v8"/></svg></span>Products</button>
+      <button data-tab="folders" class="nav-btn"><span class="nav-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span>Folders</button>
+      <button data-tab="customers" class="nav-btn"><span class="nav-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><path d="M16 5.2a3.5 3.5 0 0 1 0 6.1"/><path d="M17.5 14.8c2.1.7 3.5 2.6 3.5 5.2"/></svg></span>Customers</button>
+      <button data-tab="settings" class="nav-btn"><span class="nav-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg></span>Settings</button>
       <span id="navIndicator"></span>
     </nav>
     <img class="side-mascot floaty" src="../assets/mascot/welcome.png" alt="">
@@ -163,7 +163,12 @@
         <h4 id="monthHeading" class="month-heading"></h4>
         <div id="monthDetails" class="month-details"></div>
       </div>
-      <h4 class="section-label" id="customerCount"></h4>
+      <h4 class="section-label">Website Customers</h4>
+      <p class="muted small" style="margin:-6px 0 14px">People who signed up on a1decor.pages.dev — name, mobile number and joining date.</p>
+      <div class="toolbar-row" style="margin-top:0">
+        <input id="customerSearch" type="search" placeholder="Search customer name or mobile number..." style="max-width:460px">
+        <span id="customerCount" class="muted"></span>
+      </div>
       <div id="customerList" class="row-list"></div>
     </div>
 
@@ -210,7 +215,7 @@
         <button id="updateBtn" class="btn primary shine">↻ Check for Updates</button>
       </div>
       <p id="updateStatus" class="update-status">Updates are checked automatically on startup.</p>
-      <p id="versionText" class="muted small">A1 Gifts &amp; Decor v3.2 (Premium Windows)</p>
+      <p id="versionText" class="muted small">A1 Gifts &amp; Decor v3.3 (Premium Windows)</p>
     </div>
   </main>
 </section>
