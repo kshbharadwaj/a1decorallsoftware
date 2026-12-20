@@ -39,15 +39,15 @@ textarea{min-height:76px;resize:vertical}
 .btn-ghost{background:#fff;color:var(--pink-dark);border:1.5px solid var(--line)}
 .btn:active{transform:scale(.98)}.btn[disabled]{opacity:.55}
 #cancelEdit{display:none;width:100%;margin-top:10px}
-.sheet{margin-top:18px;background:linear-gradient(180deg,#ffd9e9 0,#fff0f6 190px,#ffffff 190px);border:1px solid var(--line);border-radius:28px;overflow:hidden;box-shadow:0 18px 44px rgba(173,20,87,.13)}
-.cover{padding:30px 22px 22px;text-align:center}
-.cover img{width:86px;height:86px;border-radius:24px;object-fit:cover;box-shadow:0 10px 24px rgba(173,20,87,.25)}
+.sheet{margin-top:18px;background:radial-gradient(circle,#f8bbd0 1.3px,transparent 1.4px) 0 0/26px 26px,linear-gradient(180deg,#fff0f6,#fff7fa 55%,#ffeef5);border:1.5px solid #e9c46a;border-radius:28px;overflow:hidden;box-shadow:0 18px 44px rgba(173,20,87,.16)}
+.cover{position:relative;overflow:hidden;padding:36px 22px 28px;text-align:center;color:#fff;background:linear-gradient(155deg,#880e4f 0,#ad1457 38%,#e91e63 72%,#f06292 100%)}.cover::before{content:"";position:absolute;width:280px;height:280px;border-radius:50%;background:rgba(255,255,255,.13);top:-150px;right:-90px;box-shadow:0 0 0 26px rgba(255,213,79,.16),0 0 0 58px rgba(255,255,255,.07)}.cover::after{content:"";position:absolute;width:210px;height:210px;border-radius:50%;background:rgba(255,213,79,.16);bottom:-130px;left:-70px;box-shadow:0 0 0 22px rgba(255,255,255,.10)}.cover>*{position:relative;z-index:1}
+.cover img{width:96px;height:96px;border-radius:26px;object-fit:cover;background:#fff;padding:4px;box-shadow:0 14px 30px rgba(0,0,0,.28)}
 .cover h2{font-size:32px;margin:14px 0 2px;letter-spacing:-.03em}
-.cover .cat{font-size:19px;font-weight:800;color:var(--pink-dark)}
-.cover .meta{color:var(--muted);font-size:14px;margin-top:8px;line-height:1.6}
+.cover .cat{font-size:20px;font-weight:800;color:#ffd54f;letter-spacing:.02em}
+.cover .meta{color:rgba(255,255,255,.92);font-size:14px;margin-top:8px;line-height:1.6}
 .items{display:grid;grid-template-columns:1fr 1fr;gap:14px;padding:18px}
 @media(max-width:560px){.items{gap:10px;padding:12px}.cover h2{font-size:27px}}
-.card{background:#fff;border:1px solid #f7d7e5;border-radius:20px;overflow:hidden;box-shadow:0 8px 20px rgba(173,20,87,.08);display:flex;flex-direction:column}
+.card{background:#fff;border:1px solid #f0d9a8;border-radius:20px;overflow:hidden;box-shadow:0 12px 26px rgba(173,20,87,.16);display:flex;flex-direction:column}
 .card .media{position:relative;aspect-ratio:1/1;background:linear-gradient(160deg,#fff0f6,#ffe0ee);overflow:hidden}.card .media .blur-bg{position:absolute;inset:-18px;background-size:cover;background-position:center;filter:blur(22px) saturate(1.15);opacity:.55;transform:scale(1.08)}.card .media::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(255,255,255,.10),rgba(255,255,255,0) 40%,rgba(173,20,87,.06));pointer-events:none}
 .card .media img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:center;display:block;padding:8px;filter:drop-shadow(0 10px 18px rgba(173,20,87,.20))}
 .no-photo{height:100%;display:flex;align-items:center;justify-content:center;color:#d48cab;font-weight:700;font-size:14px;text-align:center;padding:12px}
@@ -61,8 +61,8 @@ textarea{min-height:76px;resize:vertical}
 .card-actions button.danger{color:#c62828}
 .empty{grid-column:1/-1;text-align:center;padding:44px 20px;color:var(--muted);line-height:1.6}
 .empty b{color:var(--pink-dark);font-size:17px}
-.sheet-foot{padding:16px 20px 22px;text-align:center;color:var(--muted);font-size:13.5px;line-height:1.7;border-top:1px dashed var(--line)}
-.sheet-foot b{color:var(--pink-dark)}
+.sheet-foot{padding:18px 20px 22px;text-align:center;color:rgba(255,255,255,.94);font-size:13.5px;line-height:1.7;background:linear-gradient(120deg,#880e4f,#ad1457 55%,#e91e63)}
+.sheet-foot b{color:#ffd54f}
 .action-bar{position:fixed;left:0;right:0;bottom:0;z-index:20;background:rgba(255,247,250,.96);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-top:1px solid var(--line);padding:10px 14px calc(10px + env(safe-area-inset-bottom))}
 .action-bar .inner{max-width:980px;margin:0 auto;display:flex;gap:10px}
 .action-bar .btn{flex:1;margin:0}
@@ -341,56 +341,142 @@ function framePhoto(dataUrl){
 }
 async function buildPdf(){
   if(!window.jspdf) throw new Error("PDF maker could not load. Check internet and try again.");
-  const doc=new window.jspdf.jsPDF({unit:"mm",format:"a4"});
-  const W=210,H=297,M=14,pink=[233,30,99],dark=[173,20,87],ink=[43,16,32],grey=[122,90,107];
+  const doc=new window.jspdf.jsPDF({unit:"mm",format:"a4",compress:true});
+  const W=210,H=297,M=14;
+  const pink=[233,30,99],deep=[173,20,87],wine=[136,14,79],ink=[43,16,32],
+        grey=[122,90,107],gold=[212,175,55],goldSoft=[255,213,79],blush=[255,240,246];
   const date=new Date().toLocaleDateString("en-IN",{day:"numeric",month:"long",year:"numeric"});
-  const list=items(); let page=0;
-  function footer(){
-    page++;
-    doc.setFont("helvetica","normal"); doc.setFontSize(9); doc.setTextColor(grey[0],grey[1],grey[2]);
-    doc.text("A1 Gifts & Decor · Khatima · Email: [email to be added] · Phone: [phone to be added]",W/2,H-12,{align:"center"});
-    doc.text("Page "+page,W/2,H-7,{align:"center"});
+  const list=items(); let page=1;
+  function fill(c){ doc.setFillColor(c[0],c[1],c[2]); }
+  function stroke(c){ doc.setDrawColor(c[0],c[1],c[2]); }
+  function text(c){ doc.setTextColor(c[0],c[1],c[2]); }
+  function alpha(v,fn){
+    try{ doc.saveGraphicsState(); doc.setGState(new doc.GState({opacity:v})); fn(); doc.restoreGraphicsState(); }
+    catch(e){ fn(); }
+  }
+  function lerp(a,b,t){ return [0,1,2].map(function(i){ return Math.round(a[i]+(b[i]-a[i])*t); }); }
+  function gradientBand(y,h,c1,c2){
+    const steps=28, sh=h/steps;
+    for(let i=0;i<steps;i++){ fill(lerp(c1,c2,i/(steps-1))); doc.rect(0,y+i*sh,W,sh+0.3,"F"); }
+  }
+  function decoCircles(){
+    alpha(0.16,function(){ fill([255,255,255]); doc.circle(W-8,16,30,"F"); });
+    alpha(0.12,function(){ fill(goldSoft); doc.circle(W-8,16,21,"F"); });
+    alpha(0.14,function(){ fill([255,255,255]); doc.circle(4,H-20,24,"F"); });
+    alpha(0.10,function(){ fill(goldSoft); doc.circle(4,H-20,15,"F"); });
+  }
+  function confetti(seed,y0,y1){
+    let n=seed;
+    function rnd(){ n=(n*1103515245+12345)%2147483648; return n/2147483648; }
+    const cols=[goldSoft,[255,255,255],[248,187,208]];
+    for(let i=0;i<46;i++){
+      const x=6+rnd()*(W-12), y=y0+rnd()*(y1-y0), r=0.55+rnd()*1.05;
+      alpha(0.5,function(){ fill(cols[i%3]); doc.circle(x,y,r,"F"); });
+    }
+  }
+  function goldFrame(){
+    stroke(gold); doc.setLineWidth(0.55); doc.roundedRect(5.5,5.5,W-11,H-11,4,4,"S");
+    stroke([244,143,177]); doc.setLineWidth(0.25); doc.roundedRect(7.2,7.2,W-14.4,H-14.4,3.4,3.4,"S");
+  }
+  function pageBackground(){
+    fill([255,247,250]); doc.rect(0,0,W,H,"F");
+    alpha(0.5,function(){ fill([255,224,238]); doc.circle(W+18,120,52,"F"); });
+    alpha(0.45,function(){ fill([255,236,244]); doc.circle(-20,215,48,"F"); });
+    alpha(0.35,function(){ fill([255,243,214]); doc.circle(W-24,H-52,30,"F"); });
+    confetti(987654,40,H-26);
+    goldFrame();
+  }
+  function coverPage(){
+    gradientBand(0,H,wine,pink);
+    alpha(0.16,function(){ fill([255,255,255]); doc.circle(W-14,34,52,"F"); });
+    alpha(0.13,function(){ fill(goldSoft); doc.circle(W-14,34,37,"F"); });
+    alpha(0.15,function(){ fill([255,255,255]); doc.circle(10,H-36,44,"F"); });
+    alpha(0.12,function(){ fill(goldSoft); doc.circle(10,H-36,30,"F"); });
+    confetti(123456,16,H-16);
+    stroke(gold); doc.setLineWidth(0.7); doc.roundedRect(7,7,W-14,H-14,5,5,"S");
+    stroke([255,255,255]); doc.setLineWidth(0.3); doc.roundedRect(9.4,9.4,W-18.8,H-18.8,4.4,4.4,"S");
+    // Logo in a white squircle card with soft shadow
+    alpha(0.28,function(){ fill([60,0,30]); doc.roundedRect(W/2-27,47,56,56,9,9,"F"); });
+    fill([255,255,255]); doc.roundedRect(W/2-28,44,56,56,9,9,"F");
+    try{ doc.addImage(LOGO_SRC,"PNG",W/2-25,47,50,50); }catch(e){}
+    text([255,255,255]); doc.setFont("helvetica","bold"); doc.setFontSize(31);
+    doc.text("A1 Gifts & Decor",W/2,122,{align:"center"});
+    stroke(goldSoft); doc.setLineWidth(0.8); doc.line(W/2-26,128,W/2+26,128);
+    text(goldSoft); doc.setFontSize(20);
+    doc.text(catalogueTitle(),W/2,140,{align:"center"});
+    text([255,255,255]); doc.setFont("helvetica","normal"); doc.setFontSize(13);
+    doc.text("Khatima, Uttarakhand",W/2,152,{align:"center"});
+    doc.setFontSize(11.5);
+    doc.text(date,W/2,160,{align:"center"});
+    alpha(0.9,function(){ fill([255,255,255]); doc.roundedRect(38,176,W-76,24,5,5,"F"); });
+    text(deep); doc.setFont("helvetica","bold"); doc.setFontSize(11);
+    doc.text("Email: [email to be added]",W/2,185,{align:"center"});
+    doc.text("Phone: [phone to be added]",W/2,192.5,{align:"center"});
+    text([255,255,255]); doc.setFont("helvetica","normal"); doc.setFontSize(12);
+    doc.text("To order, send the Order ID on WhatsApp.",W/2,H-30,{align:"center"});
+    text(goldSoft); doc.setFont("helvetica","bold"); doc.setFontSize(10.5);
+    doc.text("G I F T S   ·   S T A T I O N E R Y   ·   D E C O R",W/2,H-21,{align:"center"});
   }
   function header(){
-    doc.setFillColor(255,217,233); doc.rect(0,0,W,34,"F");
-    try{ doc.addImage(LOGO_SRC,"PNG",M,6,22,22); }catch(e){}
-    doc.setTextColor(ink[0],ink[1],ink[2]); doc.setFont("helvetica","bold"); doc.setFontSize(19);
+    gradientBand(0,33,wine,pink);
+    decoCircles();
+    fill([255,255,255]); doc.roundedRect(M,5.5,22,22,4,4,"F");
+    try{ doc.addImage(LOGO_SRC,"PNG",M+1.5,7,19,19); }catch(e){}
+    text([255,255,255]); doc.setFont("helvetica","bold"); doc.setFontSize(19);
     doc.text("A1 Gifts & Decor",M+27,15);
-    doc.setTextColor(dark[0],dark[1],dark[2]); doc.setFontSize(13);
-    doc.text(catalogueTitle()+"  ·  "+date,M+27,23);
-    doc.setFont("helvetica","normal"); doc.setFontSize(10); doc.setTextColor(grey[0],grey[1],grey[2]);
-    doc.text("Khatima, Uttarakhand — to order, send the Order ID on WhatsApp.",M+27,29);
+    text(goldSoft); doc.setFontSize(12.5);
+    doc.text(catalogueTitle()+"  ·  "+date,M+27,22.5);
+    text([255,255,255]); doc.setFont("helvetica","normal"); doc.setFontSize(9.5);
+    doc.text("Khatima, Uttarakhand — to order, send the Order ID on WhatsApp.",M+27,28.5);
+    fill(gold); doc.rect(0,33,W,1.1,"F");
   }
-  const cols=2,rows=2,gap=6,top=40;
-  const cardW=(W-2*M-gap)/cols, cardH=(H-top-18-(rows-1)*gap)/rows;
+  function footer(){
+    page++;
+    gradientBand(H-15,15,deep,wine);
+    fill(gold); doc.rect(0,H-15,W,0.9,"F");
+    text([255,255,255]); doc.setFont("helvetica","bold"); doc.setFontSize(9);
+    doc.text("A1 Gifts & Decor · Khatima",M,H-6);
+    doc.setFont("helvetica","normal"); doc.setFontSize(8.5);
+    doc.text("Email: [email to be added] · Phone: [phone to be added]",W/2+8,H-6,{align:"center"});
+    text(goldSoft); doc.setFont("helvetica","bold"); doc.setFontSize(9);
+    doc.text("Page "+page,W-M,H-6,{align:"right"});
+  }
+  coverPage();
+  doc.addPage();
+  const cols=2,rows=2,gap=6,top=39;
+  const cardW=(W-2*M-gap)/cols, cardH=(H-top-21-(rows-1)*gap)/rows;
   for(let idx=0; idx<list.length; idx++){ const it=list[idx];
     const pos=idx%(cols*rows);
-    if(pos===0){ if(idx>0){ footer(); doc.addPage(); } header(); }
+    if(pos===0){ if(idx>0){ footer(); doc.addPage(); } pageBackground(); header(); }
     const col=pos%cols,row=Math.floor(pos/cols);
     const x=M+col*(cardW+gap),y=top+row*(cardH+gap);
-    doc.setFillColor(255,255,255); doc.setDrawColor(243,198,218);
-    doc.roundedRect(x,y,cardW,cardH,4,4,"FD");
+    alpha(0.35,function(){ fill([216,150,180]); doc.roundedRect(x+1.4,y+1.8,cardW,cardH,5,5,"F"); });
+    fill([255,255,255]); stroke([240,217,168]); doc.setLineWidth(0.4);
+    doc.roundedRect(x,y,cardW,cardH,5,5,"FD");
     const imgW=cardW-8,imgH=imgW,img=it.img;
     if(img){ try{ const framed=await framePhoto(img);
       doc.addImage(framed,"JPEG",x+4,y+3,imgW,imgH,undefined,"FAST"); }catch(e){} }
     else{
-      doc.setFillColor(255,240,246); doc.roundedRect(x+4,y+3,imgW,imgH,3,3,"F");
-      doc.setTextColor(dark[0],dark[1],dark[2]); doc.setFont("helvetica","bold"); doc.setFontSize(12);
+      fill(blush); doc.roundedRect(x+4,y+3,imgW,imgH,3,3,"F");
+      text(deep); doc.setFont("helvetica","bold"); doc.setFontSize(12);
       doc.text("A1 Gifts & Decor",x+cardW/2,y+imgH/2,{align:"center"});
     }
-    let ty=y+imgH+9;
-    doc.setTextColor(ink[0],ink[1],ink[2]); doc.setFont("helvetica","bold"); doc.setFontSize(12.5);
+    let ty=y+imgH+9.5;
+    text(ink); doc.setFont("helvetica","bold"); doc.setFontSize(12.5);
     doc.splitTextToSize(it.name||"",cardW-8).slice(0,2).forEach(function(l){ doc.text(l,x+4,ty); ty+=5; });
     if(money(it.price)){
-      doc.setTextColor(dark[0],dark[1],dark[2]); doc.setFontSize(13);
-      doc.text(money(it.price),x+4,ty+1); ty+=6;
+      const pw=doc.getTextWidth(money(it.price))+9;
+      fill([255,240,246]); stroke([248,187,208]); doc.setLineWidth(0.3);
+      doc.roundedRect(x+4,ty-4.6,pw,7.4,3.7,3.7,"FD");
+      text(deep); doc.setFontSize(12.5);
+      doc.text(money(it.price),x+8.5,ty+0.6); ty+=6.5;
     }
     if(it.orderId){
-      doc.setTextColor(grey[0],grey[1],grey[2]); doc.setFont("helvetica","bold"); doc.setFontSize(9.5);
+      text(grey); doc.setFont("helvetica","bold"); doc.setFontSize(9.5);
       doc.text("Order ID: "+it.orderId,x+4,ty); ty+=4.5;
     }
     if(it.details){
-      doc.setTextColor(92,67,80); doc.setFont("helvetica","normal"); doc.setFontSize(9.5);
+      text([92,67,80]); doc.setFont("helvetica","normal"); doc.setFontSize(9.5);
       doc.splitTextToSize(it.details,cardW-8).slice(0,2).forEach(function(l){ doc.text(l,x+4,ty); ty+=4; });
     }
   }
