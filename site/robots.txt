@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /PDF
+Disallow: /pdf
+Disallow: /order
+Disallow: /api/
+
+Sitemap: https://a1decor.pages.dev/sitemap.xml
