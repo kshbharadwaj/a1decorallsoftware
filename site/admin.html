@@ -691,7 +691,17 @@ body.dark .order-card{background:#2a1622;border-color:#4a2940}
   }catch(e){}
 })();
 </script>
-<link rel="manifest" href="/admin-manifest.json"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="A1 Admin"><link rel="apple-touch-icon" href="/favicon.svg"></head>
+<link rel="manifest" href="/admin-manifest.json"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="A1 Admin"><link rel="apple-touch-icon" href="/favicon.svg">
+<style id="ios-admin-pro">
+html,body{height:100%;overscroll-behavior-y:none}
+body{min-height:100dvh;-webkit-overflow-scrolling:touch}
+header,.topbar,.appbar{padding-top:env(safe-area-inset-top)}
+nav,.bottom-nav,.tabbar{padding-bottom:env(safe-area-inset-bottom)}
+button,input,select,textarea{font-size:16px!important;min-height:44px}
+a,button{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+img{max-width:100%;height:auto}
+</style>
+</head>
 <body>
 <section id="loginView" class="login-shell">
 <div class="login-hero">
