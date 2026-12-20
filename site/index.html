@@ -201,6 +201,7 @@ footer p,footer a{color:#ffe6f2}
 .section-empty{grid-column:1/-1;text-align:center;background:linear-gradient(160deg,#fff,#ffe7f2);border:1.5px dashed #ff9ecb;border-radius:26px;padding:44px 22px;color:#9b4a73}
 .section-empty h3{color:#8f0f56;font-size:26px;margin:0 0 8px}
 .section-empty p{max-width:520px;margin:0 auto 18px;line-height:1.55}
+.order-share-photos{display:flex;gap:10px;overflow-x:auto;padding:4px 2px 10px}.order-share-photos img{width:92px;height:92px;flex:0 0 auto;object-fit:cover;border-radius:20px;border:1px solid #f3c9dd;box-shadow:0 10px 24px rgba(80,20,50,.12)}.order-share-list{display:grid;gap:8px;margin:6px 0 14px}.order-share-item{display:flex;justify-content:space-between;gap:14px;background:#fff3f8;border:1px solid #f6d7e5;border-radius:18px;padding:11px 14px;font-size:13.5px}.order-share-item b{color:#8f0f56}.order-share-actions{display:grid;gap:10px;margin-top:16px}.order-share-actions .btn{width:100%;min-height:50px}.order-share-note{min-height:20px}
 </style>
 </head>
 <body>
@@ -272,6 +273,11 @@ footer p,footer a{color:#ffe6f2}
   <div id="authBody" style="margin-top:16px"></div>
 </div></div>
 
+<div class="modal" id="orderShareModal"><div class="backdrop" data-close-order-share></div><div class="modal-card" style="width:min(560px,94vw)">
+  <div class="panel-head"><h2>Send Order with Photo</h2><button class="close" data-close-order-share aria-label="Close order">&times;</button></div>
+  <div id="orderShareBody" style="margin-top:16px"></div>
+</div></div>
+
 <div class="toast" id="toast"></div>
 <script>
 const WA="916396123180";
@@ -329,22 +335,121 @@ function renderProducts(){
   $("loadMoreBtn").textContent="Load More Products ("+(arr.length-visibleCount)+" remaining)";
 }
 function findProduct(id){return products.find(p=>p.id===id)||cart.find(p=>p.id===id)}
-function whatsappOrderUrl(items){
+function whatsappOrderMessage(items,includePhotoLinks){
   const lines=items.map((x,i)=>{
     let line=(i+1)+". "+x.name+"\n   Order ID: "+orderId(x)+"\n   Category: "+x.category+"\n   Quantity: "+x.qty;
     if(x.price&&Number(x.price)>0)line+="\n   Price: "+money(x.price)+" each";
+    const photo=imageSrc(x);
+    if(includePhotoLinks&&photo)line+="\n   Photo: "+photo;
     return line;
   }).join("\n\n");
   const allPriced=items.length&&items.every(x=>x.price&&Number(x.price)>0);
   const total=allPriced?"\n\nTotal: "+money(items.reduce((s,x)=>s+x.price*x.qty,0)):"";
   const account=user?("\n\nName: "+user.name+"\nMobile: "+user.mobile):"";
-  const msg="Hello A1 Gifts & Decor, I would like to order the following items:\n\n"+lines+total+account+"\n\nPlease confirm availability and delivery or pickup details.";
-  return "https://wa.me/"+WA+"?text="+encodeURIComponent(msg);
+  return "Hello A1 Gifts & Decor, I would like to order the following items:\n\n"+lines+total+account+"\n\nPlease confirm availability and delivery or pickup details.";
 }
+function whatsappOrderUrl(items){
+  return "https://wa.me/"+WA+"?text="+encodeURIComponent(whatsappOrderMessage(items,true));
+}
+let orderShareState=null;
+async function productPhotoFile(item){
+  const src=imageSrc(item);
+  if(!src)throw new Error("No photo");
+  const response=await fetch(src);
+  if(!response.ok)throw new Error("Photo could not be loaded");
+  const blob=await response.blob();
+  const safeName=String(orderId(item)||item.name||"product").replace(/[^a-z0-9-_]+/gi,"-").replace(/^-+|-+$/g,"")||"product";
+  try{
+    const bitmap=await createImageBitmap(blob);
+    const scale=Math.min(1,1200/Math.max(bitmap.width,bitmap.height));
+    const canvas=document.createElement("canvas");
+    canvas.width=Math.max(1,Math.round(bitmap.width*scale));
+    canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+    const ctx=canvas.getContext("2d");
+    ctx.fillStyle="#ffffff";ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
+    if(bitmap.close)bitmap.close();
+    const jpeg=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",0.86));
+    if(jpeg)return new File([jpeg],safeName+".jpg",{type:"image/jpeg"});
+  }catch(e){/* fall through to original file below */}
+  if(/^image\/(jpeg|png|webp)$/.test(blob.type)){
+    const ext=blob.type.split("/")[1].replace("jpeg","jpg");
+    return new File([blob],safeName+"."+ext,{type:blob.type});
+  }
+  throw new Error("Photo format is not supported for sharing");
+}
+async function prepareOrderPhotos(items){
+  const unique=[];const seen=new Set();
+  for(const item of items){if(!seen.has(item.id)){seen.add(item.id);unique.push(item)}}
+  const selected=unique.slice(0,10);
+  const results=await Promise.allSettled(selected.map(productPhotoFile));
+  return results.filter(r=>r.status==="fulfilled").map(r=>r.value);
+}
+function canShareOrderFiles(files){
+  return !!(files.length&&navigator.share&&navigator.canShare&&navigator.canShare({files:files}));
+}
+function openOrderShare(items){
+  if(!items||!items.length)return;
+  closeProduct();closeCart();
+  orderShareState={items:items,files:[],ready:false};
+  const photos=items.filter(x=>imageSrc(x)).slice(0,10);
+  $("orderShareBody").innerHTML=
+    (photos.length?'<div class="order-share-photos">'+photos.map(x=>'<img src="'+esc(imageSrc(x))+'" alt="'+esc(x.name)+'">').join("")+"</div>":"")+
+    '<div class="order-share-list">'+items.map(x=>'<div class="order-share-item"><span><b>'+esc(x.name)+'</b><br>Order ID: '+esc(orderId(x))+' &bull; Qty '+x.qty+'</span>'+(x.price>0?"<b>"+money(x.price*x.qty)+"</b>":"")+"</div>").join("")+"</div>"+
+    '<p class="sub">Your product photo and order details will go together. On the next screen, choose <b>WhatsApp</b>, then choose <b>A1 Gifts &amp; Decor</b>.</p>'+
+    '<div class="order-share-actions"><button class="btn btn-wa" id="shareOrderPhotoBtn" disabled>Preparing photo...</button>'+
+    '<button class="btn btn-light" id="sendOrderTextBtn">Send on WhatsApp without photo</button></div>'+
+    '<p class="sub order-share-note" id="orderShareNote" style="margin-top:12px"></p>';
+  $("orderShareModal").classList.add("open");
+  $("sendOrderTextBtn").onclick=sendOrderWithoutPhoto;
+  $("shareOrderPhotoBtn").onclick=shareOrderWithPhoto;
+  prepareOrderPhotos(items).then(files=>{
+    if(!orderShareState||orderShareState.items!==items)return;
+    orderShareState.files=files;orderShareState.ready=true;
+    const btn=$("shareOrderPhotoBtn");if(!btn)return;
+    btn.disabled=false;
+    if(canShareOrderFiles(files)){
+      btn.textContent=files.length>1?"Share Photos + Order on WhatsApp":"Share Photo + Order on WhatsApp";
+    }else{
+      btn.textContent="Send Order on WhatsApp (photo link included)";
+      $("orderShareNote").textContent="Photo sharing is not supported on this device, so the order message will include a direct photo link for the store.";
+    }
+  }).catch(()=>{
+    if(!orderShareState||orderShareState.items!==items)return;
+    orderShareState.ready=true;
+    const btn=$("shareOrderPhotoBtn");if(!btn)return;
+    btn.disabled=false;btn.textContent="Send Order on WhatsApp (photo link included)";
+    $("orderShareNote").textContent="The photo could not be attached here, so the order message will include a direct photo link for the store.";
+  });
+}
+async function shareOrderWithPhoto(){
+  if(!orderShareState)return;
+  const items=orderShareState.items,files=orderShareState.files;
+  if(!canShareOrderFiles(files)){sendOrderWithoutPhoto();return}
+  const extraItems=items.slice(files.length);
+  let text=whatsappOrderMessage(items,false);
+  const extraPhotos=extraItems.map(x=>imageSrc(x)).filter(Boolean);
+  if(extraPhotos.length)text+="\n\nMore product photos:\n"+extraPhotos.join("\n");
+  try{
+    await navigator.share({files:files,title:"A1 Gifts & Decor Order",text:text});
+    closeOrderShare();
+    toast("Order shared. Please make sure it was sent to A1 Gifts & Decor on WhatsApp.");
+  }catch(e){
+    const note=$("orderShareNote");
+    if(note)note.textContent=(e&&e.name==="AbortError")
+      ?"Sharing was cancelled. Your order has not been sent yet. You can try again, or send it on WhatsApp without the photo."
+      :"Photo sharing did not work on this device. Please use the button below to send the order with a photo link.";
+  }
+}
+function sendOrderWithoutPhoto(){
+  if(!orderShareState)return;
+  window.open(whatsappOrderUrl(orderShareState.items),"_blank","noopener");
+}
+function closeOrderShare(){$("orderShareModal").classList.remove("open");orderShareState=null}
 function requireSignInForWhatsApp(pending,message){pendingWhatsAppOrder=pending;closeProduct();closeCart();openAuth("mobile",message)}
 function whatsappEnquiry(message){if(!user){requireSignInForWhatsApp({type:"enquiry",message:message},"Please sign in to continue on WhatsApp.");return}window.open("https://wa.me/"+WA+"?text="+encodeURIComponent(message),"_blank","noopener")}
-function checkoutWhatsApp(){if(!cart.length)return;if(!user){requireSignInForWhatsApp({type:"cart"},"Please sign in to place your WhatsApp order.");return}window.open(whatsappOrderUrl(cart),"_blank","noopener")}
-function orderNow(id){const p=findProduct(id);if(!p||p.stock<=0)return;if(!user){requireSignInForWhatsApp({type:"product",id:id},"Please sign in to order <b>"+esc(p.name)+"</b> on WhatsApp.");return}window.open(whatsappOrderUrl([{...p,qty:1}]),"_blank","noopener")}
+function checkoutWhatsApp(){if(!cart.length)return;if(!user){requireSignInForWhatsApp({type:"cart"},"Please sign in to place your WhatsApp order.");return}openOrderShare(cart.map(x=>({...x})))}
+function orderNow(id){const p=findProduct(id);if(!p||p.stock<=0)return;if(!user){requireSignInForWhatsApp({type:"product",id:id},"Please sign in to order <b>"+esc(p.name)+"</b> on WhatsApp.");return}openOrderShare([{...p,qty:1}])}
 function openProduct(id){
   const p=findProduct(id);if(!p)return;
   $("productDetail").innerHTML='<div class="product-modal"><div>'+imgHtml(p)+'</div><div><div class="pcat">'+esc(p.category)+'</div><h2>'+esc(p.name)+'</h2><div class="orderid">Order ID: '+esc(orderId(p))+'</div><p class="sub">'+esc(cleanDescription(p))+'</p>'+priceHtml(p)+'<p class="stock '+(p.stock>0?"in":"out")+'">'+(p.stock>0?"In stock":"Out of stock")+'</p><div class="form detail-actions"><button class="btn btn-maroon" '+(p.stock>0?"":"disabled")+' onclick="addToCart('+p.id+')">Add to Cart</button><button class="btn btn-wa" '+(p.stock>0?"":"disabled")+' onclick="orderNow('+p.id+')">Order on WhatsApp</button><a class="btn btn-light" target="_blank" rel="noopener" href="'+INSTAGRAM_URL+'">View on Instagram</a></div></div></div>';
@@ -371,7 +476,7 @@ function renderCart(){
   $("cartItems").innerHTML=cart.map(x=>'<div class="cart-item">'+(x.image_data?'<img loading="eager" decoding="async" src="'+esc(imageSrc(x))+'" alt="">':'<div class="cart-fallback">A1</div>')+'<div><b>'+esc(x.name)+'</b><div class="orderid">Order ID: '+esc(orderId(x))+' &bull; '+esc(x.category||"")+'</div>'+(x.price>0?'<div>'+money(x.price)+'</div>':"")+'<div class="qty"><button onclick="changeQty('+x.id+',-1)" aria-label="Decrease quantity">−</button><span>'+x.qty+'</span><button onclick="changeQty('+x.id+',1)" aria-label="Increase quantity">+</button></div></div>'+(x.price>0?'<b>'+money(x.price*x.qty)+'</b>':"<span></span>")+"</div>").join("");
   const allPriced=cart.every(x=>x.price&&Number(x.price)>0);
   const total=allPriced?cart.reduce((s,x)=>s+x.price*x.qty,0):0;
-  $("cartSummary").innerHTML=(allPriced?'<div style="display:flex;justify-content:space-between;font-size:19px;margin:18px 0"><span>Total</span><b>'+money(total)+'</b></div>':"")+'<p class="sub">Your order will open directly in WhatsApp with the product name, Order ID, category and quantity. The store will confirm availability and delivery or pickup details.</p><button class="btn btn-wa" style="width:100%" onclick="checkoutWhatsApp()">Order on WhatsApp</button>';
+  $("cartSummary").innerHTML=(allPriced?'<div style="display:flex;justify-content:space-between;font-size:19px;margin:18px 0"><span>Total</span><b>'+money(total)+'</b></div>':"")+'<p class="sub">Your product photo, name, Order ID, category and quantity will be sent together on WhatsApp. The store will confirm availability and delivery or pickup details.</p><button class="btn btn-wa" style="width:100%" onclick="checkoutWhatsApp()">Order on WhatsApp</button>';
 }
 function openCart(){renderCart();$("cartDrawer").classList.add("open")}
 function closeCart(){$("cartDrawer").classList.remove("open")}
@@ -414,9 +519,9 @@ function completeAuth(d,successMessage){
   const pendingId=pendingCartProductId;pendingCartProductId=null;
   const pendingOrder=pendingWhatsAppOrder;pendingWhatsAppOrder=null;
   if(pendingOrder){
-    toast(successMessage+" Opening WhatsApp...");
-    if(pendingOrder.type==="product"){const p=findProduct(pendingOrder.id);if(p)window.open(whatsappOrderUrl([{...p,qty:1}]),"_blank","noopener")}
-    else if(pendingOrder.type==="cart"&&cart.length){window.open(whatsappOrderUrl(cart),"_blank","noopener")}
+    toast(successMessage+" Preparing your order...");
+    if(pendingOrder.type==="product"){const p=findProduct(pendingOrder.id);if(p)openOrderShare([{...p,qty:1}])}
+    else if(pendingOrder.type==="cart"&&cart.length){openOrderShare(cart.map(x=>({...x})))}
     else if(pendingOrder.type==="enquiry"){window.open("https://wa.me/"+WA+"?text="+encodeURIComponent(pendingOrder.message),"_blank","noopener")}
   }
   else if(pendingId&&addToCartInternal(pendingId)){const p=findProduct(pendingId);toast((p?p.name:"Product")+" has been added to your cart.");setTimeout(openCart,450)}
@@ -442,6 +547,7 @@ $("cartBtn").onclick=openCart;$("mobileCart").onclick=openCart;$("accountBtn").o
 document.querySelectorAll("[data-close-cart]").forEach(el=>el.onclick=closeCart);
 document.querySelectorAll("[data-close-product]").forEach(el=>el.onclick=closeProduct);
 document.querySelectorAll("[data-close-auth]").forEach(el=>el.onclick=closeAuth);
+document.querySelectorAll("[data-close-order-share]").forEach(el=>el.onclick=closeOrderShare);
 loadCategories();loadProducts();loadUser();renderCart();
 </script>
 </body>
