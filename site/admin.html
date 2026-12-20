@@ -620,6 +620,77 @@ button,.btn,.mobile-nav button{touch-action:manipulation;min-height:44px}
 .order-actions .btn{text-decoration:none}
 body.dark .order-card{background:#2a1622;border-color:#4a2940}
 </style>
+<script>
+/* A1 domain transfer: old a1decor.pages.dev -> aonegiftsanddecor.pages.dev
+   Moves sign-in/cart/catalogue edits via URL fragment only (never sent to server). */
+(function(){
+  var OLD_HOST="a1decor.pages.dev", NEW_HOST="aonegiftsanddecor.pages.dev";
+  var KEYS=["a1_token","a1_user","a1_cart","a1_admin_token","a1_admin_user","a1_admin_settings","a1_catalog_overrides_v1","a1_catalog_maker_v1"];
+  function b64urlEncode(str){
+    var bytes=new TextEncoder().encode(str), bin="";
+    for(var i=0;i<bytes.length;i+=8192){ bin+=String.fromCharCode.apply(null,bytes.subarray(i,i+8192)); }
+    return btoa(bin).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+  }
+  function b64urlDecode(s){
+    s=s.replace(/-/g,"+").replace(/_/g,"/");
+    while(s.length%4) s+="=";
+    var bin=atob(s), bytes=new Uint8Array(bin.length);
+    for(var i=0;i<bin.length;i++) bytes[i]=bin.charCodeAt(i);
+    return new TextDecoder().decode(bytes);
+  }
+  function parseObj(v){ try{ var p=JSON.parse(v); return (p&&typeof p==="object")?p:null; }catch(e){ return null; } }
+  try{
+    if(location.hostname===OLD_HOST){
+      var data={}, total=0;
+      KEYS.forEach(function(k){
+        try{
+          var v=localStorage.getItem(k);
+          if(v && v.length<1500000 && total+v.length<1800000){ data[k]=v; total+=v.length; }
+        }catch(e){}
+      });
+      var frag="";
+      if(Object.keys(data).length){
+        frag="#a1transfer="+b64urlEncode(JSON.stringify({v:1,data:data}));
+      } else if(location.hash){ frag=location.hash; }
+      location.replace("https://"+NEW_HOST+location.pathname+location.search+frag);
+      return;
+    }
+    if(location.hostname===NEW_HOST && location.hash.indexOf("#a1transfer=")===0){
+      var payload=parseObj(b64urlDecode(location.hash.slice(12)));
+      /* clean fragment immediately, before anything else */
+      try{ history.replaceState(null,"",location.pathname+location.search); }catch(e){}
+      if(!payload || payload.v!==1 || !payload.data || typeof payload.data!=="object") return;
+      KEYS.forEach(function(k){
+        var incoming=payload.data[k];
+        if(typeof incoming!=="string" || incoming.length>1500000) return;
+        try{
+          var existing=localStorage.getItem(k);
+          if(k==="a1_catalog_overrides_v1" || k==="a1_admin_settings"){
+            var inc=parseObj(incoming), cur=existing?parseObj(existing):null;
+            if(!inc) return;
+            var merged=Object.assign({},inc,cur||{}); /* new-domain edits win */
+            localStorage.setItem(k,JSON.stringify(merged));
+          } else if(k==="a1_catalog_maker_v1"){
+            var incC=parseObj(incoming), curC=existing?parseObj(existing):null;
+            if(!incC||!Array.isArray(incC.products)||!Array.isArray(incC.decoration)) return;
+            if(!curC){ localStorage.setItem(k,incoming); return; }
+            ["products","decoration"].forEach(function(t){
+              var ids={}; (curC[t]||[]).forEach(function(it){ if(it&&it.id) ids[it.id]=1; });
+              (incC[t]||[]).forEach(function(it){ if(it&&(!it.id||!ids[it.id])) curC[t].push(it); });
+            });
+            localStorage.setItem(k,JSON.stringify(curC));
+          } else if(k==="a1_cart"){
+            var curCart=existing?parseObj(existing):null;
+            if(!existing || (Array.isArray(curCart)&&!curCart.length)) localStorage.setItem(k,incoming);
+          } else {
+            if(!existing) localStorage.setItem(k,incoming); /* sessions: only if not signed in here */
+          }
+        }catch(e){}
+      });
+    }
+  }catch(e){}
+})();
+</script>
 </head>
 <body>
 <section id="loginView" class="login-shell">
