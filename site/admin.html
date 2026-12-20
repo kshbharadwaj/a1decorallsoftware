@@ -154,8 +154,8 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .product .actions{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr}.product .actions .btn{width:100%}
 .grid2,.grid3,.editor-layout,.settings-grid{grid-template-columns:1fr}.form-actions .btn{flex:1}
 .toast{bottom:calc(96px + env(safe-area-inset-bottom))}
-.mobile-nav{position:fixed;left:10px;right:10px;bottom:calc(9px + env(safe-area-inset-bottom));z-index:80;display:grid;grid-template-columns:repeat(6,1fr);gap:3px;padding:7px;border-radius:25px;background:rgba(255,255,255,.96);border:1px solid rgba(243,198,220,.9);box-shadow:0 18px 42px rgba(73,18,48,.2);backdrop-filter:blur(18px)}
-.mobile-nav button{border:0;background:transparent;color:var(--muted);border-radius:19px;padding:8px 1px 7px;font-weight:800;font-size:9.5px;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;display:grid;place-items:center;gap:3px;transition:transform .24s cubic-bezier(.2,.9,.25,1.3),background .24s,color .24s}
+.mobile-nav{position:fixed;left:6px;right:6px;bottom:calc(9px + env(safe-area-inset-bottom));z-index:80;display:grid;grid-template-columns:repeat(6,1fr);gap:3px;padding:7px;border-radius:25px;background:rgba(255,255,255,.96);border:1px solid rgba(243,198,220,.9);box-shadow:0 18px 42px rgba(73,18,48,.2);backdrop-filter:blur(18px)}
+.mobile-nav button{border:0;background:transparent;color:var(--muted);border-radius:19px;padding:8px 1px 7px;font-weight:800;font-size:9px;letter-spacing:-.03em;white-space:normal;overflow:visible;line-height:1.1;min-width:0;display:grid;place-items:center;gap:3px;transition:transform .24s cubic-bezier(.2,.9,.25,1.3),background .24s,color .24s}
 .mobile-nav button .icon{width:22px;height:22px}.mobile-nav button.active{background:linear-gradient(145deg,var(--pink2),#cf1476);color:#fff;transform:translateY(-4px);box-shadow:0 11px 24px rgba(224,33,138,.3)}
 }
 @media(max-width:390px){.folders{gap:10px}.folder-photo{height:112px}.folder-body b{font-size:15px}.top-actions{display:none}.toolbar{grid-template-columns:1fr}.toolbar select:last-child{grid-column:auto}}
