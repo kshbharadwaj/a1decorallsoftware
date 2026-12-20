@@ -45,17 +45,27 @@ textarea{min-height:76px;resize:vertical}
 .cover h2{font-size:32px;margin:14px 0 2px;letter-spacing:-.03em}
 .cover .cat{font-size:20px;font-weight:800;color:#ffd54f;letter-spacing:.02em}
 .cover .meta{color:rgba(255,255,255,.92);font-size:14px;margin-top:8px;line-height:1.6}
-.items{display:grid;grid-template-columns:1fr 1fr;gap:14px;padding:18px}
-@media(max-width:560px){.items{gap:10px;padding:12px}.cover h2{font-size:27px}}
-.card{background:#fff;border:1px solid #f0d9a8;border-radius:20px;overflow:hidden;box-shadow:0 12px 26px rgba(173,20,87,.16);display:flex;flex-direction:column}
-.card .media{position:relative;aspect-ratio:1/1;background:linear-gradient(160deg,#fff0f6,#ffe0ee);overflow:hidden}.card .media .blur-bg{position:absolute;inset:-18px;background-size:cover;background-position:center;filter:blur(22px) saturate(1.15);opacity:.55;transform:scale(1.08)}.card .media::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(255,255,255,.10),rgba(255,255,255,0) 40%,rgba(173,20,87,.06));pointer-events:none}
-.card .media img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:center;display:block;padding:8px;filter:drop-shadow(0 10px 18px rgba(173,20,87,.20))}
-.no-photo{height:100%;display:flex;align-items:center;justify-content:center;color:#d48cab;font-weight:700;font-size:14px;text-align:center;padding:12px}
-.card-body{padding:12px 13px 13px;display:flex;flex-direction:column;gap:3px;flex:1}
-.card h3{margin:0;font-size:16px;line-height:1.3}
-.price{font-size:19px;font-weight:900;color:var(--pink-dark)}
-.order{font-size:12.5px;font-weight:700;color:var(--muted)}
-.details{font-size:13.5px;color:#5c4350;line-height:1.45;white-space:pre-wrap;word-break:break-word}
+.items{display:grid;grid-template-columns:1fr;gap:18px;padding:18px}
+@media(max-width:640px){.items{gap:14px;padding:12px}.cover h2{font-size:27px}}
+.card{position:relative;background:#fff;border:1px solid #f0d9a8;border-radius:22px;overflow:hidden;box-shadow:0 12px 26px rgba(173,20,87,.16);display:flex;flex-direction:column}
+.card::before{content:"";position:absolute;left:0;top:0;bottom:0;width:20px;background:linear-gradient(180deg,#ad1457,#e91e63);border-radius:0 50% 50% 0/0 34% 34% 0;z-index:2}
+.card::after{content:"";position:absolute;left:20px;top:0;bottom:0;width:3px;background:#ffd54f;z-index:2}
+.card .media{position:relative;aspect-ratio:4/3;background:linear-gradient(160deg,#fff0f6,#ffe0ee);overflow:hidden}
+.card .media .blur-bg{display:none}
+.card .media img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;display:block}
+.no-photo{height:100%;display:flex;align-items:center;justify-content:center;color:#d48cab;font-weight:700;font-size:15px;text-align:center;padding:12px}
+.card-body{padding:18px 18px 18px 42px;display:flex;flex-direction:column;gap:5px;flex:1;justify-content:center}
+.card h3{margin:0;font-size:24px;line-height:1.22;letter-spacing:-.01em}
+.price{font-size:26px;font-weight:900;color:var(--pink-dark)}
+.order{font-size:14px;font-weight:800;color:var(--muted);letter-spacing:.02em}
+.details{font-size:15px;color:#5c4350;line-height:1.5;white-space:pre-wrap;word-break:break-word}
+@media(min-width:641px){
+  .card{flex-direction:row-reverse;min-height:340px}
+  .card .media{flex:0 0 55%;aspect-ratio:auto}
+  .card-body{flex:1}
+  .card h3{font-size:30px}
+  .price{font-size:30px}
+}
 .card-actions{margin-top:12px;display:flex;flex-direction:column;gap:8px}
 .card-actions .main-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .card-actions .move-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -78,6 +88,10 @@ body.view .editor-only{display:none!important}
 .count{font-size:13px;color:var(--muted);font-weight:700;margin-top:10px;text-align:center}
 .bulk-btn{display:flex;width:100%;min-height:60px;background:var(--pink);color:#fff;box-shadow:0 10px 22px rgba(233,30,99,.32);font-size:17px}
 .bulk-btn input{display:none}.bulk-btn.busy{opacity:.6;pointer-events:none}
+#bulkPanel{transition:border-color .2s,background .2s}
+#bulkPanel.drag-over{border:2px dashed var(--pink);background:var(--pink-soft)}
+.device-hints{margin-top:12px;font-size:13.5px;line-height:1.65;color:var(--muted);text-align:center}
+.device-hints b{color:var(--pink-dark)}
 .import-progress{display:none;margin-top:12px;background:var(--pink-soft);border:1px solid var(--line);border-radius:14px;padding:12px 14px;font-size:15px;font-weight:700;color:var(--pink-dark);text-align:center;line-height:1.5}
 </style>
 </head>
@@ -101,12 +115,13 @@ body.view .editor-only{display:none!important}
 
 <section class="panel editor-only" id="bulkPanel">
 <h2>Import many photos</h2>
-<p class="hint">Choose many photos at once from your gallery. Each photo becomes an item in this catalogue — then tap Edit on each item to add its name, price and Order ID.</p>
+<p class="hint">Select 10-20 photos at once. Each photo becomes an item in this catalogue — then tap Edit on each item to add its name, price and Order ID. In the PDF, every item gets its own full page.</p>
 <label class="btn bulk-btn" id="bulkBtn">
 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.6"/><path d="M21 15l-5-5L5 21"/></svg>
-<span id="bulkLabel">Import many photos</span>
+<span id="bulkLabel">Import many photos (10-20 at once)</span>
 <input id="bulkInput" type="file" accept="image/*" multiple>
 </label>
+<div class="device-hints"><b>iPhone / Android:</b> tap the button and select many photos from your gallery.<br><b>Windows computer:</b> hold Ctrl and click many photos, or drag photos onto this box.</div>
 <div class="import-progress" id="importProgress" aria-live="polite"></div>
 </section>
 
@@ -200,7 +215,7 @@ let toastTimer=null;
 function toast(msg){ const t=document.getElementById("toast"); t.textContent=msg;
   t.classList.add("show"); clearTimeout(toastTimer);
   toastTimer=setTimeout(function(){t.classList.remove("show");},3400); }
-async function compressImage(file){
+async function compressImage(file,maxSize,quality){
   let bmp=null;
   try{ bmp=await createImageBitmap(file,{imageOrientation:"from-image"}); }catch(e){}
   if(!bmp){
@@ -212,12 +227,12 @@ async function compressImage(file){
     });
   }
   const iw=bmp.width, ih=bmp.height;
-  const max=1000, scale=Math.min(1,max/Math.max(iw,ih));
+  const max=maxSize||1000, scale=Math.min(1,max/Math.max(iw,ih));
   const c=document.createElement("canvas");
   c.width=Math.max(1,Math.round(iw*scale)); c.height=Math.max(1,Math.round(ih*scale));
   c.getContext("2d").drawImage(bmp,0,0,c.width,c.height);
   if(bmp.close) bmp.close();
-  return c.toDataURL("image/jpeg",0.85);
+  return c.toDataURL("image/jpeg",quality||0.85);
 }
 const $=function(id){ return document.getElementById(id); };
 $("photoInput").addEventListener("change", async function(e){
@@ -239,9 +254,9 @@ function cleanPhotoName(filename,index,total){
   return base.replace(/\b\w/g,function(c){ return c.toUpperCase(); });
 }
 let importing=false;
-$("bulkInput").addEventListener("change",async function(e){
-  const files=Array.from(e.target.files||[]);
-  e.target.value="";
+const BULK_LABEL="Import many photos (10-20 at once)";
+async function importManyPhotos(files){
+  files=Array.from(files||[]);
   if(!files.length || importing) return;
   importing=true;
   const btn=$("bulkBtn"), label=$("bulkLabel"), prog=$("importProgress");
@@ -249,12 +264,14 @@ $("bulkInput").addEventListener("change",async function(e){
   prog.style.display="block";
   const typeAtStart=activeType, list=catalogue[typeAtStart];
   const added=[]; let failed=0;
+  const bulkMax=files.length>10?900:1000, bulkQuality=files.length>10?0.78:0.82;
   for(let i=0;i<files.length;i++){
     prog.textContent="Importing "+(i+1)+" of "+files.length+"…";
+    await new Promise(function(r){ setTimeout(r,0); });
     const f=files[i];
     if(f.type && f.type.indexOf("image/")!==0){ failed++; continue; }
     try{
-      const img=await compressImage(f);
+      const img=await compressImage(f,bulkMax,bulkQuality);
       const it={ id:"i"+Date.now().toString(36)+Math.random().toString(36).slice(2,7)+i,
         name:cleanPhotoName(f.name,i,files.length), price:"", orderId:"", details:"", img:img };
       list.push(it); added.push(it);
@@ -266,7 +283,7 @@ $("bulkInput").addEventListener("change",async function(e){
   }
   const saved=added.length;
   importing=false;
-  btn.classList.remove("busy"); label.textContent="Import many photos";
+  btn.classList.remove("busy"); label.textContent=BULK_LABEL;
   let msg="";
   if(saved) msg=saved+(saved===1?" photo":" photos")+" imported. Tap Edit on each item to add name, price and Order ID.";
   if(unsaved) msg+=(msg?" ":"")+unsaved+(unsaved===1?" photo":" photos")+" could not be saved — phone storage is full. Delete some items and import again.";
@@ -279,6 +296,22 @@ $("bulkInput").addEventListener("change",async function(e){
     const first=document.querySelector('[data-card-id="'+added[0].id+'"]');
     if(first) first.scrollIntoView({behavior:"smooth",block:"center"});
   }
+}
+$("bulkInput").addEventListener("change",function(e){
+  const files=Array.from(e.target.files||[]);
+  e.target.value="";
+  importManyPhotos(files);
+});
+const bulkPanel=$("bulkPanel");
+["dragenter","dragover"].forEach(function(ev){
+  bulkPanel.addEventListener(ev,function(e){ e.preventDefault(); bulkPanel.classList.add("drag-over"); });
+});
+["dragleave","drop"].forEach(function(ev){
+  bulkPanel.addEventListener(ev,function(e){ e.preventDefault(); bulkPanel.classList.remove("drag-over"); });
+});
+bulkPanel.addEventListener("drop",function(e){
+  const files=e.dataTransfer?Array.from(e.dataTransfer.files||[]):[];
+  if(files.length) importManyPhotos(files);
 });
 function resetForm(){
   editingId=null; pendingPhoto="";
@@ -394,26 +427,21 @@ $("modeView").addEventListener("click",function(){
 setMode(false);
 function catalogueTitle(){ return activeType==="products" ? "Products Catalogue" : "Decoration Catalogue"; }
 function pdfFilename(){ return activeType==="products" ? "A1-Products-Catalogue.pdf" : "A1-Decoration-Catalogue.pdf"; }
-function framePhoto(dataUrl){
+function framePhoto(dataUrl,targetRatio){
   return new Promise(function(resolve){
     const img=new Image();
     img.onload=function(){
       const iw=img.naturalWidth, ih=img.naturalHeight;
       if(!iw||!ih){ resolve(dataUrl); return; }
-      const S=900, c=document.createElement("canvas"); c.width=S; c.height=S;
+      // Canvas matches the PDF photo area aspect; photo cover-crops to fill it
+      // (centre crop, true proportions — never stretched/squished).
+      const ratio=targetRatio||1;
+      const CH=1100, CW=Math.round(CH*ratio);
+      const c=document.createElement("canvas"); c.width=CW; c.height=CH;
       const ctx=c.getContext("2d");
-      ctx.fillStyle="#fff0f6"; ctx.fillRect(0,0,S,S);
-      const cover=Math.max(S/iw,S/ih), cw=iw*cover, ch=ih*cover;
-      try{ ctx.filter="blur(28px) saturate(1.15)"; }catch(e){}
-      ctx.globalAlpha=0.55;
-      ctx.drawImage(img,(S-cw)/2,(S-ch)/2,cw,ch);
-      ctx.globalAlpha=1; try{ ctx.filter="none"; }catch(e){}
-      ctx.fillStyle="rgba(255,255,255,0.22)"; ctx.fillRect(0,0,S,S);
-      const pad=36, box=S-pad*2, fit=Math.min(box/iw,box/ih), fw=iw*fit, fh=ih*fit;
-      ctx.save();
-      ctx.shadowColor="rgba(173,20,87,0.28)"; ctx.shadowBlur=34; ctx.shadowOffsetY=14;
-      ctx.drawImage(img,(S-fw)/2,(S-fh)/2,fw,fh);
-      ctx.restore();
+      ctx.fillStyle="#fff0f6"; ctx.fillRect(0,0,CW,CH);
+      const cover=Math.max(CW/iw,CH/ih), cw=iw*cover, ch=ih*cover;
+      ctx.drawImage(img,(CW-cw)/2,(CH-ch)/2,cw,ch);
       resolve(c.toDataURL("image/jpeg",0.88));
     };
     img.onerror=function(){ resolve(dataUrl); };
@@ -422,12 +450,14 @@ function framePhoto(dataUrl){
 }
 async function buildPdf(){
   if(!window.jspdf) throw new Error("PDF maker could not load. Check internet and try again.");
-  const doc=new window.jspdf.jsPDF({unit:"mm",format:"a4",compress:true});
-  const W=210,H=297,M=14;
+  // Landscape A4, one item per page (like a printed catalogue sheet):
+  // left text panel with A1 pink accent shape, right large product photo.
+  const doc=new window.jspdf.jsPDF({unit:"mm",format:"a4",orientation:"landscape",compress:true});
+  const W=297,H=210;
   const pink=[233,30,99],deep=[173,20,87],wine=[136,14,79],ink=[43,16,32],
         grey=[122,90,107],gold=[212,175,55],goldSoft=[255,213,79],blush=[255,240,246];
   const date=new Date().toLocaleDateString("en-IN",{day:"numeric",month:"long",year:"numeric"});
-  const list=items(); let page=1;
+  const list=items();
   function fill(c){ doc.setFillColor(c[0],c[1],c[2]); }
   function stroke(c){ doc.setDrawColor(c[0],c[1],c[2]); }
   function text(c){ doc.setTextColor(c[0],c[1],c[2]); }
@@ -436,132 +466,121 @@ async function buildPdf(){
     catch(e){ fn(); }
   }
   function lerp(a,b,t){ return [0,1,2].map(function(i){ return Math.round(a[i]+(b[i]-a[i])*t); }); }
-  function gradientBand(y,h,c1,c2){
-    const steps=28, sh=h/steps;
-    for(let i=0;i<steps;i++){ fill(lerp(c1,c2,i/(steps-1))); doc.rect(0,y+i*sh,W,sh+0.3,"F"); }
+  function gradientFill(c1,c2){
+    const steps=36, sh=H/steps;
+    for(let i=0;i<steps;i++){ fill(lerp(c1,c2,i/(steps-1))); doc.rect(0,i*sh,W,sh+0.3,"F"); }
   }
-  function decoCircles(){
-    alpha(0.16,function(){ fill([255,255,255]); doc.circle(W-8,16,30,"F"); });
-    alpha(0.12,function(){ fill(goldSoft); doc.circle(W-8,16,21,"F"); });
-    alpha(0.14,function(){ fill([255,255,255]); doc.circle(4,H-20,24,"F"); });
-    alpha(0.10,function(){ fill(goldSoft); doc.circle(4,H-20,15,"F"); });
-  }
-  function confetti(seed,y0,y1){
+  function confetti(seed){
     let n=seed;
     function rnd(){ n=(n*1103515245+12345)%2147483648; return n/2147483648; }
     const cols=[goldSoft,[255,255,255],[248,187,208]];
-    for(let i=0;i<46;i++){
-      const x=6+rnd()*(W-12), y=y0+rnd()*(y1-y0), r=0.55+rnd()*1.05;
+    for(let i=0;i<52;i++){
+      const x=8+rnd()*(W-16), y=8+rnd()*(H-16), r=0.55+rnd()*1.05;
       alpha(0.5,function(){ fill(cols[i%3]); doc.circle(x,y,r,"F"); });
     }
   }
-  function goldFrame(){
-    stroke(gold); doc.setLineWidth(0.55); doc.roundedRect(5.5,5.5,W-11,H-11,4,4,"S");
-    stroke([244,143,177]); doc.setLineWidth(0.25); doc.roundedRect(7.2,7.2,W-14.4,H-14.4,3.4,3.4,"S");
-  }
-  function pageBackground(){
-    fill([255,247,250]); doc.rect(0,0,W,H,"F");
-    alpha(0.5,function(){ fill([255,224,238]); doc.circle(W+18,120,52,"F"); });
-    alpha(0.45,function(){ fill([255,236,244]); doc.circle(-20,215,48,"F"); });
-    alpha(0.35,function(){ fill([255,243,214]); doc.circle(W-24,H-52,30,"F"); });
-    confetti(987654,40,H-26);
-    goldFrame();
-  }
   function coverPage(){
-    gradientBand(0,H,wine,pink);
-    alpha(0.16,function(){ fill([255,255,255]); doc.circle(W-14,34,52,"F"); });
-    alpha(0.13,function(){ fill(goldSoft); doc.circle(W-14,34,37,"F"); });
-    alpha(0.15,function(){ fill([255,255,255]); doc.circle(10,H-36,44,"F"); });
-    alpha(0.12,function(){ fill(goldSoft); doc.circle(10,H-36,30,"F"); });
-    confetti(123456,16,H-16);
+    gradientFill(wine,pink);
+    alpha(0.16,function(){ fill([255,255,255]); doc.circle(W-16,26,54,"F"); });
+    alpha(0.13,function(){ fill(goldSoft); doc.circle(W-16,26,38,"F"); });
+    alpha(0.15,function(){ fill([255,255,255]); doc.circle(12,H-24,46,"F"); });
+    alpha(0.12,function(){ fill(goldSoft); doc.circle(12,H-24,31,"F"); });
+    confetti(123456);
     stroke(gold); doc.setLineWidth(0.7); doc.roundedRect(7,7,W-14,H-14,5,5,"S");
     stroke([255,255,255]); doc.setLineWidth(0.3); doc.roundedRect(9.4,9.4,W-18.8,H-18.8,4.4,4.4,"S");
-    // Logo in a white squircle card with soft shadow
-    alpha(0.28,function(){ fill([60,0,30]); doc.roundedRect(W/2-27,47,56,56,9,9,"F"); });
-    fill([255,255,255]); doc.roundedRect(W/2-28,44,56,56,9,9,"F");
-    try{ doc.addImage(LOGO_SRC,"PNG",W/2-25,47,50,50); }catch(e){}
-    text([255,255,255]); doc.setFont("helvetica","bold"); doc.setFontSize(31);
-    doc.text("A1 Gifts & Decor",W/2,122,{align:"center"});
-    stroke(goldSoft); doc.setLineWidth(0.8); doc.line(W/2-26,128,W/2+26,128);
-    text(goldSoft); doc.setFontSize(20);
-    doc.text(catalogueTitle(),W/2,140,{align:"center"});
+    alpha(0.28,function(){ fill([60,0,30]); doc.roundedRect(W/2-23,27,48,48,8,8,"F"); });
+    fill([255,255,255]); doc.roundedRect(W/2-24,24,48,48,8,8,"F");
+    try{ doc.addImage(LOGO_SRC,"PNG",W/2-21,27,42,42); }catch(e){}
+    text([255,255,255]); doc.setFont("helvetica","bold"); doc.setFontSize(36);
+    doc.text("A1 Gifts & Decor",W/2,92,{align:"center"});
+    stroke(goldSoft); doc.setLineWidth(0.8); doc.line(W/2-28,98,W/2+28,98);
+    text(goldSoft); doc.setFontSize(22);
+    doc.text(catalogueTitle(),W/2,112,{align:"center"});
     text([255,255,255]); doc.setFont("helvetica","normal"); doc.setFontSize(13);
-    doc.text("Khatima, Uttarakhand",W/2,152,{align:"center"});
-    doc.setFontSize(11.5);
-    doc.text(date,W/2,160,{align:"center"});
-    alpha(0.9,function(){ fill([255,255,255]); doc.roundedRect(38,176,W-76,24,5,5,"F"); });
-    text(deep); doc.setFont("helvetica","bold"); doc.setFontSize(11);
-    doc.text("Email: [email to be added]",W/2,185,{align:"center"});
-    doc.text("Phone: +91 63961 23180",W/2,192.5,{align:"center"});
+    doc.text("Khatima, Uttarakhand  ·  "+date,W/2,124,{align:"center"});
+    alpha(0.92,function(){ fill([255,255,255]); doc.roundedRect(W/2-62,134,124,24,5,5,"F"); });
+    text(deep); doc.setFont("helvetica","bold"); doc.setFontSize(11.5);
+    doc.text("Email: [email to be added]",W/2,143.5,{align:"center"});
+    doc.text("Phone: +91 63961 23180",W/2,151.5,{align:"center"});
     text([255,255,255]); doc.setFont("helvetica","normal"); doc.setFontSize(12);
-    doc.text("To order, send the Order ID on WhatsApp.",W/2,H-30,{align:"center"});
+    doc.text("To order, send the Order ID on WhatsApp.",W/2,H-24,{align:"center"});
     text(goldSoft); doc.setFont("helvetica","bold"); doc.setFontSize(10.5);
-    doc.text("G I F T S   ·   S T A T I O N E R Y   ·   D E C O R",W/2,H-21,{align:"center"});
+    doc.text("G I F T S   ·   S T A T I O N E R Y   ·   D E C O R",W/2,H-16,{align:"center"});
   }
-  function header(){
-    gradientBand(0,33,wine,pink);
-    decoCircles();
-    fill([255,255,255]); doc.roundedRect(M,5.5,22,22,4,4,"F");
-    try{ doc.addImage(LOGO_SRC,"PNG",M+1.5,7,19,19); }catch(e){}
-    text([255,255,255]); doc.setFont("helvetica","bold"); doc.setFontSize(19);
-    doc.text("A1 Gifts & Decor",M+27,15);
-    text(goldSoft); doc.setFontSize(12.5);
-    doc.text(catalogueTitle()+"  ·  "+date,M+27,22.5);
-    text([255,255,255]); doc.setFont("helvetica","normal"); doc.setFontSize(9.5);
-    doc.text("Khatima, Uttarakhand — to order, send the Order ID on WhatsApp.",M+27,28.5);
-    fill(gold); doc.rect(0,33,W,1.1,"F");
-  }
-  function footer(){
-    page++;
-    gradientBand(H-15,15,deep,wine);
-    fill(gold); doc.rect(0,H-15,W,0.9,"F");
-    text([255,255,255]); doc.setFont("helvetica","bold"); doc.setFontSize(9);
-    doc.text("A1 Gifts & Decor · Khatima",M,H-6);
-    doc.setFont("helvetica","normal"); doc.setFontSize(8.5);
-    doc.text("Email: [email to be added] · Phone: +91 63961 23180",W/2+8,H-6,{align:"center"});
-    text(goldSoft); doc.setFont("helvetica","bold"); doc.setFontSize(9);
-    doc.text("Page "+page,W-M,H-6,{align:"right"});
-  }
-  coverPage();
-  doc.addPage();
-  const cols=2,rows=2,gap=6,top=39;
-  const cardW=(W-2*M-gap)/cols, cardH=(H-top-21-(rows-1)*gap)/rows;
-  for(let idx=0; idx<list.length; idx++){ const it=list[idx];
-    const pos=idx%(cols*rows);
-    if(pos===0){ if(idx>0){ footer(); doc.addPage(); } pageBackground(); header(); }
-    const col=pos%cols,row=Math.floor(pos/cols);
-    const x=M+col*(cardW+gap),y=top+row*(cardH+gap);
-    alpha(0.35,function(){ fill([216,150,180]); doc.roundedRect(x+1.4,y+1.8,cardW,cardH,5,5,"F"); });
-    fill([255,255,255]); stroke([240,217,168]); doc.setLineWidth(0.4);
-    doc.roundedRect(x,y,cardW,cardH,5,5,"FD");
-    const imgW=cardW-8,imgH=imgW,img=it.img;
-    if(img){ try{ const framed=await framePhoto(img);
-      doc.addImage(framed,"JPEG",x+4,y+3,imgW,imgH,undefined,"FAST"); }catch(e){} }
-    else{
-      fill(blush); doc.roundedRect(x+4,y+3,imgW,imgH,3,3,"F");
-      text(deep); doc.setFont("helvetica","bold"); doc.setFontSize(12);
-      doc.text("A1 Gifts & Decor",x+cardW/2,y+imgH/2,{align:"center"});
+  async function itemPage(it,idx){
+    const photoX=134, photoW=W-photoX; // right ~55% photo, left ~45% text
+    // Photo first (full height, cover-crop, true proportions)
+    if(it.img){
+      try{
+        const framed=await framePhoto(it.img,photoW/H);
+        doc.addImage(framed,"JPEG",photoX,0,photoW,H,undefined,"FAST");
+      }catch(e){ fill(blush); doc.rect(photoX,0,photoW,H,"F"); }
+    }else{
+      fill(blush); doc.rect(photoX,0,photoW,H,"F");
+      alpha(0.5,function(){ fill([248,187,208]); doc.circle(photoX+photoW/2,H/2-16,34,"F"); });
+      fill([255,255,255]); doc.roundedRect(photoX+photoW/2-24,H/2-42,48,48,8,8,"F");
+      try{ doc.addImage(LOGO_SRC,"PNG",photoX+photoW/2-21,H/2-39,42,42); }catch(e){}
+      text(deep); doc.setFont("helvetica","bold"); doc.setFontSize(16);
+      doc.text("A1 Gifts & Decor",photoX+photoW/2,H/2+22,{align:"center"});
     }
-    let ty=y+imgH+9.5;
-    text(ink); doc.setFont("helvetica","bold"); doc.setFontSize(12.5);
-    doc.splitTextToSize(it.name||"",cardW-8).slice(0,2).forEach(function(l){ doc.text(l,x+4,ty); ty+=5; });
-    if(money(it.price)){
-      const pw=doc.getTextWidth(money(it.price))+9;
-      fill([255,240,246]); stroke([248,187,208]); doc.setLineWidth(0.3);
-      doc.roundedRect(x+4,ty-4.6,pw,7.4,3.7,3.7,"FD");
-      text(deep); doc.setFontSize(12.5);
-      doc.text(money(it.price),x+8.5,ty+0.6); ty+=6.5;
+    // Left panel: soft blush-white with deep-pink accent shape + gold curve
+    fill([255,250,252]); doc.rect(0,0,photoX,H,"F");
+    alpha(0.45,function(){ fill([255,224,238]); doc.circle(112,-14,44,"F"); });
+    alpha(0.4,function(){ fill([255,236,244]); doc.circle(118,H+16,40,"F"); });
+    const gradSteps=30;
+    for(let i=0;i<gradSteps;i++){ fill(lerp(deep,pink,i/(gradSteps-1))); doc.rect(0,i*(H/gradSteps),27,H/gradSteps+0.3,"F"); }
+    fill([255,250,252]); doc.ellipse(27,H/2,21,74,"F");
+    stroke(gold); doc.setLineWidth(0.9); doc.ellipse(29.5,H/2,21,74,"S");
+    // Header: panda logo + shop name
+    const tx=50, tw=photoX-tx-10;
+    fill([255,255,255]); stroke([243,198,218]); doc.setLineWidth(0.3);
+    doc.roundedRect(tx,13,19,19,4,4,"FD");
+    try{ doc.addImage(LOGO_SRC,"PNG",tx+1.2,14.2,16.6,16.6); }catch(e){}
+    text(ink); doc.setFont("helvetica","bold"); doc.setFontSize(15);
+    doc.text("A1 Gifts & Decor",tx+23,21.5);
+    text(deep); doc.setFontSize(10.5);
+    doc.text(catalogueTitle(),tx+23,27.5);
+    // Product name, big and bold; shrink for long names
+    const name=String(it.name||"").trim();
+    let y=52;
+    if(name){
+      const fs=name.length<=26?29:(name.length<=52?24:19);
+      doc.setFont("helvetica","bold"); doc.setFontSize(fs); text(ink);
+      const lines=doc.splitTextToSize(name.toUpperCase(),tw).slice(0,5);
+      const lh=fs*0.44;
+      lines.forEach(function(l){ doc.text(l,tx,y); y+=lh; });
+      y+=4;
     }
     if(it.orderId){
-      text(grey); doc.setFont("helvetica","bold"); doc.setFontSize(9.5);
-      doc.text("Order ID: "+it.orderId,x+4,ty); ty+=4.5;
+      text(deep); doc.setFont("helvetica","bold"); doc.setFontSize(13);
+      doc.splitTextToSize("Order ID: "+it.orderId,tw).slice(0,2).forEach(function(l){ doc.text(l,tx,y); y+=6.5; });
+      y+=3;
+    }
+    if(money(it.price)){
+      text(deep); doc.setFont("helvetica","bold"); doc.setFontSize(27);
+      doc.text(money(it.price)+"/-",tx,y+6); y+=19;
     }
     if(it.details){
-      text([92,67,80]); doc.setFont("helvetica","normal"); doc.setFontSize(9.5);
-      doc.splitTextToSize(it.details,cardW-8).slice(0,2).forEach(function(l){ doc.text(l,x+4,ty); ty+=4; });
+      text([92,67,80]); doc.setFont("helvetica","bold"); doc.setFontSize(13.5);
+      const maxLines=Math.max(1,Math.floor((H-34-y)/6.4));
+      doc.splitTextToSize(String(it.details).toUpperCase(),tw).slice(0,maxLines)
+        .forEach(function(l){ doc.text(l,tx,y); y+=6.4; });
     }
+    // Footer inside left panel
+    stroke(gold); doc.setLineWidth(0.6); doc.line(tx,H-27,photoX-10,H-27);
+    text(ink); doc.setFont("helvetica","bold"); doc.setFontSize(11);
+    doc.text("A1 Gifts & Decor · Khatima",tx,H-20);
+    text(grey); doc.setFont("helvetica","normal"); doc.setFontSize(10);
+    doc.text("Phone: +91 63961 23180",tx,H-14);
+    doc.text("Email: [email to be added]",tx,H-8.5);
+    text(deep); doc.setFont("helvetica","bold"); doc.setFontSize(10);
+    doc.text("Page "+(idx+2)+" of "+(list.length+1),photoX-10,H-8.5,{align:"right"});
   }
-  footer();
+  coverPage();
+  for(let idx=0; idx<list.length; idx++){
+    doc.addPage("a4","landscape");
+    await itemPage(list[idx],idx);
+  }
   return doc;
 }
 async function makePdfBlob(){
