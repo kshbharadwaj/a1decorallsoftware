@@ -816,10 +816,10 @@ async function buildPdf(){
       y+=3;
     }
     if(name){
-      const fs=name.length<=26?29:(name.length<=52?24:19);
+      const fs=name.length<=26?23:(name.length<=52?20:17);
       doc.setFont("helvetica","bold"); doc.setFontSize(fs); text(ink);
-      const lines=doc.splitTextToSize(name.toUpperCase(),tw).slice(0,5);
-      const lh=fs*0.52;
+      const lines=doc.splitTextToSize(name,tw).slice(0,5);
+      const lh=fs*0.48;
       lines.forEach(function(l){ doc.text(l,tx,y); y+=lh; });
       y+=4;
     }
@@ -839,7 +839,7 @@ async function buildPdf(){
     if(it.details){
       doc.setFont("helvetica","bold"); doc.setFontSize(12.5);
       const maxLines=Math.max(1,Math.floor((H-36-y)/7.6));
-      const dLines=doc.splitTextToSize(String(it.details).toUpperCase(),tw-6).slice(0,maxLines);
+      const dLines=doc.splitTextToSize(String(it.details),tw-6).slice(0,maxLines);
       fill([255,240,246]); doc.roundedRect(tx,y-6,tw,dLines.length*7.6+7,4,4,"F");
       text([92,67,80]);
       dLines.forEach(function(l){ doc.text(l,tx+3,y); y+=7.6; });
