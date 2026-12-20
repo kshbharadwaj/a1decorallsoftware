@@ -183,6 +183,50 @@ async function folderList(env) {
     GROUP BY c.id ORDER BY COALESCE(c.section,'product'),c.sort_order,c.name`).all();
   return results.map(r => ({ ...r, total_count: r.total_count || 0, product_count: r.product_count || 0 }));
 }
+
+let ordersSchemaReady = null;
+async function ensureOrdersSchema(env) {
+  if (!ordersSchemaReady) {
+    ordersSchemaReady = (async () => {
+      await env.DB.prepare(`CREATE TABLE IF NOT EXISTS orders (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        code TEXT NOT NULL UNIQUE,
+        user_id INTEGER,
+        customer_name TEXT NOT NULL DEFAULT '',
+        customer_mobile TEXT NOT NULL DEFAULT '',
+        items_json TEXT NOT NULL DEFAULT '[]',
+        total INTEGER NOT NULL DEFAULT 0,
+        status TEXT NOT NULL DEFAULT 'pending',
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      )`).run();
+      await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_orders_created ON orders(created_at)").run();
+      await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_orders_user ON orders(user_id)").run();
+    })();
+  }
+  return ordersSchemaReady;
+}
+function newOrderCode() {
+  const alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+  const bytes = crypto.getRandomValues(new Uint8Array(12));
+  let s = "";
+  for (const b of bytes) s += alphabet[b % alphabet.length];
+  return "A1-" + s.slice(0, 6) + "-" + s.slice(6);
+}
+function orderSnapshotItem(p, qty) {
+  const skuMatch = String(p.description || "").match(/Order ID:\s*([^.\n]+)/i);
+  let image = String(p.image_data || "");
+  if (image.startsWith("data:") && image.length > 300000) image = "";
+  return { id:p.id, name:p.name, sku: skuMatch ? skuMatch[1].trim() : ("A1-" + p.id),
+    category:p.category, section:(p.section === "decoration" ? "decoration" : "product"),
+    price:Number(p.price || 0), qty, image_data:image };
+}
+function publicOrder(row) {
+  let items = [];
+  try { items = JSON.parse(row.items_json || "[]"); } catch (e) { items = []; }
+  return { code:row.code, customer_name:row.customer_name, customer_mobile:row.customer_mobile,
+    items, total:Number(row.total || 0), status:row.status, created_at:row.created_at };
+}
+
 async function handleApi(request, env, url) {
   const path = url.pathname;
   if (request.method === "OPTIONS") return json({ ok:true });
@@ -278,7 +322,9 @@ async function handleApi(request, env, url) {
     const full = await env.DB.prepare("SELECT * FROM users WHERE id=?").bind(user.id).first();
     const { hash } = await hashPassword(password, full.password_salt);
     if (!timingSafeEqual(hash, full.password_hash)) return json({ok:false,error:"Password is incorrect."},401);
+    await ensureOrdersSchema(env);
     await env.DB.batch([
+      env.DB.prepare("DELETE FROM orders WHERE user_id=?").bind(user.id),
       env.DB.prepare("DELETE FROM sessions WHERE user_id=?").bind(user.id),
       env.DB.prepare("DELETE FROM users WHERE id=? AND role='customer'").bind(user.id)
     ]);
@@ -308,6 +354,57 @@ async function handleApi(request, env, url) {
     await env.DB.prepare("DELETE FROM sessions WHERE user_id=?").bind(user.id).run();
     const token = await createSession(env, user.id, user.role === "admin" ? SESSION_DAYS.admin : SESSION_DAYS.customer);
     return json({ok:true,token,user:publicUser(user)});
+  }
+
+
+  if (path === "/api/orders" && request.method === "POST") {
+    const user = await currentUser(request, env);
+    if (!user) return json({ok:false,error:"Please sign in to place your order."},401);
+    const body = await readJson(request); if (!body) return json({ok:false,error:"Invalid request"},400);
+    const rawItems = Array.isArray(body.items) ? body.items : [];
+    if (!rawItems.length || rawItems.length > 50) return json({ok:false,error:"Your cart is empty."},400);
+    const wanted = new Map();
+    for (const it of rawItems) {
+      const id = Math.round(Number(it && it.id));
+      const qty = Math.max(1, Math.min(99, Math.round(Number(it && it.qty) || 1)));
+      if (!Number.isFinite(id) || id <= 0) return json({ok:false,error:"Invalid item in cart."},400);
+      wanted.set(id, Math.min(99, (wanted.get(id) || 0) + qty));
+    }
+    const ids = [...wanted.keys()];
+    const placeholders = ids.map(() => "?").join(",");
+    const { results } = await env.DB.prepare(
+      "SELECT * FROM products WHERE status='active' AND id IN (" + placeholders + ")").bind(...ids).all();
+    if (results.length !== ids.length) return json({ok:false,error:"Some items are no longer available. Please refresh your cart."},409);
+    const items = [];
+    let total = 0;
+    for (const p of results) {
+      if (Number(p.stock || 0) <= 0) return json({ok:false,error:"\"" + p.name + "\" is out of stock."},409);
+      const qty = Math.min(wanted.get(p.id), Number(p.stock));
+      const snap = orderSnapshotItem(p, qty);
+      items.push(snap);
+      total += snap.price * qty;
+    }
+    items.sort((a,b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+    await ensureOrdersSchema(env);
+    let code = null;
+    for (let attempt = 0; attempt < 5 && !code; attempt++) {
+      const candidate = newOrderCode();
+      try {
+        await env.DB.prepare(`INSERT INTO orders(code,user_id,customer_name,customer_mobile,items_json,total)
+          VALUES(?,?,?,?,?,?)`).bind(candidate, user.id, cleanText(user.name,80),
+          normalizeMobile(user.mobile), JSON.stringify(items), total).run();
+        code = candidate;
+      } catch (e) { if (attempt === 4) throw e; }
+    }
+    return json({ ok:true, code, order_url:"https://a1decor.pages.dev/order/" + code, total, items }, 201);
+  }
+  const orderMatch = path.match(/^\/api\/orders\/([A-Za-z0-9-]{6,40})$/);
+  if (orderMatch && request.method === "GET") {
+    await ensureOrdersSchema(env);
+    const code = orderMatch[1].toUpperCase();
+    const row = await env.DB.prepare("SELECT * FROM orders WHERE code=?").bind(code).first();
+    if (!row) return json({ok:false,error:"Order not found"},404);
+    return json({ ok:true, order: publicOrder(row) });
   }
 
   if (path.startsWith("/api/admin/")) {
@@ -357,6 +454,12 @@ async function handleApi(request, env, url) {
         m.users.push({ username: r.customer_name || "Customer", account_type: "Customer", logins: r.total_events, last_login: r.last_login });
       }
       return json({ok:true, kind:"customer", months});
+    }
+
+    if (path === "/api/admin/orders" && request.method === "GET") {
+      await ensureOrdersSchema(env);
+      const { results } = await env.DB.prepare("SELECT * FROM orders ORDER BY id DESC LIMIT 100").all();
+      return json({ ok:true, orders: results.map(publicOrder) });
     }
     if (path === "/api/admin/customers" && request.method === "GET") {
       const { results } = await env.DB.prepare("SELECT id,name,mobile,created_at FROM users WHERE role='customer' ORDER BY id DESC LIMIT 500").all();

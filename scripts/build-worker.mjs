@@ -1,11 +1,18 @@
 import fs from 'node:fs';
 const root = new URL('..', import.meta.url).pathname;
-const template = fs.readFileSync(root + 'src/worker-template.js', 'utf8');
-const store = fs.readFileSync(root + 'src/store.html', 'utf8');
-const admin = fs.readFileSync(root + 'src/admin.html', 'utf8');
+const template = fs.readFileSync(root + 'worker/worker-template.js', 'utf8');
+// The store and admin pages are served by Cloudflare Pages
+// (a1decor.pages.dev). This Worker is the API backend, so instead of
+// embedding the full HTML (which made the deploy payload too large),
+// its / and /admin routes redirect to the Pages site.
+const redirect = (url) =>
+  '<!DOCTYPE html><html><head><meta charset="utf-8">' +
+  '<meta http-equiv="refresh" content="0;url=' + url + '">' +
+  '<title>A1 Gifts &amp; Decor</title></head><body>' +
+  '<p>Redirecting to <a href="' + url + '">' + url + '</a></p></body></html>';
 const out = template
-  .replace('__STORE_HTML_JSON__', JSON.stringify(store))
-  .replace('__ADMIN_HTML_JSON__', JSON.stringify(admin));
+  .replace('__STORE_HTML_JSON__', JSON.stringify(redirect('https://a1decor.pages.dev/')))
+  .replace('__ADMIN_HTML_JSON__', JSON.stringify(redirect('https://a1decor.pages.dev/admin')));
 fs.mkdirSync(root + 'dist', { recursive: true });
 fs.writeFileSync(root + 'dist/worker.js', out);
 console.log('Built dist/worker.js', out.length, 'bytes');

@@ -21,3 +21,5 @@
 /pDf.html /PDF 301
 /pdF.html /PDF 301
 /pdf.html /PDF 301
+/order/* /order.html?code=:splat 200
+/order /order.html 200

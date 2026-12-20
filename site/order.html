@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>Order Details — A1 Gifts &amp; Decor</title>
+<meta name="description" content="View an A1 Gifts &amp; Decor website order with product photos.">
+<style>
+:root{--pink:#e0218a;--pink-dark:#b3125f;--pink-light:#fff3f8;--pink-border:#f4c9dd;--ink:#2b1220;--muted:#8a5a74;--wa:#128c4a}
+*{box-sizing:border-box}
+body{margin:0;font-family:Inter,Roboto,ui-sans-system,system-ui,-apple-system,"Segoe UI",Arial,sans-serif;background:linear-gradient(160deg,#fff3f8,#ffe3f0 55%,#fff8fb);color:var(--ink);min-height:100dvh;padding:18px 14px calc(28px + env(safe-area-inset-bottom))}
+.wrap{max-width:640px;margin:0 auto}
+.head{background:linear-gradient(135deg,#7a1450,#e0218a);color:#fff;border-radius:30px;padding:24px 22px;box-shadow:0 22px 50px rgba(160,20,95,.28)}
+.head .shop{font-size:13px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;opacity:.85}
+.head h1{margin:6px 0 4px;font-size:28px;letter-spacing:-.02em}
+.head p{margin:0;opacity:.92;font-size:14.5px;line-height:1.5}
+.code{display:inline-block;margin-top:14px;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.4);border-radius:999px;padding:7px 14px;font-weight:800;font-size:13.5px}
+.card{background:#fff;border:1px solid var(--pink-border);border-radius:28px;padding:20px;margin-top:16px;box-shadow:0 14px 36px rgba(120,20,70,.10)}
+.card h2{margin:0 0 12px;font-size:18px}
+.customer{display:grid;gap:4px;font-size:15px}
+.customer .muted{color:var(--muted)}
+.item{display:grid;grid-template-columns:104px 1fr;gap:16px;padding:16px 0;border-top:1px solid #f6d7e5;align-items:center}
+.item:first-of-type{border-top:0;padding-top:2px}
+.item img,.thumb{width:104px;height:104px;border-radius:22px;object-fit:cover;background:var(--pink-light);border:1px solid #f3c9dd;display:grid;place-items:center;font-weight:900;color:var(--pink-dark);font-size:22px}
+.item b.name{font-size:16.5px;line-height:1.35;display:block}
+.meta{color:var(--muted);font-size:13.5px;margin-top:5px;line-height:1.55}
+.price{margin-top:7px;font-weight:850;color:var(--pink-dark);font-size:16px}
+.total{display:flex;justify-content:space-between;align-items:center;border-top:2px dashed var(--pink-border);padding-top:16px;margin-top:6px;font-size:18px}
+.total b{color:var(--pink-dark);font-size:22px}
+.actions{display:grid;gap:10px;margin-top:16px}
+.btn{border-radius:999px;padding:15px 20px;font-weight:800;text-align:center;text-decoration:none;font-size:15.5px;min-height:52px;display:flex;align-items:center;justify-content:center}
+.btn-wa{background:var(--wa);color:#fff;box-shadow:0 10px 24px rgba(18,140,74,.25)}
+.btn-light{background:#fff;color:var(--pink-dark);border:1.5px solid var(--pink-border)}
+.state{text-align:center;padding:38px 20px;color:var(--muted);line-height:1.6}
+.state b{color:var(--ink);font-size:18px;display:block;margin-bottom:6px}
+.foot{text-align:center;color:var(--muted);font-size:13px;margin-top:20px;line-height:1.6}
+@media(max-width:480px){.item{grid-template-columns:88px 1fr;gap:13px}.item img,.thumb{width:88px;height:88px;border-radius:19px}.head h1{font-size:24px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="head">
+    <div class="shop">A1 Gifts &amp; Decor, Khatima</div>
+    <h1>Order Details</h1>
+    <p>Product photos and order details sent from the website.</p>
+    <span class="code" id="orderCode" hidden></span>
+  </header>
+  <main id="content"><section class="card state"><b>Loading order...</b>Please wait a moment.</section></main>
+  <div class="actions">
+    <a class="btn btn-wa" href="https://wa.me/916396123180" target="_blank" rel="noopener">WhatsApp A1 Gifts &amp; Decor</a>
+    <a class="btn btn-light" href="tel:+916396123180">Call: 63961 23180</a>
+    <a class="btn btn-light" href="https://a1decor.pages.dev/">Open Store Website</a>
+  </div>
+  <p class="foot">A1 Gifts &amp; Decor, Khatima &bull; Call / WhatsApp 63961 23180</p>
+</div>
+<script>
+const API_BASE=location.hostname.endsWith(".pages.dev")?"https://a1-decoration-store.bharadwajrudraksh22-f35.workers.dev":"";
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const money=n=>"₹"+Number(n||0).toLocaleString("en-IN");
+function imageSrc(v){const src=String(v||"").trim();if(!src)return "";if(src.startsWith("/"))return "https://a1decor.pages.dev"+src;if(src.startsWith("products/"))return "https://a1decor.pages.dev/"+src;return src}
+function orderCodeFromUrl(){
+  const q=new URLSearchParams(location.search).get("code");
+  if(q)return q.trim().toUpperCase();
+  const m=location.pathname.match(/\/order\/([A-Za-z0-9-]+)/);
+  return m?m[1].toUpperCase():"";
+}
+function orderDate(v){
+  try{return new Date(String(v).replace(" ","T")+"Z").toLocaleString("en-IN",{timeZone:"Asia/Kolkata",day:"numeric",month:"short",year:"numeric",hour:"numeric",minute:"2-digit"})}
+  catch(e){return v||""}
+}
+async function loadOrder(){
+  const code=orderCodeFromUrl();
+  const content=document.getElementById("content");
+  if(!code){
+    content.innerHTML='<section class="card state"><b>No order code</b>Please open the full order link sent on WhatsApp.</section>';
+    return;
+  }
+  const codeEl=document.getElementById("orderCode");
+  codeEl.textContent="Order "+code;codeEl.hidden=false;
+  try{
+    const r=await fetch(API_BASE+"/api/orders/"+encodeURIComponent(code));
+    const d=await r.json().catch(()=>({}));
+    if(!r.ok||!d.order)throw new Error(d.error||"Order not found");
+    const o=d.order,items=o.items||[];
+    const customer='<section class="card"><h2>Customer</h2><div class="customer"><span><b>'+esc(o.customer_name||"Customer")+'</b></span>'+
+      (o.customer_mobile?'<span class="muted">Mobile: <a href="tel:+91'+esc(o.customer_mobile)+'">+91 '+esc(o.customer_mobile)+'</a></span>':"")+
+      '<span class="muted">Ordered: '+esc(orderDate(o.created_at))+'</span></div></section>';
+    const list='<section class="card"><h2>Items ('+items.length+')</h2>'+items.map(x=>{
+      const src=imageSrc(x.image_data);
+      return '<article class="item">'+(src?'<img src="'+esc(src)+'" alt="'+esc(x.name)+'">':'<span class="thumb">A1</span>')+
+        '<div><b class="name">'+esc(x.name)+'</b><div class="meta">Order ID: <b>'+esc(x.sku||"")+'</b>'+
+        (x.category?' &bull; '+esc(x.category):"")+'<br>Quantity: '+Number(x.qty||1)+'</div>'+
+        (x.price>0?'<div class="price">'+money(x.price)+' each &bull; '+money(x.price*Number(x.qty||1))+'</div>':"")+'</div></article>';
+    }).join("")+(o.total>0?'<div class="total"><span>Total</span><b>'+money(o.total)+'</b></div>':"")+'</section>';
+    content.innerHTML=customer+list;
+    document.title="Order "+o.code+" — A1 Gifts & Decor";
+  }catch(e){
+    content.innerHTML='<section class="card state"><b>Order not found</b>This order link may be incorrect or very old. Please contact the store on WhatsApp: 63961 23180.</section>';
+  }
+}
+loadOrder();
+</script>
+</body>
+</html>

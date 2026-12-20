@@ -64,3 +64,17 @@ CREATE INDEX IF NOT EXISTS idx_products_section_status ON products(section, stat
 CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
 INSERT OR IGNORE INTO categories(name, sort_order) VALUES
 ('Gifts',1),('Home Decor',2),('Lighting',3),('Flowers',4),('Photo Gifts',5),('Party Decoration',6),('Wedding Decoration',7),('Festival Decor',8);
+
+CREATE TABLE IF NOT EXISTS orders (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  code TEXT NOT NULL UNIQUE,
+  user_id INTEGER,
+  customer_name TEXT NOT NULL DEFAULT '',
+  customer_mobile TEXT NOT NULL DEFAULT '',
+  items_json TEXT NOT NULL DEFAULT '[]',
+  total INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'pending',
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_orders_created ON orders(created_at);
+CREATE INDEX IF NOT EXISTS idx_orders_user ON orders(user_id);

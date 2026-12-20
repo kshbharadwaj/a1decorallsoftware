@@ -22,7 +22,7 @@ const metadata = {
   bindings: [
     { type: 'd1', name: 'DB', database_id: 'b2d7d509-36a5-46d1-83c6-e4c31c803d60' }
   ],
-  annotations: { 'workers/message': 'Update A1 store UI, auth/cart flow and short-domain API support' }
+  annotations: { 'workers/message': 'Add website orders API with order-view photos' }
 };
 const code = `async () => {
   const binary = atob(${JSON.stringify(encoded)});
