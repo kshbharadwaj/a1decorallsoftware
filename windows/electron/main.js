@@ -1,4 +1,4 @@
-// A1 Gifts & Decor v3.3 - premium animated Electron app (Windows portable).
+// A1 Gifts & Decor v3.4 - premium animated Electron app (Windows portable).
 const { app, BrowserWindow, ipcMain, shell, dialog, safeStorage } = require('electron');
 const path = require('path');
 const fs = require('fs');
@@ -9,8 +9,8 @@ const { spawn } = require('child_process');
 // Auto-update: release title carries the APK version, so compare the EXE
 // asset's updated_at with this build date (+ size guard so a freshly
 // published build never prompts to update to itself). Bump on each release.
-const BUILD_VERSION = '3.3';
-const BUILD_DATE_UTC = '2026-12-20T03:35:00Z';
+const BUILD_VERSION = '3.4';
+const BUILD_DATE_UTC = '2026-12-20T03:55:00Z';
 const UPDATE_API = 'https://api.github.com/repos/kshbharadwaj/a1decorallsoftware/releases/tags/v4.0';
 const { checkForUpdate: checkUpd, downloadAndInstall: dlInstall } = require('./updater');
 
@@ -104,7 +104,19 @@ async function checkForUpdate() {
   return checkUpd({ apiUrl: UPDATE_API, version: BUILD_VERSION, buildDateUtc: BUILD_DATE_UTC, ownSize });
 }
 async function downloadAndInstall(info, onProgress) {
-  return dlInstall(info, { exePath: portableExePath(), version: BUILD_VERSION, onProgress, spawn, quit: () => app.quit() });
+  // Downloads go to userData (always writable), never beside the exe,
+  // which may sit in a read-only folder like Program Files.
+  const localAppData = process.env.LOCALAPPDATA || app.getPath('appData');
+  return dlInstall(info, {
+    exePath: portableExePath(),
+    version: BUILD_VERSION,
+    onProgress,
+    onStatus: sendUpdateStatus,
+    workDir: path.join(app.getPath('userData'), 'updates'),
+    fallbackDir: path.join(localAppData, 'A1GiftsDecor'),
+    spawn,
+    quit: () => app.quit(),
+  });
 }
 
 function sendUpdateStatus(text) {

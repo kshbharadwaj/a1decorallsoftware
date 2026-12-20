@@ -6,6 +6,7 @@ const http = require('http');
 const crypto = require('crypto');
 const zlib = require('zlib');
 const path = require('path');
+const os = require('os');
 
 function httpsGet(url, headers, version, redirects = 0) {
   return new Promise((resolve, reject) => {
@@ -128,29 +129,99 @@ function extractExeFromZip(zipPath, destPath) {
   throw new Error('Downloaded update archive did not contain the app.');
 }
 
-async function downloadAndInstall(info, { exePath, version, onProgress, spawn, quit }) {
+function isPermissionError(e) {
+  return e && ['EACCES','EPERM','EROFS','EBUSY'].includes(e.code);
+}
+function ensureWritableDir(dir) {
+  fs.mkdirSync(dir, { recursive: true });
+  const probe = path.join(dir, '.a1-write-test-' + process.pid);
+  fs.writeFileSync(probe, 'ok');
+  fs.unlinkSync(probe);
+  return dir;
+}
+function pickWorkDir(preferred) {
+  const candidates = [preferred, path.join(os.tmpdir(), 'A1GiftsDecorUpdate')].filter(Boolean);
+  let last;
+  for (const c of candidates) {
+    try { return ensureWritableDir(c); } catch (e) { last = e; }
+  }
+  throw new Error('Could not create a writable folder for the update download. Free some disk space and try again.' + (last ? '' : ''));
+}
+function psQuote(v) { return "'" + String(v).replace(/'/g, "''") + "'"; }
+
+// Windows: ask for admin rights (UAC) to replace an exe in a read-only
+// folder such as Program Files. Resolves true only if the copy finished.
+function elevatedReplace({ stagedPath, exePath, workDir, spawn }) {
+  return new Promise((resolve) => {
+    const oldPath = exePath + '.old';
+    const doneFile = path.join(workDir, 'elevated-done.txt');
+    try { fs.unlinkSync(doneFile); } catch (_) {}
+    const helper = path.join(workDir, 'a1-update-helper.ps1');
+    const script = [
+      "$ErrorActionPreference = 'Stop'",
+      `try { Remove-Item -LiteralPath ${psQuote(oldPath)} -Force -ErrorAction SilentlyContinue } catch {}`,
+      `try { Rename-Item -LiteralPath ${psQuote(exePath)} -NewName ${psQuote(path.basename(oldPath))} -Force } catch {}`,
+      `Copy-Item -LiteralPath ${psQuote(stagedPath)} -Destination ${psQuote(exePath)} -Force`,
+      `Set-Content -LiteralPath ${psQuote(doneFile)} -Value 'ok'`,
+    ].join('\r\n');
+    try { fs.writeFileSync(helper, script); } catch (_) { return resolve(false); }
+    const inner = `Start-Process powershell.exe -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-File',${psQuote(helper)})`;
+    let child;
+    try {
+      child = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', inner],
+        { windowsHide: true, stdio: 'ignore' });
+    } catch (_) { return resolve(false); }
+    if (!child || typeof child.on !== 'function') return resolve(false);
+    const timer = setTimeout(() => resolve(fs.existsSync(doneFile)), 120000);
+    child.on('error', () => { clearTimeout(timer); resolve(false); });
+    child.on('close', () => { clearTimeout(timer); resolve(fs.existsSync(doneFile)); });
+  });
+}
+
+function createDesktopShortcut({ targetPath, workDir, spawn }) {
+  // Best effort only; failure must never block the update.
+  try {
+    const helper = path.join(workDir, 'a1-shortcut.ps1');
+    const script = [
+      "$ws = New-Object -ComObject WScript.Shell",
+      "$desktop = [Environment]::GetFolderPath('Desktop')",
+      "$lnk = $ws.CreateShortcut((Join-Path $desktop 'A1 Gifts & Decor.lnk'))",
+      `$lnk.TargetPath = ${psQuote(targetPath)}`,
+      `$lnk.WorkingDirectory = ${psQuote(path.dirname(targetPath))}`,
+      "$lnk.Save()",
+    ].join('\r\n');
+    fs.writeFileSync(helper, script);
+    const child = spawn('powershell.exe',
+      ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', helper],
+      { windowsHide: true, stdio: 'ignore', detached: true });
+    if (child && child.unref) child.unref();
+  } catch (_) {}
+}
+
+async function downloadAndInstall(info, opts) {
+  const { exePath, version, onProgress, onStatus, spawn, quit } = opts;
   if (!exePath) throw new Error('Auto-update works in the portable Windows EXE build.');
-  const dir = path.dirname(exePath);
-  const newPath = exePath + '.new';
-  const oldPath = exePath + '.old';
-  const tmpZip = path.join(dir, '.a1-update.zip');
+  // Download into a writable folder (userData/temp), NEVER beside the exe:
+  // the exe may live in Program Files or another read-only folder.
+  const workDir = pickWorkDir(opts.workDir);
+  const stagedPath = path.join(workDir, 'A1-Decoration-Admin.exe.new');
+  const tmpZip = path.join(workDir, 'a1-update.zip');
   const partPaths = [];
   let done = 0;
   const total = info.size || info.assets.reduce((s, a) => s + a.size, 0);
   const tick = (n) => { done += n; if (onProgress && total > 0) onProgress(Math.min(100, Math.round(done * 100 / total))); };
-  const cleanup = () => {
-    for (const p of [...partPaths, tmpZip, newPath]) { try { fs.unlinkSync(p); } catch (_) {} }
+  const cleanupDownloads = () => {
+    for (const p of [...partPaths, tmpZip]) { try { fs.unlinkSync(p); } catch (_) {} }
   };
   try {
     if (info.kind === 'parts') {
       for (const a of info.assets) {
-        const p = path.join(dir, '.a1-update-' + a.name);
+        const p = path.join(workDir, 'a1-update-' + a.name);
         partPaths.push(p);
         const r = await downloadToFile(a.downloadUrl, p, version, tick);
         if (r.received !== a.size) throw new Error('The downloaded update was incomplete, so it was not installed. Please try again.');
         if (a.sha256 && r.sha256 !== a.sha256) throw new Error('The downloaded update failed its safety check, so it was not installed. Please try again.');
       }
-      // Join parts in order into one zip.
       const out = fs.createWriteStream(tmpZip);
       for (const p of partPaths) {
         await new Promise((resolve, reject) => {
@@ -160,36 +231,73 @@ async function downloadAndInstall(info, { exePath, version, onProgress, spawn, q
         });
       }
       await new Promise((resolve) => out.end(resolve));
-      extractExeFromZip(tmpZip, newPath);
+      extractExeFromZip(tmpZip, stagedPath);
     } else {
       const a = info.assets[0];
-      const r = await downloadToFile(a.downloadUrl, newPath, version, tick);
+      const r = await downloadToFile(a.downloadUrl, stagedPath, version, tick);
       if (r.received !== a.size) throw new Error('The downloaded update was incomplete, so it was not installed. Please try again.');
       if (a.sha256 && r.sha256 !== a.sha256) throw new Error('The downloaded update failed its safety check, so it was not installed. Please try again.');
     }
-    // Verify it is a real Windows executable.
-    const fd = fs.openSync(newPath, 'r');
+    const fd = fs.openSync(stagedPath, 'r');
     const head = Buffer.alloc(2);
     fs.readSync(fd, head, 0, 2, 0); fs.closeSync(fd);
-    if (head.toString('ascii') !== 'MZ' || fs.statSync(newPath).size < 1024 * 1024) {
+    if (head.toString('ascii') !== 'MZ' || fs.statSync(stagedPath).size < 1024 * 1024) {
       throw new Error('The downloaded update failed its safety check, so it was not installed. Please try again.');
     }
-    try { fs.unlinkSync(oldPath); } catch (_) {}
-    try { fs.renameSync(exePath, oldPath); } catch (_) {
-      throw new Error('Could not replace the app file. The folder may be read-only, or another copy of the app is running. Close other copies and try again.');
+    cleanupDownloads();
+    if (onStatus) onStatus('Update downloaded. Installing...');
+
+    // 1) Normal case: exe folder is writable -> replace in place.
+    const oldPath = exePath + '.old';
+    let installedPath = null;
+    let mode = null;
+    try {
+      try { fs.unlinkSync(oldPath); } catch (_) {}
+      fs.renameSync(exePath, oldPath);
+      try {
+        fs.copyFileSync(stagedPath, exePath);
+      } catch (e) {
+        try { fs.renameSync(oldPath, exePath); } catch (_) {}
+        throw e;
+      }
+      installedPath = exePath; mode = 'in-place';
+    } catch (e) {
+      if (!isPermissionError(e) && e.code !== 'EXDEV') throw e;
     }
-    try { fs.renameSync(newPath, exePath); } catch (_) {
-      try { fs.renameSync(oldPath, exePath); } catch (_) {}
-      throw new Error('Could not install the downloaded update, so the current version was kept. Please try again.');
+
+    // 2) Read-only folder on Windows: ask for admin rights (UAC prompt).
+    const platform = opts.platform || process.platform;
+    if (!installedPath && platform === 'win32') {
+      if (onStatus) onStatus('The app folder is read-only. Please allow the Windows admin prompt to finish updating...');
+      const ok = await elevatedReplace({ stagedPath, exePath, workDir, spawn });
+      if (ok) { installedPath = exePath; mode = 'elevated'; }
     }
-    for (const p of [...partPaths, tmpZip]) { try { fs.unlinkSync(p); } catch (_) {} }
-    const child = spawn(exePath, [], { detached: true, stdio: 'ignore' });
+
+    // 3) Still not possible (UAC declined): install the updated copy in a
+    // writable per-user folder and run that; desktop shortcut points there.
+    if (!installedPath) {
+      const fallbackDir = ensureWritableDir(
+        opts.fallbackDir || path.join(os.homedir(), 'AppData', 'Local', 'A1GiftsDecor'));
+      installedPath = path.join(fallbackDir, 'A1-Decoration-Admin.exe');
+      fs.copyFileSync(stagedPath, installedPath);
+      mode = 'user-folder';
+      if (platform === 'win32') createDesktopShortcut({ targetPath: installedPath, workDir, spawn });
+      if (onStatus) onStatus('Update installed in your user folder. Restarting the new version...');
+    }
+
+    try { fs.unlinkSync(stagedPath); } catch (_) {}
+    const child = spawn(installedPath, [], { detached: true, stdio: 'ignore' });
     if (child && child.unref) child.unref();
     setTimeout(quit, 600);
+    return { installedPath, mode };
   } catch (e) {
-    cleanup();
+    cleanupDownloads();
+    try { fs.unlinkSync(stagedPath); } catch (_) {}
+    if (isPermissionError(e)) {
+      throw new Error('The update could not be saved because Windows blocked writing. Move the app to your Desktop or Downloads folder, or run it once as administrator, then try again.');
+    }
     throw e;
   }
 }
 
-module.exports = { selectUpdateAssets, checkForUpdate, downloadAndInstall, extractExeFromZip };
+module.exports = { selectUpdateAssets, checkForUpdate, downloadAndInstall, extractExeFromZip, pickWorkDir, isPermissionError };

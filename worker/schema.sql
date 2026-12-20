@@ -49,6 +49,16 @@ CREATE TABLE IF NOT EXISTS login_events (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_login_events_created ON login_events(created_at);
+CREATE TABLE IF NOT EXISTS customer_login_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER,
+  customer_name TEXT NOT NULL DEFAULT '',
+  mobile_last4 TEXT NOT NULL DEFAULT '',
+  event_type TEXT NOT NULL DEFAULT 'login' CHECK (event_type IN ('login','register')),
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_customer_login_events_created ON customer_login_events(created_at);
+CREATE INDEX IF NOT EXISTS idx_customer_login_events_user ON customer_login_events(user_id);
 CREATE INDEX IF NOT EXISTS idx_products_status_category ON products(status, category);
 CREATE INDEX IF NOT EXISTS idx_products_section_status ON products(section, status);
 CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);

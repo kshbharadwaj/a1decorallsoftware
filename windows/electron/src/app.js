@@ -621,16 +621,17 @@ function renderCustomers() {
   $('monthPrevBtn').classList.toggle('active', monthPeriod === 1);
   $('monthHeading').textContent = monthLabel(key);
   const found = monthly.find((m) => m.month === key);
-  if (!found || !found.users?.length) {
+  const custList = found?.customers || [];
+  if (!found || !custList.length) {
     $('monthDetails').innerHTML =
-      `No logins recorded in ${esc(monthLabel(key))}.<br>Counting starts from the day this update is published.`;
+      `No customer logins in ${esc(monthLabel(key))}.<br>Website customer sign-ins and new registrations will appear here. Counting starts from the day this update is published.`;
   } else {
     $('monthDetails').innerHTML =
-      `<strong>${found.total} login(s) in total</strong><br>` +
-      found.users.map((u) => {
-        const type = u.account_type || (String(u.username).toLowerCase() === 'thedevofweb' ? 'Developer' : 'Owner');
-        return `${esc(u.username || type)} (${esc(type)}) — ${u.logins} login(s)`;
-      }).join('<br>');
+      `<strong>${found.total} total · ${found.logins || 0} sign-ins · ${found.registrations || 0} new registrations · ${found.unique_customers || custList.length} customers</strong><br>` +
+      custList.map((c) =>
+        `${esc(c.name || 'Customer')}${c.mobile_masked ? ' ' + esc(c.mobile_masked) : ''} — ${c.logins || 0} sign-in(s)` +
+        (c.registrations ? ` · ${c.registrations} new registration` : '') +
+        ` · ${c.total || 0} total`).join('<br>');
   }
   const q = ($('customerSearch')?.value || '').trim().toLowerCase();
   const visible = customers.filter((c) => !q ||
@@ -820,12 +821,11 @@ function loadDemo() {
     { name: 'Rahul Verma', mobile: '9900112233', created_at: '2026-12-14' },
   ];
   monthly = [
-    { month: monthKeyIst(0), total: 9, users: [
-      { username: 'owner', account_type: 'Owner', logins: 6 },
-      { username: 'thedevofweb', account_type: 'Developer', logins: 3 }] },
-    { month: monthKeyIst(1), total: 5, users: [
-      { username: 'owner', account_type: 'Owner', logins: 4 },
-      { username: 'thedevofweb', account_type: 'Developer', logins: 1 }] },
+    { month: monthKeyIst(0), total: 9, logins: 7, registrations: 2, unique_customers: 2, customers: [
+      { name: 'Demo Customer One', mobile_masked: '+91 \u2022\u2022\u2022\u2022\u2022\u20223210', logins: 5, registrations: 1, total: 6 },
+      { name: 'Demo Customer Two', mobile_masked: '+91 \u2022\u2022\u2022\u2022\u2022\u20226780', logins: 2, registrations: 1, total: 3 }] },
+    { month: monthKeyIst(1), total: 5, logins: 4, registrations: 1, unique_customers: 1, customers: [
+      { name: 'Demo Customer One', mobile_masked: '+91 \u2022\u2022\u2022\u2022\u2022\u20223210', logins: 4, registrations: 1, total: 5 }] },
   ];
   stats = { total_products: 153, active_products: 148, out_of_stock: 5,
     decoration_products: 30, product_items: 123, customers: 86 };
@@ -840,7 +840,7 @@ function loadDemo() {
     loadDemo();
     showMain();
     renderAll();
-    $('updateStatus').textContent = 'You are up to date (v3.3).';
+    $('updateStatus').textContent = 'You are up to date (v3.4).';
     return;
   }
   // Restore remembered sign-in from userData (main process).

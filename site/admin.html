@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#2b1220">
-<title>A1 Gifts &amp; Decor</title><link rel="icon" href="/favicon.svg">
+<title>A1 Gifts &amp; Decor — Admin Panel</title><link rel="icon" href="/favicon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
 <style>
@@ -414,11 +414,184 @@ body.reduce-motion *,body.reduce-motion *::before,body.reduce-motion *::after{an
 @media (hover:none){.card:hover,.stat:hover,.folder-card:hover,.product-card:hover{transform:none}}
 </style>
 <!-- A1 Admin Premium v2 -->
+
+<style id="admin-ui-fix-v3">
+/* A1 Admin UI Fix v3 — premium pink, squircle curves, one animation per screen,
+   icons always visible. UI only: no credentials, session or backend logic changed. */
+html,body{overflow-x:clip}
+body::before,body::after{animation:none!important}
+.icon{opacity:1!important;visibility:visible!important;flex:0 0 auto}
+/* Kill replaying / infinite motion. Only a first-visit panel fade + login card fade remain. */
+.stat,.folder,.product,.customer,.folder-photo img,.preview img,section[data-panel],
+.hero,.hero::before,.hero::after,.btn::after,.btn-primary::after,.stat-icon,.setting-icon,
+.confirm-icon,.brand .mark,.login-hero .logo-bg,.login-hero::after,.live-dot,
+.mobile-nav button.active,.nav button.active,.confirm-backdrop,.confirm-card{animation:none!important}
+[data-panel].panel-enter{animation:panelIn .4s ease both!important}
+.login-card{animation:panelIn .45s ease both!important}
+.stat,.folder,.product,.customer{opacity:1!important}
+.card:hover{transform:none!important}
+@media(hover:hover){.folder:hover,.product:hover,.customer:hover,.stat:hover{transform:translateY(-3px)}}
+@media(hover:none){.folder:hover,.product:hover,.customer:hover,.stat:hover,.btn:hover{transform:none!important}}
+/* Headings: gradient text made hero/login headings dark-on-pink. Solid, high contrast now. */
+h1,h2{background:none!important;-webkit-background-clip:initial!important;background-clip:initial!important;color:inherit}
+.topbar h1,.card h2,.login-card h2{color:#8f0f56}
+.hero h2,.login-copy h1{color:#fff}
+.confirm-card h2{color:var(--ink)}
+.muted,.topbar p,.card-head p{color:#6d5563}
+/* Squircle curves everywhere */
+.card,.stat,.folder,.product,.customer,.login-card,.confirm-card{border-radius:28px!important}
+.field input,.field select,.field textarea,.search-wrap input,.toolbar select{border-radius:18px!important}
+.nav button,.section-choice button{border-radius:18px!important}
+.mobile-nav{border-radius:28px!important}.mobile-nav button{border-radius:20px!important}
+.avatar,.customer .avatar,.folder-arrow,.stat-icon,.setting-icon,.empty-icon,.confirm-icon,.icon-btn,.password-toggle{border-radius:35%!important}
+.btn{border-radius:999px!important;white-space:normal;line-height:1.25;text-align:center}
+.btn::after,.btn-primary::after{display:none!important;content:none!important}
+.top-actions .btn{white-space:nowrap}
+.sidebar .logo-bg{width:62px;height:52px;border-radius:17px}
+.sidebar .brand{gap:11px;min-width:0}
+.sidebar .brand b{font-size:18px;white-space:nowrap;line-height:1.12}
+.sidebar .brand>span:not(.logo-bg)>span{font-size:10px;letter-spacing:.11em}
+.side-account b{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.3}
+.btn.secondary{background:#ffe6f2;border:1px solid #ffbddb;color:#a80f5d}
+.btn.danger{background:#fff1f0;border:1px solid #f2c6c1;color:#c81e12}
+.confirm-actions .btn.danger{background:linear-gradient(135deg,#f04438,#c81e12);border:0;color:#fff}
+/* Panda logo: squircle tile, never initials */
+.logo-bg{width:78px;height:64px;border-radius:20px;background-color:#fff;box-shadow:0 12px 26px rgba(43,18,32,.25)}
+.mobile-brand .logo-bg{width:60px;height:50px;border-radius:16px}
+.login-hero .logo-bg{width:86px;height:70px}
+.brand b{white-space:nowrap}
+#adminAvatar,#settingsAvatar{color:transparent!important;background-color:#fff;background-size:cover;background-position:center 18%;box-shadow:0 8px 18px rgba(43,18,32,.22)}
+/* Sidebar / nav icon contrast */
+.sidebar{background:linear-gradient(180deg,#c2187a,#8f0f56 62%,#5c0a38)!important;overflow-y:auto;overflow-x:hidden}
+.nav button{color:rgba(255,255,255,.9)}
+.nav button .icon{color:#ffd3e8}
+.nav button.active .icon{color:#fff}
+.side-account b,.side-account span{max-width:160px}
+.mobile-top{background:linear-gradient(120deg,#e0218a,#a80f5d)!important;border-radius:0 0 26px 26px}
+.mobile-nav button{min-height:56px;color:#9b4a73}
+.mobile-nav button.active{color:#fff;transform:none}
+.login-hero{border-radius:0 36px 36px 0!important}
+.hero p{color:rgba(255,255,255,.9)}
+.login-copy p{color:rgba(255,255,255,.92)}
+/* Stats: 5 cards must not wrap into a lonely row */
+.stats{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}
+.stat{min-width:0}.stat b{overflow-wrap:anywhere}
+/* Toolbars: products has search + 3 selects; folders search + add button */
+.toolbar{grid-template-columns:minmax(220px,1fr) repeat(3,minmax(150px,185px))}
+.toolbar.toolbar-actions{grid-template-columns:minmax(220px,1fr) auto}
+.toolbar.single{grid-template-columns:1fr}
+.toolbar select,.search-wrap{min-width:0;width:100%}
+.search-wrap>.icon,.search-wrap>span{color:#a80f5d;z-index:1}
+.result-line{flex-wrap:wrap}
+/* Folder cards */
+.folder{display:flex;flex-direction:column;padding:0;overflow:hidden}
+.folder-open{border:0;background:transparent;padding:0;margin:0;width:100%;text-align:left;color:inherit;font:inherit;cursor:pointer;display:block}
+.folder-photo{display:block;position:relative;aspect-ratio:4/3;height:auto!important;max-height:none;border-radius:28px 28px 0 0;overflow:hidden}
+.folder-photo img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.folder-icon-wrap{position:absolute;z-index:3;left:13px;bottom:13px;width:52px;height:52px;border-radius:35%;background:rgba(255,255,255,.97)!important;border:1px solid #ffd3e8!important;box-shadow:0 10px 22px rgba(43,18,32,.22)!important;display:grid;place-items:center;color:#c2187a}
+.folder-icon-wrap .icon{width:27px;height:27px}
+.folder-count{z-index:3}
+.folder-body{margin-top:0!important;border-radius:0!important;box-shadow:none!important;min-height:72px;background:#fff5fa}
+.folder-delete{margin:0 14px 14px;align-self:flex-start}
+.folder-delete .icon{width:18px;height:18px}
+/* Products: prominent Order ID */
+.order-id{display:inline-flex;align-items:center;gap:8px;max-width:100%;margin:2px 0 8px;padding:7px 13px;border-radius:999px;background:linear-gradient(135deg,#ffe0ef,#fff0f7);border:1px solid #ffbddb;color:#8f0f56}
+.order-id span{font-size:11px;font-weight:900;letter-spacing:.12em;text-transform:uppercase;opacity:.72}
+.order-id b{font-size:15.5px;font-weight:900;letter-spacing:.02em;overflow-wrap:anywhere}
+#orderId{border-color:#ff9ecb!important;background:#fff7fb!important;font-weight:800}
+.thumb{background:linear-gradient(145deg,#ffe0ef,#fff5fa);color:#c2187a}
+.thumb .icon{width:38px;height:38px}
+.product-main h3,.customer b,.folder-body b{overflow-wrap:anywhere}
+input[type="file"]{max-width:100%}
+/* Customers + Monthly Logins */
+.customer .avatar{background:linear-gradient(145deg,#ffd3e8,#f24ba3);color:#5c0a38}
+#monthlyLogins .monthly-row{display:grid!important;grid-template-columns:minmax(0,1fr) auto;gap:14px;align-items:center}
+#monthlyLogins .monthly-row span{color:inherit;line-height:1.75;font-size:14.5px}
+#monthlyLogins .monthly-row b{padding:8px 14px;border-radius:999px;background:#ffe0ef;color:#8f0f56;white-space:nowrap}
+.month-chip{min-height:46px}
+.monthly-summary{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 14px}
+.monthly-summary span{padding:9px 14px;border-radius:999px;background:#ffe0ef;border:1px solid #ffbddb;color:#8f0f56;font-size:13.5px;font-weight:700}
+.monthly-summary b{font-size:16px;font-weight:900}
+.monthly-name{color:inherit;font-size:15.5px}
+.monthly-mobile{color:#9b4a73;font-weight:700;white-space:nowrap}
+#monthlyLogins .monthly-row{margin-bottom:10px}
+body.dark .monthly-summary span{background:#4a1738;border-color:#8f3a67;color:#ffb7d9}
+body.dark .monthly-mobile{color:#e3c3d5}
+/* Settings */
+.detail-row{min-width:0}.detail-row b{min-width:0;overflow-wrap:anywhere}
+.setting-row{min-height:64px}
+/* Dark mode: cover the real class names */
+body.dark{background:radial-gradient(circle at 8% -10%,#4a1738 0,transparent 36%),linear-gradient(180deg,#160a13,#20101c 55%,#160a13);color:#fff4f9}
+body.dark .card,body.dark .stat,body.dark .folder,body.dark .product,body.dark .customer,body.dark .login-card,body.dark .confirm-card{background:linear-gradient(145deg,#2b1625,#21101d)!important;border-color:#4a2940!important;color:#fff4f9}
+body.dark .folder-body{background:#2b1625!important;color:#fff4f9}
+body.dark .topbar h1,body.dark .card h2,body.dark .login-card h2,body.dark .confirm-card h2{color:#ffb7d9}
+body.dark .muted,body.dark .topbar p,body.dark .card-head p,body.dark .stat span,body.dark .stat .label,body.dark .folder-body span,body.dark .customer span,body.dark .product-meta,body.dark .result-line,body.dark .setting-copy span,body.dark .confirm-card p,body.dark .login-card>p{color:#e3c3d5!important}
+body.dark .field label{color:#ffd3e8}
+body.dark .search-wrap input,body.dark .toolbar select,body.dark .field input,body.dark .field select,body.dark .field textarea{background:#21101d!important;border-color:#5a3550!important;color:#fff4f9}
+body.dark #orderId{background:#33182a!important;border-color:#8f3a67!important}
+body.dark .order-id{background:#33182a;border-color:#8f3a67;color:#ffb7d9}
+body.dark .btn-light,body.dark .btn.secondary{background:#2b1625;border-color:#5a3550;color:#ffb9d9}
+body.dark .btn-red,body.dark .btn.danger{background:#3a1714;border-color:#7a2d24;color:#ffb3ab}
+body.dark .detail-row,body.dark .setting-row{background:#21101d!important;border-color:#4a2940!important;color:#fff4f9}
+body.dark .detail-row span{color:#e3c3d5}
+body.dark #monthlyLogins .monthly-row b{background:#4a1738;color:#ffb7d9}
+body.dark .month-chip{background:#2b1625;border-color:#5a3550;color:#ffb9d9}
+body.dark .month-chip.active{background:linear-gradient(135deg,#f43397,#c2185b);color:#fff}
+body.dark .empty,body.dark .upload-box{background:#21101d!important;border-color:#5a3550;color:#e3c3d5}
+body.dark .preview{background:#2b1625;border-color:#4a2940;color:#e3c3d5}
+body.dark .help-list div,body.dark .secure-note{background:#33182a;color:#ffd3e8}
+body.dark .badge{background:#3a2433;color:#ffd3e8}
+body.dark .badge.active{background:#0d3325;color:#6ee7b7}
+body.dark .badge.inactive{background:#3a1714;color:#ffb3ab}
+body.dark .badge.stock{background:#3a2a10;color:#fcd34d}
+body.dark .badge.section-product{background:#4a1738;color:#ffb7d9}
+body.dark .badge.section-decoration{background:#8f0f56;color:#fff}
+body.dark .mobile-nav{background:rgba(35,18,31,.97);border-color:#4a2940}
+body.dark .mobile-nav button{color:#e3c3d5}
+body.dark .mobile-nav button.active{color:#fff}
+body.dark .skeleton{background:linear-gradient(100deg,#2b1625 35%,#3d2033 50%,#2b1625 65%);background-size:220% 100%}
+body.dark .thumb{background:linear-gradient(145deg,#3d2033,#2b1625);color:#ffb7d9}
+body.dark .folder-icon-wrap{background:rgba(43,22,37,.97)!important;border-color:#5a3550!important;color:#ffb7d9}
+body.dark .password-toggle{background:#33182a;color:#ffb7d9}
+body.dark .login-side{background:linear-gradient(160deg,#20101c,#160a13)}
+/* Responsive */
+@media(max-width:1180px){.toolbar{grid-template-columns:1fr 1fr}.toolbar .search-wrap{grid-column:1/-1}.toolbar.toolbar-actions{grid-template-columns:minmax(200px,1fr) auto}.toolbar.single{grid-template-columns:1fr}}
+@media(max-width:860px){
+  .login-hero{border-radius:0 0 36px 36px!important}
+  .main{padding-bottom:calc(116px + env(safe-area-inset-bottom))}
+  .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .stat:last-child:nth-child(5){grid-column:span 2}
+  .folders{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .folder-photo{aspect-ratio:1/1}
+  .folder-icon-wrap{width:46px;height:46px;left:10px;bottom:10px}
+  .folder-count{right:10px;bottom:12px}
+  .toast{bottom:calc(104px + env(safe-area-inset-bottom))}
+  .folder-arrow{display:none!important}
+  .top-actions .btn{padding:11px 13px;font-size:14px}
+  .topbar{gap:12px}.topbar>div{min-width:0}
+}
+@media(max-width:560px){
+  .toolbar{grid-template-columns:1fr}
+  .toolbar.toolbar-actions{grid-template-columns:1fr}
+  .toolbar.toolbar-actions .btn{width:100%}
+  .section-choice{grid-template-columns:1fr}
+  #monthlyLogins .monthly-row{grid-template-columns:1fr}
+  #monthlyLogins .monthly-row b{justify-self:start}
+}
+@media(max-width:390px){
+  .top-actions{display:flex!important}
+  .top-actions .btn-light{display:none!important}
+  .top-actions .btn{padding:11px 14px;font-size:14px}
+  .brand b{font-size:18px}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+body.reduce-motion *,body.reduce-motion *::before,body.reduce-motion *::after{animation:none!important;transition:none!important}
+</style>
 </head>
 <body>
 <section id="loginView" class="login-shell">
 <div class="login-hero">
-<div class="brand"><span class="logo-bg" role="img" aria-label="A-One Gifts and Decor logo"></span><span><b>Admin Panel</b></span></div>
+<div class="brand"><span class="logo-bg" role="img" aria-label="A-One Gifts and Decor logo"></span><span><b>Admin Panel</b><span>A1 Gifts &amp; Decor</span></span></div>
 <div class="login-copy"><span class="eyebrow"><span class="live-dot"></span> Live Store Control</span><h1>Your store.<br>Beautifully in control.</h1><p>Manage category folders, products, prices and customers from one premium dashboard built for the A1 Gifts &amp; Decor live store.</p><div class="login-points"><span>153 catalogue products</span><span>23 category folders</span><span>WhatsApp ordering</span></div></div>
 <div class="login-location">A1 Gifts &amp; Decor · Khatima</div>
 </div>
@@ -434,13 +607,13 @@ body.reduce-motion *,body.reduce-motion *::before,body.reduce-motion *::after{an
 
 <section id="adminView" class="shell hidden">
 <aside class="sidebar">
-<div class="brand"><span class="logo-bg" role="img" aria-label="A-One Gifts and Decor logo"></span><span><b>Admin Panel</b></span></div>
+<div class="brand"><span class="logo-bg" role="img" aria-label="A-One Gifts and Decor logo"></span><span><b>Admin Panel</b><span>A1 Gifts &amp; Decor</span></span></div>
 <nav class="nav" aria-label="Admin navigation"><div class="nav-label">Manage Store</div>
 <button data-tab="dashboard" class="active"></button><button data-tab="folders"></button><button data-tab="products"></button><button data-tab="customers"></button><button data-tab="settings"></button></nav>
 <div class="side-account"><div class="account-row"><span class="avatar" id="adminAvatar">A</span><span><b id="adminName">Administrator</b><span id="adminUsername">admin</span><span id="adminAccountType">Shop Admin</span></span></div><button class="btn btn-ghost small" id="logoutBtn">Sign Out</button></div>
 </aside>
 <main class="main">
-<div class="mobile-top"><div class="mobile-brand"><span class="logo-bg" role="img" aria-label="A-One Gifts and Decor logo"></span><span><b>Admin Panel</b></span></div><div class="mobile-account"><span class="avatar" id="mobileAvatar">A</span><button class="icon-btn" id="mobileLogoutBtn" aria-label="Sign out"></button></div></div>
+<div class="mobile-top"><div class="mobile-brand"><span class="logo-bg" role="img" aria-label="A-One Gifts and Decor logo"></span><span><b>Admin Panel</b><span>A1 Gifts &amp; Decor</span></span></div><div class="mobile-account"><span class="avatar" id="mobileAvatar">A</span><button class="icon-btn" id="mobileLogoutBtn" aria-label="Sign out"></button></div></div>
 <div class="topbar"><div><h1 id="pageTitle">Dashboard</h1><p id="pageSubtitle">A clear view of your live store.</p></div><div class="top-actions"><a class="btn btn-light" href="https://a1decor.pages.dev/" target="_blank" rel="noopener">View Live Store</a><button class="btn btn-primary" id="topAddBtn">+ Add Product</button></div></div>
 
 <section data-panel="dashboard">
@@ -455,7 +628,7 @@ body.reduce-motion *,body.reduce-motion *::before,body.reduce-motion *::after{an
 
 <section data-panel="folders" class="hidden"><div class="card">
 <div class="card-head"><div><div class="section-kicker">File Manager</div><h2>Category Folders</h2><div class="muted">Every folder has its own product photo, big folder icon, item count and product list.</div></div></div>
-<div class="toolbar single"><div class="search-wrap"><span data-icon="search"></span><input id="folderSearch" placeholder="Search category folders"></div><button class="btn btn-primary" type="button" onclick="createFolder()">+ Add New Folder</button></div>
+<div class="toolbar toolbar-actions"><div class="search-wrap"><span data-icon="search"></span><input id="folderSearch" placeholder="Search category folders"></div><button class="btn btn-primary" type="button" onclick="createFolder()">+ Add New Folder</button></div>
 <div class="result-line"><span id="folderResultText">Loading folders…</span><span>Tap to open</span></div><div class="folders" id="folderGrid"></div>
 </div></section>
 
@@ -465,7 +638,7 @@ body.reduce-motion *,body.reduce-motion *::before,body.reduce-motion *::after{an
 <div class="form">
 <div class="grid2"><div class="field"><label for="name">Product Name *</label><input id="name" required placeholder="Enter product name"></div><div class="field"><label for="orderId">Order ID / SKU</label><input id="orderId" placeholder="Example: OD-7650"></div></div>
 <div class="field"><label>Section — where should this item appear? *</label><input type="hidden" id="section" value="product"><div class="section-choice" role="radiogroup" aria-label="Item section"><button type="button" id="sectionProductChoice" class="active" onclick="setSectionChoice('product')">Product<small>Bags, stationery, gifts &amp; catalogue items</small></button><button type="button" id="sectionDecorationChoice" onclick="setSectionChoice('decoration')">Decoration<small>Decor items, setups &amp; decoration material</small></button></div></div>
-<div class="grid3"><div class="field"><label for="category">Category Folder *</label><input id="category" list="categoryList" required placeholder="Kis folder mein daalna hai? Select folder"><datalist id="categoryList"></datalist><button class="btn btn-light small" type="button" style="margin-top:8px" onclick="createFolder(true)">+ Create New Folder</button></div><div class="field"><label for="price">Selling Price (₹)</label><input id="price" type="number" min="0" step="1" placeholder="Enter selling price"></div><div class="field"><label for="mrp">MRP (₹)</label><input id="mrp" type="number" min="0" step="1" placeholder="Optional"></div></div>
+<div class="grid3"><div class="field"><label for="category">Category Folder *</label><input id="category" list="categoryList" required placeholder="Select folder"><datalist id="categoryList"></datalist><button class="btn btn-light small" type="button" style="margin-top:8px" onclick="createFolder(true)">+ Create New Folder</button></div><div class="field"><label for="price">Selling Price (₹)</label><input id="price" type="number" min="0" step="1" placeholder="Enter selling price"></div><div class="field"><label for="mrp">MRP (₹)</label><input id="mrp" type="number" min="0" step="1" placeholder="Optional"></div></div>
 <div class="grid2"><div class="field"><label for="stock">Stock Quantity</label><input id="stock" type="number" min="0" step="1" value="100"></div><div class="field"><label for="status">Store Status</label><select id="status"><option value="active">Active — visible on store</option><option value="inactive">Inactive — hidden from store</option></select></div></div>
 <div class="field"><label for="description">Description</label><textarea id="description" rows="5" placeholder="Write a clear product description in English. Include unit and MOQ details if required."></textarea></div>
 </div>
@@ -482,7 +655,7 @@ body.reduce-motion *,body.reduce-motion *::before,body.reduce-motion *::after{an
 <div class="card-head"><div><div class="section-kicker">Customer Accounts</div><h2>Customers</h2><div class="muted">Registered storefront customers with direct WhatsApp contact.</div></div></div>
 <div class="toolbar single"><div class="search-wrap"><span data-icon="search"></span><input id="customerSearch" placeholder="Search customer name or mobile number"></div></div>
 <div class="result-line"><span id="customerResultText">Loading customers…</span><span>WhatsApp ready</span></div><div id="customerList"></div>
-</div><div class="card" id="monthlyLoginsCard" style="margin-top:16px"><div class="card-head"><div><div class="section-kicker">Sign-in History</div><h2>Monthly Logins</h2><p>Owner and Developer sign-ins for the selected month.</p></div></div><div class="month-toggle"><button type="button" class="month-chip active" data-month-period="this">This Month</button><button type="button" class="month-chip" data-month-period="previous">Previous Month</button></div><div class="month-heading" id="monthlyLoginsMonth"></div><div id="monthlyLogins"><div class="muted">Loading monthly logins…</div></div></div></section>
+</div><div class="card" id="monthlyLoginsCard" style="margin-top:16px"><div class="card-head"><div><div class="section-kicker">Sign-in History</div><h2>Monthly Logins</h2><p>Website customer sign-ins and new registrations for the selected month.</p></div></div><div class="month-toggle"><button type="button" class="month-chip active" data-month-period="this">This Month</button><button type="button" class="month-chip" data-month-period="previous">Previous Month</button></div><div class="month-heading" id="monthlyLoginsMonth"></div><div id="monthlyLogins"><div class="muted">Loading monthly logins…</div></div></div></section>
 
 <section data-panel="settings" class="hidden"><div class="settings-grid" id="settingsGrid">
 <div class="card account-card"><div class="account-cover"><span class="avatar" id="settingsAvatar">A</span><h3 id="settingsName">Administrator</h3><p id="settingsUsername">admin</p></div>
@@ -514,7 +687,7 @@ search:'<circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/>',arrow:'<path 
 check:'<path d="m4 12.5 5 5L20 6.5"/>',eye:'<path d="M2.5 12S6 5 12 5s9.5 7 9.5 7-3.5 7-9.5 7-9.5-7-9.5-7z"/><circle cx="12" cy="12" r="3"/>',
 lock:'<rect x="4" y="10" width="16" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',
 logout:'<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5M21 12H9"/>',
-image:'<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="m4 18 5-5 3 3 3-3 5 5"/>',eyeOff:'<path d="m3 3 18 18"/><path d="M10.6 5.2A9.8 9.8 0 0 1 12 5c6 0 9.5 7 9.5 7a17.6 17.6 0 0 1-2.7 3.4M6.6 6.9A16.9 16.9 0 0 0 2.5 12S6 19 12 19c1.5 0 2.9-.4 4.1-1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>'};
+trash:'<path d="M4 7h16"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/><path d="M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13"/><path d="M10 11v6M14 11v6"/>',image:'<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="m4 18 5-5 3 3 3-3 5 5"/>',eyeOff:'<path d="m3 3 18 18"/><path d="M10.6 5.2A9.8 9.8 0 0 1 12 5c6 0 9.5 7 9.5 7a17.6 17.6 0 0 1-2.7 3.4M6.6 6.9A16.9 16.9 0 0 0 2.5 12S6 19 12 19c1.5 0 2.9-.4 4.1-1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>'};
 function icon(name){return '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">'+(ICONS[name]||ICONS.box)+'</svg>'}
 const NAV={dashboard:{label:"Dashboard",icon:"dashboard",title:"Dashboard",subtitle:"A clear view of your live store."},folders:{label:"Folders",icon:"folder",title:"Category Folders",subtitle:"Open a folder and manage its products."},products:{label:"Products",icon:"box",title:"Products",subtitle:"Add, edit and organise live store products."},customers:{label:"Customers",icon:"users",title:"Customers",subtitle:"Registered customers and WhatsApp contact."},settings:{label:"Settings",icon:"settings",title:"Settings",subtitle:"Account security and access details."}};
 document.querySelectorAll("[data-tab]").forEach(b=>{const item=NAV[b.dataset.tab];b.innerHTML=icon(item.icon)+"<span>"+item.label+"</span>";b.onclick=()=>switchTab(b.dataset.tab)});
@@ -528,7 +701,7 @@ function toast(message){const t=$("toast");t.textContent=message;t.classList.add
 async function api(path,opts={}){const headers={"content-type":"application/json",...(opts.headers||{})};if(token)headers.authorization="Bearer "+token;const r=await fetch(API_BASE+path,{...opts,headers});const data=await r.json().catch(()=>({ok:false,error:"Server error"}));if(!r.ok){const err=new Error(data.error||"Something went wrong");err.status=r.status;err.code=data.code||"";throw err}return data}
 function orderId(p){if(p.sku)return p.sku;const m=String(p.description||"").match(/Order ID:\s*([^.\n]+)/i);return m?m[1].trim():"A1-"+p.id}
 function descriptionWithoutOrderId(text){return String(text||"").replace(/^Order ID:\s*[^.]+\.\s*/i,"")}
-function switchTab(tab){document.querySelectorAll("[data-panel]").forEach(p=>{const active=p.dataset.panel===tab;p.classList.toggle("hidden",!active);if(active){p.classList.remove("panel-enter");void p.offsetWidth;p.classList.add("panel-enter")}});document.querySelectorAll("[data-tab]").forEach(b=>b.classList.toggle("active",b.dataset.tab===tab));$("pageTitle").textContent=NAV[tab].title;$("pageSubtitle").textContent=NAV[tab].subtitle;window.scrollTo({top:0,behavior:"smooth"})}
+const seenPanels=new Set();function switchTab(tab){document.querySelectorAll("[data-panel]").forEach(p=>{const active=p.dataset.panel===tab;p.classList.toggle("hidden",!active);if(active&&!seenPanels.has(tab)){seenPanels.add(tab);p.classList.add("panel-enter");p.addEventListener("animationend",()=>p.classList.remove("panel-enter"),{once:true})}});document.querySelectorAll("[data-tab]").forEach(b=>b.classList.toggle("active",b.dataset.tab===tab));$("pageTitle").textContent=NAV[tab].title;$("pageSubtitle").textContent=NAV[tab].subtitle;window.scrollTo({top:0,behavior:"smooth"})}
 function initials(name){return String(name||"A").trim().split(/\s+/).slice(0,2).map(x=>x[0]).join("").toUpperCase()||"A"}
 function showAdmin(){$("loginView").classList.add("hidden");$("adminView").classList.remove("hidden");if(adminUser){const isDev=!!adminUser.is_developer,name=isDev?"A1 Gifts & Decor":(adminUser.name||"A1 Gifts & Decor Owner"),username=adminUser.username||"admin",type=isDev?"Developer":"Owner",avatar=isDev?"A1":initials(name);$("adminName").textContent=name;$("adminUsername").textContent="@"+username;$("adminAccountType").textContent=type;$("adminAvatar").textContent=avatar;$("mobileAvatar").textContent=avatar;$("settingsAvatar").textContent=avatar;$("settingsName").textContent=name;$("settingsUsername").textContent="@"+username;$("settingsAccountType").textContent=type;$("settingsAccess").textContent=isDev?"Developer Access":"Owner Access";$("securityCard").classList.toggle("hidden",isDev);$("settingsGrid").classList.remove("single")}loadAll()}
 function showLogin(){$("adminView").classList.add("hidden");$("loginView").classList.remove("hidden")}
@@ -545,30 +718,30 @@ function skeleton(el,count=4){el.innerHTML=Array.from({length:count},()=>'<div c
 async function loadAll(){skeleton($("stats"),4);skeleton($("dashboardFolders"),6);skeleton($("folderGrid"),8);skeleton($("productList"),4);skeleton($("recentProducts"),3);await Promise.allSettled([loadStats(),loadCategories(),loadProducts(),loadCustomers(),loadMonthlyLogins()]);renderStats();renderFolders();renderProducts();renderRecent();renderCustomers();renderMonthlyLogins()}
 async function loadStats(){try{const d=await api("/api/admin/stats");statsData=d.stats}catch(e){statsData=null}}
 async function loadCategories(){try{let d;try{d=await api("/api/admin/folders");categories=d.folders||[]}catch(e2){d=await api("/api/categories");categories=d.categories||[]}$("categoryList").innerHTML=categories.map(c=>'<option value="'+esc(c.name)+'" label="'+(c.section==="decoration"?"Decoration":"Products")+' folder">').join("")}catch(e){categories=[]}}
-async function createFolder(fromEditor){const name=(prompt("New folder name likho:")||"").trim();if(name.length<2)return;const section=fromEditor?$("section").value:((prompt("Section? Type decoration for Decoration folder, else Products:","product")||"product").trim().toLowerCase()==="decoration"?"decoration":"product");try{const d=await api("/api/admin/folders",{method:"POST",body:JSON.stringify({name,section})});await loadCategories();renderFolders();if(fromEditor)$("category").value=d.folder.name;toast('Folder "'+d.folder.name+'" created')}catch(e){if(/already exists/i.test(e.message)&&fromEditor){$("category").value=name}toast(e.message)}}
-async function deleteFolder(id,name,count){if(count>0){toast('Folder "'+name+'" has '+count+' product(s). Pehle products dusre folder mein daalo ya delete karo.');return}if(!confirm('Delete empty folder "'+name+'"?'))return;try{await api("/api/admin/folders/"+id,{method:"DELETE"});await loadCategories();renderFolders();renderStats();toast("Folder deleted")}catch(e){toast(e.message)}}
+async function createFolder(fromEditor){const name=(prompt("Enter the new folder name:")||"").trim();if(name.length<2)return;const section=fromEditor?$("section").value:((prompt("Type 'decoration' for a Decoration folder, or keep 'product' for a Products folder:","product")||"product").trim().toLowerCase()==="decoration"?"decoration":"product");try{const d=await api("/api/admin/folders",{method:"POST",body:JSON.stringify({name,section})});await loadCategories();renderFolders();if(fromEditor)$("category").value=d.folder.name;toast('Folder "'+d.folder.name+'" created')}catch(e){if(/already exists/i.test(e.message)&&fromEditor){$("category").value=name}toast(e.message)}}
+async function deleteFolder(id,name,count){if(count>0){toast('Folder "'+name+'" has '+count+' product(s). Move or delete those products first, then delete the folder.');return}if(!confirm('Delete empty folder "'+name+'"?'))return;try{await api("/api/admin/folders/"+id,{method:"DELETE"});await loadCategories();renderFolders();renderStats();toast("Folder deleted")}catch(e){toast(e.message)}}
 async function loadProducts(){try{const d=await api("/api/admin/products");products=d.products||[]}catch(e){products=[];$("productList").innerHTML=emptyState("Products could not load",e.message)}}
 async function loadMonthlyLogins(){try{const d=await api("/api/admin/login-events/monthly");monthlyLogins=d.months||[]}catch(e){monthlyLogins=[]}}
 function monthLabel(m){const p=String(m||"").split("-");const names=["January","February","March","April","May","June","July","August","September","October","November","December"];return (names[Number(p[1])-1]||m)+" "+(p[0]||"")}
 function monthKeyIst(ago){const d=new Date(new Date().toLocaleString("en-US",{timeZone:"Asia/Kolkata"}));d.setDate(1);d.setMonth(d.getMonth()-ago);return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")}
-function renderMonthlyLogins(){const el=$("monthlyLogins");if(!el)return;document.querySelectorAll("[data-month-period]").forEach(b=>b.classList.toggle("active",b.dataset.monthPeriod===monthlyLoginPeriod));const key=monthKeyIst(monthlyLoginPeriod==="previous"?1:0);const heading=$("monthlyLoginsMonth");if(heading)heading.textContent=monthLabel(key);const m=monthlyLogins.find(x=>x.month===key);if(!m){el.innerHTML=emptyState("No logins in this month","Counting starts from the day this update is published. Past logins were not recorded.");return}el.innerHTML='<div class="detail-row"><span>'+m.users.map(u=>esc(u.username||u.account_type)+" ("+esc(u.account_type)+") — "+u.logins+" login"+(u.logins===1?"":"s")).join("<br>")+'</span><b>'+m.total+' total</b></div>'}
+function renderMonthlyLogins(){const el=$("monthlyLogins");if(!el)return;document.querySelectorAll("[data-month-period]").forEach(b=>b.classList.toggle("active",b.dataset.monthPeriod===monthlyLoginPeriod));const key=monthKeyIst(monthlyLoginPeriod==="previous"?1:0);const heading=$("monthlyLoginsMonth");if(heading)heading.textContent=monthLabel(key);const m=monthlyLogins.find(x=>x.month===key);const list=(m&&m.customers)||[];if(!m||!list.length){el.innerHTML=emptyState("No customer logins in this month","Website customer sign-ins and new registrations will appear here. Counting starts from the day this update is published.");return}const summary='<div class="monthly-summary"><span><b>'+Number(m.total||0)+'</b> total</span><span><b>'+Number(m.logins||0)+'</b> sign-ins</span><span><b>'+Number(m.registrations||0)+'</b> new registrations</span><span><b>'+Number(m.unique_customers||list.length)+'</b> customers</span></div>';el.innerHTML=summary+list.map(c=>'<div class="detail-row monthly-row"><span><b class="monthly-name">'+esc(c.name||"Customer")+'</b>'+(c.mobile_masked?' <span class="monthly-mobile">'+esc(c.mobile_masked)+'</span>':"")+'<br>'+Number(c.logins||0)+' sign-in'+(Number(c.logins)===1?"":"s")+(Number(c.registrations)?' · '+Number(c.registrations)+' new registration':"")+'</span><b>'+Number(c.total||0)+' total</b></div>').join("")}
 document.querySelectorAll("[data-month-period]").forEach(b=>b.onclick=()=>{monthlyLoginPeriod=b.dataset.monthPeriod;renderMonthlyLogins()});$("monthlyLoginsMonth").textContent=monthLabel(monthKeyIst(0));
 async function loadCustomers(){try{const d=await api("/api/admin/customers");customers=d.customers||[]}catch(e){customers=[]}}
 function folderCounts(){const counts=new Map(categories.map(c=>[c.name,0])),photos=new Map(),meta=new Map(categories.map(c=>[c.name,c]));products.forEach(p=>{counts.set(p.category,(counts.get(p.category)||0)+1);if(p.image_data&&!photos.has(p.category))photos.set(p.category,p.image_data)});const allPhoto=(products.find(p=>p.image_data)||{}).image_data||"";return [{name:"All",product_count:products.length,image_data:allPhoto},...[...counts.entries()].map(([name,product_count])=>({name,product_count,id:(meta.get(name)||{}).id||0,section:(meta.get(name)||{}).section||"product",image_data:photos.get(name)||(meta.get(name)||{}).image_data||allPhoto})).sort((a,b)=>a.name.localeCompare(b.name))]}
-function renderStats(){const s=statsData||{},total=s.total_products??products.length,active=s.active_products??products.filter(p=>p.status==="active").length,folderCount=Math.max(0,folderCounts().length-1),customerCount=s.customers??customers.length;const cards=[["box","Total Products",total,"All catalogue records"],["eye","Live Products",active,"Visible on the storefront"],["folder","Category Folders",folderCount,"Organised product folders"],["users","Customers",customerCount,"Registered store accounts"],["box","Decoration Items",(s.decoration_products??products.filter(p=>p.section==="decoration").length),"Items in the Decoration section"]];$("stats").innerHTML=cards.map((x,i)=>'<article class="stat" style="--delay:'+(i*70)+'ms"><div class="stat-icon">'+icon(x[0])+'</div><div class="label">'+x[1]+'</div><b>'+Number(x[2]).toLocaleString("en-IN")+'</b><span>'+x[3]+'</span></article>').join("");$("heroProductCount").textContent=Number(active).toLocaleString("en-IN")+" live products";$("heroProductText").textContent="Across "+folderCount+" category folders, ready for customers to browse and order on WhatsApp.";$("heroCategoryCount").textContent=folderCount;$("heroCustomerCount").textContent=customerCount}
-function folderCard(c,i){const label=c.name==="All"?"All Products":c.name;const photo=c.image_data?'<img loading="eager" decoding="async" src="'+esc(imageSrc(c.image_data))+'" alt="'+esc(label)+' category photo" onerror="this.remove()">':"";return '<button class="folder '+(c.name===selectedFolder?"active":"")+'" style="--delay:'+Math.min(i*50,400)+'ms" data-folder="'+esc(c.name)+'" aria-label="Open '+esc(label)+' folder"><span class="folder-photo">'+photo+'<span class="folder-count">'+c.product_count+' item'+(c.product_count===1?"":"s")+'</span></span><span class="folder-body"><span class="folder-copy"><b>'+esc(label)+'</b><span>'+(c.name==="All"?"Tap to manage products":((c.section==="decoration"?"Decoration":"Products")+" folder"))+'</span></span><span class="folder-arrow">'+icon("arrow")+'</span></span>'+(c.name!=="All"&&c.id?'<span class="btn btn-red small" style="margin:0 14px 14px;display:inline-block" data-delete-folder="'+c.id+'" data-folder-name="'+esc(c.name)+'" data-folder-count="'+c.product_count+'">Delete Folder</span>':"")+'</button>'}
+function renderStats(){const s=statsData||{},total=s.total_products??products.length,active=s.active_products??products.filter(p=>p.status==="active").length,folderCount=Math.max(0,folderCounts().length-1),customerCount=s.customers??customers.length;const cards=[["box","Total Products",total,"All catalogue records"],["eye","Live Products",active,"Visible on the storefront"],["folder","Category Folders",folderCount,"Organised product folders"],["users","Customers",customerCount,"Registered store accounts"],["box","Decoration Items",(s.decoration_products??products.filter(p=>p.section==="decoration").length),"Items in the Decoration section"]];$("stats").innerHTML=cards.map((x,i)=>'<article class="stat"><div class="stat-icon">'+icon(x[0])+'</div><div class="label">'+x[1]+'</div><b>'+Number(x[2]).toLocaleString("en-IN")+'</b><span>'+x[3]+'</span></article>').join("");$("heroProductCount").textContent=Number(active).toLocaleString("en-IN")+" live products";$("heroProductText").textContent="Across "+folderCount+" category folders, ready for customers to browse and order on WhatsApp.";$("heroCategoryCount").textContent=folderCount;$("heroCustomerCount").textContent=customerCount}
+function folderCard(c,i){const label=c.name==="All"?"All Products":c.name;const photo=c.image_data?'<img loading="eager" decoding="async" src="'+esc(imageSrc(c.image_data))+'" alt="'+esc(label)+' category photo" onerror="this.remove()">':"";return '<article class="folder '+(c.name===selectedFolder?"active":"")+'"><button type="button" class="folder-open" data-folder="'+esc(c.name)+'" aria-label="Open '+esc(label)+' folder"><span class="folder-photo">'+photo+'<span class="folder-icon-wrap" aria-hidden="true">'+icon("folder")+'</span><span class="folder-count">'+c.product_count+' item'+(c.product_count===1?"":"s")+'</span></span><span class="folder-body"><span class="folder-copy"><b>'+esc(label)+'</b><span>'+(c.name==="All"?"Tap to manage products":((c.section==="decoration"?"Decoration":"Products")+" folder"))+'</span></span><span class="folder-arrow" aria-hidden="true">'+icon("arrow")+'</span></span></button>'+(c.name!=="All"&&c.id?'<button type="button" class="btn btn-red small folder-delete" data-delete-folder="'+c.id+'" data-folder-name="'+esc(c.name)+'" data-folder-count="'+c.product_count+'">'+icon("trash")+'Delete Folder</button>':"")+'</article>'}
 function renderFolders(){const folders=folderCounts(),q=$("folderSearch").value.trim().toLowerCase(),visible=folders.filter(c=>!q||c.name.toLowerCase().includes(q));$("folderGrid").innerHTML=visible.length?visible.map(folderCard).join(""):emptyState("No folder found","Try a different category name.");$("dashboardFolders").innerHTML=folders.slice(0,8).map(folderCard).join("");$("folderResultText").textContent=visible.length+" folder"+(visible.length===1?"":"s")+" shown";document.querySelectorAll("[data-folder]").forEach(b=>b.onclick=()=>openFolder(b.dataset.folder));document.querySelectorAll("[data-delete-folder]").forEach(b=>b.onclick=e=>{e.stopPropagation();deleteFolder(Number(b.dataset.deleteFolder),b.dataset.folderName,Number(b.dataset.folderCount))})}
 $("folderSearch").oninput=renderFolders;
 function openFolder(name){selectedFolder=name;if(name!=="All"&&!$("productId").value)$("category").value=name;renderFolders();renderProducts();switchTab("products")}
 function emptyState(title,text){return '<div class="empty"><div class="empty-icon">'+icon("search")+'</div><h3>'+esc(title)+'</h3><p>'+esc(text)+'</p></div>'}
-function productCard(p,i){const img=p.image_data?'<img loading="eager" decoding="async" src="'+esc(imageSrc(p.image_data))+'" alt="'+esc(p.name)+'" onerror="this.outerHTML=\'<div class=&quot;thumb&quot;>A1</div>\'">':'<div class="thumb">A1</div>';const price=p.price>0?money(p.price)+(p.mrp>p.price?'<del>'+money(p.mrp)+'</del>':""):"Price not set";return '<article class="product" style="--delay:'+Math.min(i*28,280)+'ms"><div class="product-media">'+img+'</div><div class="product-main"><h3>'+esc(p.name)+'</h3><div class="product-meta">'+esc(p.category)+' · Order ID: '+esc(orderId(p))+'</div><div class="product-price">'+price+'</div><div class="badges"><span class="badge section-'+(p.section==="decoration"?"decoration":"product")+'">'+(p.section==="decoration"?"Decoration":"Product")+'</span><span class="badge '+esc(p.status)+'">'+esc(p.status)+'</span><span class="badge stock">Stock: '+Number(p.stock||0).toLocaleString("en-IN")+'</span></div></div><div class="actions"><button class="btn btn-light small" data-edit="'+p.id+'">Edit</button><button class="btn btn-red small" data-delete="'+p.id+'">Delete</button></div></article>'}
+function productCard(p,i){const img=p.image_data?'<img loading="eager" decoding="async" src="'+esc(imageSrc(p.image_data))+'" alt="'+esc(p.name)+'" onerror="this.outerHTML=\'<div class=&quot;thumb&quot; aria-hidden=&quot;true&quot;></div>\'">':'<div class="thumb" aria-hidden="true">'+icon("box")+'</div>';const price=p.price>0?money(p.price)+(p.mrp>p.price?'<del>'+money(p.mrp)+'</del>':""):"Price not set";return '<article class="product"><div class="product-media">'+img+'</div><div class="product-main"><h3>'+esc(p.name)+'</h3><div class="order-id"><span>Order ID</span><b>'+esc(orderId(p))+'</b></div><div class="product-meta">'+esc(p.category)+'</div><div class="product-price">'+price+'</div><div class="badges"><span class="badge section-'+(p.section==="decoration"?"decoration":"product")+'">'+(p.section==="decoration"?"Decoration":"Product")+'</span><span class="badge '+esc(p.status)+'">'+esc(p.status)+'</span><span class="badge stock">Stock: '+Number(p.stock||0).toLocaleString("en-IN")+'</span></div></div><div class="actions"><button class="btn btn-light small" data-edit="'+p.id+'">Edit</button><button class="btn btn-red small" data-delete="'+p.id+'">Delete</button></div></article>'}
 function bindProductButtons(scope=document){scope.querySelectorAll("[data-edit]").forEach(b=>b.onclick=()=>editProduct(Number(b.dataset.edit)));scope.querySelectorAll("[data-delete]").forEach(b=>b.onclick=()=>deleteProduct(Number(b.dataset.delete)))}
 function renderProducts(){const q=$("productSearch").value.trim().toLowerCase(),status=$("productStatusFilter").value,sectionF=$("productSectionFilter").value,sort=$("productSort").value;let arr=products.filter(p=>{const inFolder=selectedFolder==="All"||p.category===selectedFolder,inStatus=status==="all"||p.status===status,inSection=sectionF==="all"||(p.section||"product")===sectionF,matches=!q||p.name.toLowerCase().includes(q)||p.category.toLowerCase().includes(q)||orderId(p).toLowerCase().includes(q)||String(p.description||"").toLowerCase().includes(q);return inFolder&&inStatus&&inSection&&matches});arr.sort((a,b)=>sort==="price-low"?a.price-b.price:sort==="price-high"?b.price-a.price:sort==="stock-low"?a.stock-b.stock:a.name.localeCompare(b.name));$("productListTitle").textContent=selectedFolder==="All"?"All Products":selectedFolder;$("productListSub").textContent=selectedFolder==="All"?"Products from every category folder.":"Showing products inside the "+selectedFolder+" folder.";$("productResultText").textContent=arr.length+" product"+(arr.length===1?"":"s")+" shown";$("productList").innerHTML=arr.length?arr.map(productCard).join(""):emptyState("No products found","Try another search, status filter or category folder.");bindProductButtons($("productList"))}
 function renderRecent(){const arr=[...products].slice(0,4);$("recentProducts").innerHTML=arr.length?arr.map(productCard).join(""):emptyState("No products yet","Add your first product to the live store.");bindProductButtons($("recentProducts"))}
 $("productSearch").oninput=renderProducts;$("productStatusFilter").onchange=renderProducts;$("productSectionFilter").onchange=renderProducts;$("productSort").onchange=renderProducts;
 $("showAllProductsBtn").onclick=()=>{selectedFolder="All";$("productSearch").value="";$("productStatusFilter").value="all";$("productSectionFilter").value="all";renderFolders();renderProducts()};
 function setPreview(src){imageData=src||"";$("imagePreview").innerHTML=src?'<img loading="eager" decoding="async" src="'+esc(imageSrc(src))+'" alt="Product preview">':'<div class="preview-placeholder">'+icon("image")+'<div><b>No photo selected</b><div class="muted">Your product photo preview will appear here.</div></div></div>'}
-function setSectionChoice(v){$("section").value=v;$("sectionProductChoice").classList.toggle("active",v==="product");$("sectionDecorationChoice").classList.toggle("active",v==="decoration")}
+function setSectionChoice(v){$("section").value=v;$("sectionProductChoice").classList.toggle("active",v==="product");$("sectionDecorationChoice").classList.toggle("active",v==="decoration");$("sectionProductChoice").setAttribute("aria-pressed",v==="product");$("sectionDecorationChoice").setAttribute("aria-pressed",v==="decoration")}
 function resetForm(){$("productForm").reset();$("productId").value="";$("stock").value=100;$("status").value="active";setSectionChoice("product");if(selectedFolder!=="All")$("category").value=selectedFolder;setPreview("");$("formTitle").textContent="Add Product";$("saveBtn").textContent="Add Product to Live Store";$("cancelEdit").classList.add("hidden");$("formError").textContent=""}
 function startAddProduct(){resetForm();switchTab("products");setTimeout(()=>$("name").focus(),120)}
 $("topAddBtn").onclick=startAddProduct;$("cancelEdit").onclick=resetForm;
@@ -577,7 +750,7 @@ function editProduct(id){const p=products.find(x=>x.id===id);if(!p)return;switch
 async function deleteProduct(id){const p=products.find(x=>x.id===id);if(!confirm("Delete this product: "+(p?p.name:id)+"?"))return;try{await api("/api/admin/products/"+id,{method:"DELETE"});toast("The product has been deleted.");resetForm();await loadAll()}catch(e){alert(e.message)}}
 $("imageFile").onchange=e=>{const file=e.target.files&&e.target.files[0];if(!file)return;const reader=new FileReader();reader.onload=()=>{const img=new Image();img.onload=()=>{const max=900,scale=Math.min(1,max/Math.max(img.width,img.height)),canvas=document.createElement("canvas");canvas.width=Math.round(img.width*scale);canvas.height=Math.round(img.height*scale);canvas.getContext("2d").drawImage(img,0,0,canvas.width,canvas.height);setPreview(canvas.toDataURL("image/jpeg",0.82))};img.src=reader.result};reader.readAsDataURL(file)};
 $("productForm").onsubmit=async e=>{e.preventDefault();$("formError").textContent="";$("saveBtn").disabled=true;$("saveBtn").textContent="Saving to Live Store…";const id=$("productId").value,oid=$("orderId").value.trim(),desc=$("description").value.trim();const payload={name:$("name").value,category:$("category").value,price:$("price").value===""?0:Number($("price").value),mrp:$("mrp").value===""?0:Number($("mrp").value),stock:Number($("stock").value||0),status:$("status").value,section:$("section").value,description:(oid?"Order ID: "+oid+". ":"")+desc,image_data:imageData};try{await api(id?"/api/admin/products/"+id:"/api/admin/products",{method:id?"PUT":"POST",body:JSON.stringify(payload)});toast(id?"Product updated on the live store.":"Product added to the live store.");resetForm();await loadAll()}catch(err){$("formError").textContent=err.message}finally{$("saveBtn").disabled=false;$("saveBtn").textContent=$("productId").value?"Save Product Changes":"Add Product to Live Store"}};
-function renderCustomers(){const q=$("customerSearch").value.trim().toLowerCase(),arr=customers.filter(c=>!q||c.name.toLowerCase().includes(q)||String(c.mobile).includes(q));$("customerResultText").textContent=arr.length+" customer"+(arr.length===1?"":"s")+" shown";if(!arr.length){$("customerList").innerHTML=emptyState(customers.length?"No customer found":"No customers yet",customers.length?"Try another name or mobile number.":"Registered storefront customers will appear here.");return}$("customerList").innerHTML='<div class="customers">'+arr.map((c,i)=>{const date=String(c.created_at||"").replace("T"," ").slice(0,16);return '<article class="customer" style="--delay:'+Math.min(i*45,360)+'ms"><span class="avatar">'+esc(initials(c.name))+'</span><div class="customer-main"><b>'+esc(c.name)+'</b><span>+91 '+esc(c.mobile)+'</span><span>Registered: '+esc(date||"—")+'</span></div><a class="btn btn-green tiny" target="_blank" rel="noopener" href="https://wa.me/91'+esc(c.mobile)+'">WhatsApp</a></article>'}).join("")+'</div>'}
+function renderCustomers(){const q=$("customerSearch").value.trim().toLowerCase(),arr=customers.filter(c=>!q||c.name.toLowerCase().includes(q)||String(c.mobile).includes(q));$("customerResultText").textContent=arr.length+" customer"+(arr.length===1?"":"s")+" shown";if(!arr.length){$("customerList").innerHTML=emptyState(customers.length?"No customer found":"No customers yet",customers.length?"Try another name or mobile number.":"Registered storefront customers will appear here.");return}$("customerList").innerHTML='<div class="customers">'+arr.map((c,i)=>{const date=String(c.created_at||"").replace("T"," ").slice(0,16);return '<article class="customer"><span class="avatar">'+esc(initials(c.name))+'</span><div class="customer-main"><b>'+esc(c.name)+'</b><span>+91 '+esc(c.mobile)+'</span><span>Registered: '+esc(date||"—")+'</span></div><a class="btn btn-green tiny" target="_blank" rel="noopener" href="https://wa.me/91'+esc(c.mobile)+'">WhatsApp</a></article>'}).join("")+'</div>'}
 $("customerSearch").oninput=renderCustomers;
 $("passwordForm").onsubmit=async e=>{e.preventDefault();$("passwordError").textContent="";$("passwordSuccess").textContent="";try{const d=await api("/api/auth/change-password",{method:"POST",body:JSON.stringify({current_password:$("currentPassword").value,new_password:$("newPassword").value})});token=d.token;if(d.user)adminUser=d.user;saveAdminSession();$("passwordForm").reset();$("passwordSuccess").textContent="Password updated successfully.";toast("Password updated successfully.")}catch(err){$("passwordError").textContent=err.message}};
 const savedSettings=JSON.parse(localStorage.getItem("a1_admin_settings")||"{}");
@@ -588,4 +761,8 @@ $("refreshDataBtn").onclick=async()=>{await loadAll();toast("Admin data refreshe
 $("settingsSignOutBtn").onclick=askSignOut;
 applySettings();
 setPreview("");checkSession();
-</script></body></html>
+</script><script>
+/* UI only: reuse the panda logo image for account avatars (no initials logo). */
+(function(){try{var logo=document.querySelector(".logo-bg");if(!logo)return;var bg=getComputedStyle(logo).backgroundImage;["adminAvatar","settingsAvatar"].forEach(function(id){var el=document.getElementById(id);if(el&&bg&&bg!=="none"){el.style.backgroundImage=bg;el.setAttribute("role","img");el.setAttribute("aria-label","A1 Gifts & Decor panda logo")}});}catch(e){}})();
+</script>
+</body></html>

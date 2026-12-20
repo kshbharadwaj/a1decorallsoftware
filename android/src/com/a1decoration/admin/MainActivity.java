@@ -95,8 +95,8 @@ public class MainActivity extends Activity {
     private static final String IMAGE_BASE = "https://a1decor.pages.dev";
     private static final int REQ_PICK_PHOTO = 41;
     // Embedded app version: keep in sync with AndroidManifest.xml.
-    private static final String APP_VERSION = "6.0";
-    private static final int APP_VERSION_CODE = 50;
+    private static final String APP_VERSION = "6.1";
+    private static final int APP_VERSION_CODE = 51;
     // The GitHub release tag stays "v4.0"; the release NAME carries the
     // real version, e.g. "A1 Gifts & Decor v5.8".
     private static final String UPDATE_API_URL =
@@ -168,6 +168,7 @@ public class MainActivity extends Activity {
     private ValueAnimator navPillAnimator;
     private String categoryFilter = null;
     private String productSearch = "";
+    private String customerSearch = "";
     private String sectionFilter = "all";
     private String stockFilter = null; // null | "low" | "out"
     private String sortMode = "newest";
@@ -3131,16 +3132,56 @@ public class MainActivity extends Activity {
     }
 
     // ================= customers =================
+    // Customers = registered WEBSITE customers (same as web admin),
+    // with name/mobile search and WhatsApp contact.
     private void renderCustomers() {
         contentBox.addView(heading("Customers"));
-        contentBox.addView(subHeading(customers.size() + " registered customers."));
+        contentBox.addView(subHeading(customers.size()
+                + " registered website customers."));
         contentBox.addView(monthlyLoginsCard(), lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 0, 14));
-        if (customers.isEmpty()) {
-            contentBox.addView(emptyCard("No customers yet."));
-            return;
-        }
+        LinearLayout searchRow = row();
+        FrameLayout searchIconWrap = new FrameLayout(this);
+        searchIconWrap.setBackground(rounded(cSoft, 20));
+        squircleClip(searchIconWrap, 20);
+        IconView searchIcon = new IconView(this, IconView.SEARCH,
+                dark ? Color.parseColor("#FF9CCB") : cPrimaryDark);
+        searchIconWrap.addView(searchIcon,
+                new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER));
+        searchRow.addView(searchIconWrap, lp(dp(50), dp(50)));
+        final EditText search = input("Search customer name or mobile number",
+                InputType.TYPE_CLASS_TEXT);
+        search.setText(customerSearch);
+        search.setSelection(customerSearch.length());
+        LinearLayout.LayoutParams searchP = lp(0, ViewGroup.LayoutParams.WRAP_CONTENT);
+        searchP.weight = 1;
+        searchP.setMargins(dp(10), 0, 0, 0);
+        searchRow.addView(search, searchP);
+        contentBox.addView(searchRow, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 0, 12));
+        final LinearLayout listBox = column();
+        contentBox.addView(listBox, lp(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+        fillCustomerList(listBox);
+        search.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) {
+                customerSearch = s.toString();
+                fillCustomerList(listBox);
+            }
+            @Override public void afterTextChanged(Editable s) { }
+        });
+    }
+
+    private void fillCustomerList(LinearLayout listBox) {
+        listBox.removeAllViews();
+        String q = customerSearch.trim().toLowerCase();
+        int shown = 0;
         for (final JSONObject c : customers) {
+            String hay = (c.optString("name", "") + " " + c.optString("mobile", ""))
+                    .toLowerCase();
+            if (!q.isEmpty() && !hay.contains(q)) continue;
+            shown++;
             LinearLayout card = row();
             card.setBackground(cardBg());
             elevate(card, 2);
@@ -3158,13 +3199,15 @@ public class MainActivity extends Activity {
             custName.setMaxLines(1);
             custName.setEllipsize(android.text.TextUtils.TruncateAt.END);
             info.addView(custName);
-            TextView custMobile = text(c.optString("mobile", ""), 13, cMuted, false);
+            String mobileText = c.optString("mobile", "");
+            TextView custMobile = text(mobileText.isEmpty() ? "" : "+91 " + mobileText,
+                    13, cMuted, false);
             custMobile.setMaxLines(1);
             custMobile.setEllipsize(android.text.TextUtils.TruncateAt.END);
             info.addView(custMobile);
             String created = c.optString("created_at", "");
             if (created.length() >= 10) {
-                info.addView(text("Joined " + created.substring(0, 10), 12, cMuted, false));
+                info.addView(text("Registered " + created.substring(0, 10), 12, cMuted, false));
             }
             LinearLayout.LayoutParams ip = lp(0, ViewGroup.LayoutParams.WRAP_CONTENT);
             ip.weight = 1;
@@ -3183,8 +3226,13 @@ public class MainActivity extends Activity {
                 }
             });
             card.addView(wa, lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            contentBox.addView(card, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
+            listBox.addView(card, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 0, 10));
+        }
+        if (shown == 0) {
+            listBox.addView(emptyCard(customers.isEmpty()
+                    ? "No website customers yet. Registered customers will appear here."
+                    : "No customer found. Try another name or mobile number."));
         }
     }
 
@@ -3203,7 +3251,7 @@ public class MainActivity extends Activity {
         elevate(monthly, 3);
         monthly.setPadding(dp(20), dp(10), dp(20), dp(18));
         monthly.addView(label("Monthly Logins"));
-        monthly.addView(text("Owner and Developer sign-ins for the selected month.",
+        monthly.addView(text("Website customer sign-ins and new registrations for the selected month.",
                 13, cMuted, false));
         LinearLayout chips = row();
         String[][] options = {{"this", "This Month"}, {"previous", "Previous Month"}};
@@ -3235,40 +3283,52 @@ public class MainActivity extends Activity {
         for (JSONObject m : monthlyLogins) {
             if (key.equals(m.optString("month", ""))) { found = m; break; }
         }
-        if (found == null) {
-            TextView empty = text("No logins recorded in this month."
+        JSONArray custArr = found == null ? null : found.optJSONArray("customers");
+        if (found == null || custArr == null || custArr.length() == 0) {
+            TextView empty = text("No customer logins in this month."
+                    + " Website customer sign-ins and new registrations will appear here."
                     + " Counting starts from the day this update is published.",
                     14, cMuted, false);
             monthly.addView(empty, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT, 0, 12, 0, 0));
         } else {
-            LinearLayout monthRow = row();
-            monthRow.setPadding(0, dp(8), 0, 0);
-            LinearLayout monthInfo = column();
-            JSONArray users = found.optJSONArray("users");
-            if (users != null) {
-                for (int i = 0; i < users.length(); i++) {
-                    JSONObject u = users.optJSONObject(i);
-                    if (u == null) continue;
-                    int n = u.optInt("logins", 0);
-                    String who = u.optString("username", "");
-                    if (who.isEmpty()) who = u.optString("account_type", "");
-                    monthInfo.addView(text(who + " (" + u.optString("account_type", "")
-                            + ") \u2014 " + n + (n == 1 ? " login" : " logins"),
-                            13, cMuted, false));
-                }
-            }
-            LinearLayout.LayoutParams mip = lp(0, ViewGroup.LayoutParams.WRAP_CONTENT);
-            mip.weight = 1;
-            monthRow.addView(monthInfo, mip);
             int total = found.optInt("total", 0);
-            TextView totalView = text(total + (total == 1 ? " login" : " logins"),
-                    15, cPrimaryDark, true);
-            totalView.setGravity(Gravity.END);
-            monthRow.addView(totalView, lp(ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT));
-            monthly.addView(monthRow, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 0, 0));
+            int signIns = found.optInt("logins", 0);
+            int registrations = found.optInt("registrations", 0);
+            int unique = found.optInt("unique_customers", custArr.length());
+            TextView summary = text(total + " total  \u00b7  " + signIns
+                    + (signIns == 1 ? " sign-in" : " sign-ins") + "  \u00b7  "
+                    + registrations + (registrations == 1 ? " new registration" : " new registrations")
+                    + "  \u00b7  " + unique + (unique == 1 ? " customer" : " customers"),
+                    14, dark ? Color.parseColor("#FF9CCB") : cPrimaryDark, true);
+            monthly.addView(summary, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 0, 12, 0, 8));
+            for (int i = 0; i < custArr.length(); i++) {
+                JSONObject c = custArr.optJSONObject(i);
+                if (c == null) continue;
+                LinearLayout custRow = row();
+                custRow.setPadding(0, dp(7), 0, dp(7));
+                LinearLayout custInfo = column();
+                String name = c.optString("name", "Customer");
+                String masked = c.optString("mobile_masked", "");
+                custInfo.addView(text(masked.isEmpty() ? name : name + "  " + masked,
+                        14, cText, true));
+                int n = c.optInt("logins", 0);
+                int reg = c.optInt("registrations", 0);
+                custInfo.addView(text(n + (n == 1 ? " sign-in" : " sign-ins")
+                        + (reg > 0 ? "  \u00b7  " + reg + " new registration" : ""),
+                        13, cMuted, false));
+                LinearLayout.LayoutParams cip = lp(0, ViewGroup.LayoutParams.WRAP_CONTENT);
+                cip.weight = 1;
+                custRow.addView(custInfo, cip);
+                int custTotal = c.optInt("total", 0);
+                TextView custTotalView = text(custTotal + " total", 14, cPrimaryDark, true);
+                custTotalView.setGravity(Gravity.END);
+                custRow.addView(custTotalView, lp(ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT));
+                monthly.addView(custRow, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 0, 0));
+            }
         }
         return monthly;
     }

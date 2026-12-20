@@ -113,14 +113,48 @@ async function ensureLoginSchema(env) {
   return loginSchemaReady;
 }
 async function recordAdminLogin(env, user) {
-  // Monthly Logins counts admin-panel sign-ins only (Owner + Developer),
-  // not storefront customers. Never let recording break a login.
+  // Admin-panel sign-ins (Owner + Developer) are still recorded in
+  // login_events for audit, but Monthly Logins now shows WEBSITE
+  // CUSTOMER sign-ins (customer_login_events below), not admins.
+  // Never let recording break a login.
   try {
     await ensureLoginSchema(env);
     const type = Number(user.is_developer || 0) === 1 ? "Developer" : "Owner";
     await env.DB.prepare("INSERT INTO login_events(user_id,username,account_type) VALUES(?,?,?)")
       .bind(user.id, user.username || "", type).run();
   } catch (e) { console.error("login event", e); }
+}
+let customerLoginSchemaReady = null;
+async function ensureCustomerLoginSchema(env) {
+  // Idempotent migration: CREATE TABLE/INDEX IF NOT EXISTS only.
+  // Existing tables and data (including admin login_events) are untouched.
+  if (!customerLoginSchemaReady) {
+    customerLoginSchemaReady = (async () => {
+      await env.DB.prepare(`CREATE TABLE IF NOT EXISTS customer_login_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER,
+        customer_name TEXT NOT NULL DEFAULT '',
+        mobile_last4 TEXT NOT NULL DEFAULT '',
+        event_type TEXT NOT NULL DEFAULT 'login' CHECK (event_type IN ('login','register')),
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      )`).run();
+      await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_customer_login_events_created ON customer_login_events(created_at)").run();
+      await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_customer_login_events_user ON customer_login_events(user_id)").run();
+    })();
+  }
+  return customerLoginSchemaReady;
+}
+async function recordCustomerLogin(env, user, eventType) {
+  // Monthly Logins = website customer sign-ins + new registrations.
+  // Only a name snapshot and the last 4 mobile digits are stored.
+  // Never let recording break a login or registration.
+  try {
+    if (!user || user.role !== "customer") return;
+    await ensureCustomerLoginSchema(env);
+    const mobile = normalizeMobile(user.mobile);
+    await env.DB.prepare("INSERT INTO customer_login_events(user_id,customer_name,mobile_last4,event_type) VALUES(?,?,?,?)")
+      .bind(user.id, cleanText(user.name, 80), mobile.slice(-4), eventType === "register" ? "register" : "login").run();
+  } catch (e) { console.error("customer login event", e); }
 }
 let folderSchemaReady = null;
 async function ensureFolderSchema(env) {
@@ -202,6 +236,7 @@ async function handleApi(request, env, url) {
     const { hash, salt } = await hashPassword(password);
     const inserted = await env.DB.prepare("INSERT INTO users(name,mobile,password_hash,password_salt,role) VALUES(?,?,?,?,'customer') RETURNING id,name,username,mobile,role,created_at")
       .bind(name,mobile,hash,salt).first();
+    await recordCustomerLogin(env, inserted, "register");
     const token = await createSession(env, inserted.id, SESSION_DAYS.customer);
     return json({ ok:true, token, user: publicUser(inserted) }, 201);
   }
@@ -225,6 +260,7 @@ async function handleApi(request, env, url) {
     if (!timingSafeEqual(hash, user.password_hash)) return json({ok:false,error:"Invalid mobile/username or password"},401);
     await clearLoginRate(env, rateKey);
     if (user.role === "admin") await recordAdminLogin(env, user);
+    else await recordCustomerLogin(env, user, "login");
     const token = await createSession(env, user.id, user.role === "admin" ? SESSION_DAYS.admin : SESSION_DAYS.customer);
     return json({ ok:true, token, user: publicUser(user) });
   }
@@ -292,22 +328,35 @@ async function handleApi(request, env, url) {
       return json({ok:true,products:results.map(r=>productRow(r,true))});
     }
     if (path === "/api/admin/login-events/monthly" && request.method === "GET") {
-      await ensureLoginSchema(env);
-      // Months are counted in IST (UTC+5:30), newest month first.
+      await ensureCustomerLoginSchema(env);
+      // Monthly Logins = WEBSITE CUSTOMER sign-ins + new registrations.
+      // Admin (Owner/Developer) events stay in login_events and are not
+      // returned here. Months are counted in IST (UTC+5:30), newest first.
+      // Mobiles are masked to the last 4 digits in this response.
       const { results } = await env.DB.prepare(`SELECT
           strftime('%Y-%m', datetime(created_at,'+5 hours','+30 minutes')) AS month,
-          username, account_type, COUNT(*) AS logins, MAX(created_at) AS last_login
-        FROM login_events
-        GROUP BY month, username, account_type
-        ORDER BY month DESC, logins DESC`).all();
+          user_id, customer_name, mobile_last4,
+          SUM(CASE WHEN event_type='register' THEN 1 ELSE 0 END) AS registrations,
+          SUM(CASE WHEN event_type='login' THEN 1 ELSE 0 END) AS logins,
+          COUNT(*) AS total_events, MAX(created_at) AS last_login
+        FROM customer_login_events
+        GROUP BY month, user_id, customer_name, mobile_last4
+        ORDER BY month DESC, total_events DESC, customer_name ASC`).all();
       const months = [];
       for (const r of results) {
         let m = months.find(x => x.month === r.month);
-        if (!m) { m = { month: r.month, total: 0, users: [] }; months.push(m); }
-        m.total += r.logins;
-        m.users.push({ username: r.username, account_type: r.account_type, logins: r.logins, last_login: r.last_login });
+        if (!m) { m = { month: r.month, total: 0, logins: 0, registrations: 0, unique_customers: 0, customers: [], users: [] }; months.push(m); }
+        m.total += r.total_events;
+        m.logins += r.logins;
+        m.registrations += r.registrations;
+        m.unique_customers += 1;
+        const masked = r.mobile_last4 ? "+91 \u2022\u2022\u2022\u2022\u2022\u2022" + r.mobile_last4 : "";
+        m.customers.push({ name: r.customer_name || "Customer", mobile_masked: masked, logins: r.logins, registrations: r.registrations, total: r.total_events, last_login: r.last_login });
+        // Backward-compatible shape for older APK/EXE builds: these are
+        // customers now, never Owner/Developer admin accounts.
+        m.users.push({ username: r.customer_name || "Customer", account_type: "Customer", logins: r.total_events, last_login: r.last_login });
       }
-      return json({ok:true, months});
+      return json({ok:true, kind:"customer", months});
     }
     if (path === "/api/admin/customers" && request.method === "GET") {
       const { results } = await env.DB.prepare("SELECT id,name,mobile,created_at FROM users WHERE role='customer' ORDER BY id DESC LIMIT 500").all();
