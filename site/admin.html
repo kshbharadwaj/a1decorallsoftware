@@ -970,10 +970,10 @@ function setMediaStatus(text,pct){const box=$("mediaStatus");if(!box)return;if(t
 function blobToDataUrl(blob,mime){return new Promise((resolve,reject)=>{const r=new FileReader();r.onerror=reject;r.onload=()=>{const s=String(r.result);resolve("data:"+mime+";base64,"+s.slice(s.indexOf(",")+1))};r.readAsDataURL(blob)})}
 function pickRecorderMime(){if(typeof MediaRecorder==="undefined")return "";const types=["video/mp4;codecs=avc1.42E01E,mp4a.40.2","video/mp4","video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm"];for(const t of types){try{if(MediaRecorder.isTypeSupported(t))return t}catch(e){}}return ""}
 async function compressVideoOnce(file,maxDim,bitrate,onProgress){
-  const url=URL.createObjectURL(file);
+  const url=URL.createObjectURL(file);let video=null;
   try{
-    const video=document.createElement("video");
-    video.muted=true;video.playsInline=true;video.preload="auto";video.src=url;
+    video=document.createElement("video");
+    video.muted=true;video.playsInline=true;video.preload="auto";video.src=url;video.style.cssText="position:fixed;width:2px;height:2px;opacity:0;pointer-events:none";document.body.appendChild(video);
     await new Promise((res,rej)=>{video.onloadedmetadata=res;video.onerror=()=>rej(new Error("Could not read this video."))});
     const duration=isFinite(video.duration)&&video.duration>0?video.duration:0;
     const scale=Math.min(1,maxDim/Math.max(video.videoWidth||maxDim,video.videoHeight||maxDim));
@@ -1006,11 +1006,24 @@ async function compressVideoOnce(file,maxDim,bitrate,onProgress){
     if(onProgress)onProgress(100);
     const blob=new Blob(chunks,{type:mime.split(";")[0]});
     return {blob,mime:mime.split(";")[0],duration};
-  }finally{URL.revokeObjectURL(url)}
+  }finally{try{video.remove()}catch(e){}URL.revokeObjectURL(url)}
+}
+
+async function videoHasPicture(blobOrFile){
+  const u=URL.createObjectURL(blobOrFile);
+  try{return await new Promise(res=>{
+    const v=document.createElement("video");v.muted=true;v.playsInline=true;v.preload="auto";v.src=u;
+    let done=false;const fin=ok=>{if(!done){done=true;try{v.pause()}catch(e){}res(ok)}};
+    v.onerror=()=>fin(false);
+    v.onloadeddata=async()=>{try{await v.play()}catch(e){}
+      setTimeout(()=>{let frames=0;try{const q=v.getVideoPlaybackQuality&&v.getVideoPlaybackQuality();frames=q?q.totalVideoFrames:0}catch(e){}
+        fin(frames>0||v.currentTime>0&&frames!==0)},1600);};
+    setTimeout(()=>fin(false),6000);
+  })}finally{URL.revokeObjectURL(u)}
 }
 async function prepareVideo(file){
   if(file.size>VIDEO_MAX_INPUT)/* no size limit - always compress */
-  if(file.size<=VIDEO_KEEP_AS_IS)return await readFileDataUrl(file);
+  if(file.size<=VIDEO_KEEP_AS_IS){if(!await videoHasPicture(file))throw new Error("This video has sound only, no picture. Please choose another video.");return await readFileDataUrl(file)}
   const _canCompress=typeof MediaRecorder!=="undefined"&&(document.createElement("canvas").captureStream||document.createElement("video").captureStream);
   if(!_canCompress)
     throw new Error("This browser is too old to compress a "+fmtMB(file.size)+" video. Please update Safari/iOS, or use a video under 5 MB here.");
@@ -1031,8 +1044,9 @@ async function prepareVideo(file){
       if(out2.blob.size<out.blob.size)out=out2;}catch(e){}
   }
   setMediaStatus(null);
+  if(!await videoHasPicture(out.blob))throw new Error("Compression produced sound only, no picture. Please add this video from the app.");
   if(out.blob.size>6*1024*1024)throw new Error("This video is too long to compress enough ("+fmtMB(file.size)+"). Please use a shorter video.");
-  toast((mime&&mime.includes("webm")?"Note: this browser saved WebM, which may not play on iPhone. For iPhone, add video from the app. ":"")+"Video compressed: "+fmtMB(file.size)+" to "+fmtMB(out.blob.size)+".");
+  toast((out.mime&&out.mime.includes("webm")?"Note: this browser saved WebM, which may not play on iPhone. For iPhone, add video from the app. ":"")+"Video compressed: "+fmtMB(file.size)+" to "+fmtMB(out.blob.size)+".");
   return await blobToDataUrl(out.blob,out.mime);
 }
 $("imageFile").onchange=async e=>{

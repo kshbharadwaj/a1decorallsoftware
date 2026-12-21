@@ -466,9 +466,17 @@ function attachVideoLoading(video){
   video.addEventListener("waiting",show);
   video.addEventListener("stalled",show);
   video.addEventListener("loadeddata",hide);video.addEventListener("canplay",()=>{hide();if(!video.videoWidth&&!wrap.querySelector(".video-error")){const note=document.createElement("div");note.className="video-error";note.textContent="This video format is not supported on this phone. Please try another device.";wrap.appendChild(note)}});
-  video.addEventListener("playing",hide);
+  video.addEventListener("playing",()=>{hide();const e=wrap.querySelector(".video-error");if(e)e.remove();
+    // Audio-only files (no picture frames) keep showing the poster while
+    // sound plays. Detect zero decoded frames and say so clearly.
+    setTimeout(()=>{try{const q=video.getVideoPlaybackQuality&&video.getVideoPlaybackQuality();
+      if(!video.paused&&q&&q.totalVideoFrames===0&&!wrap.querySelector(".video-error")){
+        const note=document.createElement("div");note.className="video-error";
+        note.textContent="This video has sound only, no picture. Please re-add it from the app.";
+        wrap.appendChild(note);}}catch(e){}},1800);});
   video.addEventListener("error",()=>{
     hide();
+    if(video.readyState>=2)return; // playing fine, ignore late error noise
     if(!wrap.querySelector(".video-error")){
       const note=document.createElement("div");note.className="video-error";
       note.textContent="Video could not load. Tap the video to try again.";
