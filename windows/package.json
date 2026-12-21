@@ -1,1 +1,31 @@
-{"name":"a1-decoration-admin","version":"1.0.0","description":"A1 Decoration Admin Panel","main":"main.js","author":"Rudraksh Developer","devDependencies":{"electron":"latest","@electron/packager":"latest"}}
+{
+  "name": "a1-decoration-admin",
+  "version": "7.1.0",
+  "description": "A1 Gifts & Decor - Windows admin app (loads live web admin)",
+  "main": "main.js",
+  "author": "Rudraksh Developer",
+  "license": "UNLICENSED",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win portable --x64"
+  },
+  "devDependencies": {
+    "electron": "38.8.6",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.a1decoration.admin",
+    "productName": "A1 Gifts & Decor",
+    "asar": true,
+    "compression": "maximum",
+    "files": ["main.js", "electron/updater.js", "assets/**", "package.json"],
+    "portable": { "artifactName": "A1-Decoration-Admin.exe" },
+    "win": {
+      "artifactName": "A1-Decoration-Admin.exe",
+      "icon": "assets/app.ico",
+      "signExecutable": false,
+      "target": [{ "target": "portable", "arch": ["x64"] }]
+    },
+    "electronLanguages": ["en-US", "hi"]
+  }
+}

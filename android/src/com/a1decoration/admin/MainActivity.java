@@ -50,11 +50,6 @@ import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
-import android.webkit.ValueCallback;
-import android.webkit.WebChromeClient;
-import android.webkit.WebSettings;
-import android.webkit.WebView;
-import android.webkit.WebViewClient;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -91,9 +86,9 @@ import java.util.concurrent.Executors;
 
 /**
  * A1 Gifts & Decor v4.2 - fully native Android app.
- * Native screens + Canvas-drawn icons; the product editor can open the
- * live web admin in a WebView (same as laptop EXE) so 100 MB video
- * auto-compression works identically on every device.
+ * Native screens + Canvas-drawn icons; fully native product editor
+ * with multi photo/video and in-app MediaCodec video compression
+ * (any size in, ~5 MB out). No website/WebView editor.
  * talking to the Cloudflare Worker API over HttpURLConnection.
  * Premium animated UI: splash, sliding transitions, animated nav pill,
  * staggered cards, shimmer loading, counters, success checkmark.
@@ -103,10 +98,9 @@ public class MainActivity extends Activity {
     private static final String API_BASE = "https://a1-decoration-store.bharadwajrudraksh22-f35.workers.dev";
     private static final String IMAGE_BASE = "https://aonegiftsanddecor.pages.dev";
     private static final int REQ_PICK_PHOTO = 41;
-    private static final int REQ_WEB_FILE = 42;
     // Embedded app version: keep in sync with AndroidManifest.xml.
-    private static final String APP_VERSION = "8.2";
-    private static final int APP_VERSION_CODE = 82;
+    private static final String APP_VERSION = "8.8";
+    private static final int APP_VERSION_CODE = 88;
     // The GitHub release tag stays "v4.0"; the release NAME carries the
     // real version, e.g. "A1 Gifts & Decor v5.8".
     private static final String UPDATE_API_URL =
@@ -177,6 +171,13 @@ public class MainActivity extends Activity {
     private int lastTabIndex = 0;
     private int prevTabIndex = 0;
     private ValueAnimator navPillAnimator;
+    private final java.util.Map<View, java.util.List<ObjectAnimator>> loopAnimators =
+            new java.util.WeakHashMap<>();
+    private final java.util.Map<View, ObjectAnimator> shakeAnimators =
+            new java.util.WeakHashMap<>();
+    private final java.util.Map<TextView, ValueAnimator> countAnimators =
+            new java.util.WeakHashMap<>();
+    private int lastEditorMediaCount = -1;
     private String categoryFilter = null;
     private String productSearch = "";
     private String customerSearch = "";
@@ -196,12 +197,18 @@ public class MainActivity extends Activity {
     private JSONObject editingProduct;
     private String editorImageData = "";
     private JSONArray editorMedia = new JSONArray();
+    private String pendingSaveId = null;
+    private String pendingSaveFingerprint = null;
     private TextView editorMediaInfo;
+    private LinearLayout editorMediaGrid;
+    private android.app.AlertDialog compressDialog;
+    private ProgressBar compressBar;
+    private TextView compressText;
     private EditText editorNameInput, editorOrderIdInput, editorDescInput;
+    private EditText editorPriceInput, editorMrpInput, editorStockInput;
+    private Switch editorStatusSwitch;
+    private Button editorProductChoice, editorDecorationChoice;
     private boolean monthlyPageOpen = false;
-    private WebView webEditor;
-    private boolean inWebEditor = false;
-    private ValueCallback<Uri[]> webFileCallback;
     private boolean changePasswordOpen = false;
     private ImageView editorPreview;
     private FrameLayout root;
@@ -272,102 +279,217 @@ public class MainActivity extends Activity {
     // ================= animation helpers =================
     private int dp(float v) { return Math.round(v * getResources().getDisplayMetrics().density); }
 
-    /** Fade + rise entrance with soft overshoot. */
+    /** Cancel every animation in a view tree and reset visual state.
+     *  Old screens must never keep a hardware layer / half-faded view
+     *  alive after removal (ghosting + blinking on tab switch). */
+    private void cancelViewTreeAnimations(View v) {
+        if (v == null) return;
+        stopLoop(v);
+        ObjectAnimator sh = shakeAnimators.remove(v);
+        if (sh != null) sh.cancel();
+        if (v instanceof TextView) {
+            ValueAnimator ca = countAnimators.remove((TextView) v);
+            if (ca != null) ca.cancel();
+        }
+        v.animate().cancel();
+        v.clearAnimation();
+        v.setAlpha(1f);
+        v.setTranslationX(0f);
+        v.setTranslationY(0f);
+        v.setScaleX(1f);
+        v.setScaleY(1f);
+        v.setRotation(0f);
+        v.setLayerType(View.LAYER_TYPE_NONE, null);
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++)
+                cancelViewTreeAnimations(g.getChildAt(i));
+        }
+    }
+
+    /** Single-screen rule: cancel + remove everything in a container
+     *  before the next screen is added. No crossfade, no overlap. */
+    private void clearContainer(ViewGroup container) {
+        if (container == null) return;
+        for (int i = 0; i < container.getChildCount(); i++)
+            cancelViewTreeAnimations(container.getChildAt(i));
+        container.removeAllViews();
+        container.invalidate();
+    }
+
+    /** v8.6: tasteful animations restored SAFELY. Rules that keep
+     *  blink/ghost away: (1) old screen is cancelled+removed before
+     *  the new one is added (clearContainer), (2) entrance plays once
+     *  per genuine screen, only on the first visible items,
+     *  (3) every animation resets alpha/translation/scale/layer on
+     *  end AND cancel, (4) press scale uses its own ObjectAnimators
+     *  so it never cancels an entrance. */
+    private void resetViewState(View v) {
+        v.setAlpha(1f);
+        v.setTranslationX(0f);
+        v.setTranslationY(0f);
+        v.setScaleX(1f);
+        v.setScaleY(1f);
+        v.setRotation(0f);
+        v.setLayerType(View.LAYER_TYPE_NONE, null);
+    }
+
+    private AnimatorListenerAdapter resetOnDone(final View v) {
+        return new AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(Animator a) { resetViewState(v); }
+            @Override public void onAnimationCancel(Animator a) { resetViewState(v); }
+        };
+    }
+
     private void enter(final View v, long delay) {
         v.animate().cancel();
         v.setAlpha(0f);
-        v.setTranslationY(dp(26));
+        v.setTranslationY(dp(16));
+        v.setScaleX(1f); v.setScaleY(1f);
+        v.setLayerType(View.LAYER_TYPE_HARDWARE, null);
         v.animate().alpha(1f).translationY(0f)
-                .setStartDelay(delay).setDuration(420)
-                .setInterpolator(new DecelerateInterpolator(1.6f)).start();
+                .setDuration(340)
+                .setStartDelay(Math.min(Math.max(0, delay), 260))
+                .setInterpolator(new DecelerateInterpolator(1.6f))
+                .setListener(resetOnDone(v))
+                .start();
     }
 
     private void popIn(final View v) {
         v.animate().cancel();
         v.setAlpha(0f);
-        v.setScaleX(0.82f);
-        v.setScaleY(0.82f);
+        v.setScaleX(0.92f); v.setScaleY(0.92f);
+        v.setTranslationX(0f); v.setTranslationY(0f);
+        v.setLayerType(View.LAYER_TYPE_HARDWARE, null);
         v.animate().alpha(1f).scaleX(1f).scaleY(1f)
-                .setDuration(380).setInterpolator(new OvershootInterpolator(1.7f)).start();
+                .setDuration(270)
+                .setInterpolator(new OvershootInterpolator(1.1f))
+                .setListener(resetOnDone(v))
+                .start();
     }
 
     private void stagger(ViewGroup parent, long baseDelay) {
-        for (int i = 0; i < parent.getChildCount(); i++) {
-            enter(parent.getChildAt(i), baseDelay + Math.min(i, 10) * 55L);
+        int n = parent.getChildCount();
+        for (int i = 0; i < n; i++) {
+            View child = parent.getChildAt(i);
+            // Only the first visible items animate; long lists below
+            // the fold appear in final state (no stutter, no blink).
+            if (i < 8) enter(child, baseDelay + i * 45L);
+            else { child.animate().cancel(); resetViewState(child); }
         }
     }
 
-    /** Press scale feedback on any tappable view. */
     private void pressable(final View v) {
         v.setOnTouchListener(new View.OnTouchListener() {
+            private ObjectAnimator sx, sy;
+            private void scaleTo(float target, long dur) {
+                if (sx != null) sx.cancel();
+                if (sy != null) sy.cancel();
+                sx = ObjectAnimator.ofFloat(v, "scaleX", v.getScaleX(), target);
+                sy = ObjectAnimator.ofFloat(v, "scaleY", v.getScaleY(), target);
+                sx.setDuration(dur); sy.setDuration(dur);
+                sx.setInterpolator(new DecelerateInterpolator(1.5f));
+                sy.setInterpolator(new DecelerateInterpolator(1.5f));
+                sx.start(); sy.start();
+            }
             @Override public boolean onTouch(View view, MotionEvent e) {
-                if (e.getAction() == MotionEvent.ACTION_DOWN) {
-                    view.animate().cancel();
-                    view.animate().scaleX(0.96f).scaleY(0.96f).setDuration(90).start();
-                } else if (e.getAction() == MotionEvent.ACTION_UP
-                        || e.getAction() == MotionEvent.ACTION_CANCEL) {
-                    view.animate().cancel();
-                    view.animate().scaleX(1f).scaleY(1f).setDuration(180)
-                            .setInterpolator(new OvershootInterpolator(2.2f)).start();
-                }
+                if (e.getAction() == MotionEvent.ACTION_DOWN) scaleTo(0.98f, 70);
+                else if (e.getAction() == MotionEvent.ACTION_UP
+                        || e.getAction() == MotionEvent.ACTION_CANCEL) scaleTo(1f, 180);
                 return false;
             }
         });
     }
 
     private void shake(final View v) {
+        ObjectAnimator old = shakeAnimators.remove(v);
+        if (old != null) old.cancel();
+        float d = dp(8);
         ObjectAnimator a = ObjectAnimator.ofFloat(v, "translationX",
-                0, -dp(10), dp(10), -dp(7), dp(7), -dp(3), 0);
-        a.setDuration(420);
+                0f, -d, d, -d * 0.6f, d * 0.6f, 0f);
+        a.setDuration(340);
+        a.setInterpolator(new DecelerateInterpolator(1.2f));
+        a.addListener(new AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(Animator an) {
+                v.setTranslationX(0f); shakeAnimators.remove(v);
+            }
+            @Override public void onAnimationCancel(Animator an) {
+                v.setTranslationX(0f); shakeAnimators.remove(v);
+            }
+        });
+        shakeAnimators.put(v, a);
         a.start();
+    }
+
+    /** Gentle infinite loops (float/pulse). Tracked per view, old
+     *  loop cancelled before a new one starts, and cancelled+reset
+     *  on detach so a removed screen never keeps animating. */
+    private void startLoop(final View v, java.util.List<ObjectAnimator> anims) {
+        stopLoop(v);
+        loopAnimators.put(v, anims);
+        v.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override public void onViewAttachedToWindow(View view) { }
+            @Override public void onViewDetachedFromWindow(View view) {
+                view.removeOnAttachStateChangeListener(this);
+                stopLoop(view);
+                resetViewState(view);
+            }
+        });
+        for (ObjectAnimator a : anims) a.start();
+    }
+
+    private void stopLoop(View v) {
+        java.util.List<ObjectAnimator> anims = loopAnimators.remove(v);
+        if (anims != null) for (ObjectAnimator a : anims) a.cancel();
     }
 
     private void floatLoop(final View v, float amountDp, long duration) {
-        final ObjectAnimator a = ObjectAnimator.ofFloat(v, "translationY", 0, -dp(amountDp), 0);
-        a.setDuration(duration);
+        ObjectAnimator a = ObjectAnimator.ofFloat(v, "translationY", 0f, -dp(amountDp));
+        a.setDuration(Math.max(900, duration));
+        a.setStartDelay(480); // let any entrance finish first
         a.setRepeatCount(ValueAnimator.INFINITE);
+        a.setRepeatMode(ValueAnimator.REVERSE);
         a.setInterpolator(new AccelerateDecelerateInterpolator());
-        v.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
-            @Override public void onViewAttachedToWindow(View view) { if (!a.isStarted()) a.start(); }
-            @Override public void onViewDetachedFromWindow(View view) { a.cancel(); view.setTranslationY(0f); }
-        });
-        a.start();
+        java.util.List<ObjectAnimator> list = new ArrayList<>();
+        list.add(a);
+        startLoop(v, list);
     }
 
     private void pulseLoop(final View v) {
-        final ObjectAnimator sx = ObjectAnimator.ofFloat(v, "scaleX", 1f, 1.08f, 1f);
-        final ObjectAnimator sy = ObjectAnimator.ofFloat(v, "scaleY", 1f, 1.08f, 1f);
-        sx.setDuration(900); sy.setDuration(900);
-        sx.setRepeatCount(ValueAnimator.INFINITE);
-        sy.setRepeatCount(ValueAnimator.INFINITE);
-        v.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
-            @Override public void onViewAttachedToWindow(View view) {
-                if (!sx.isStarted()) sx.start();
-                if (!sy.isStarted()) sy.start();
-            }
-            @Override public void onViewDetachedFromWindow(View view) {
-                sx.cancel(); sy.cancel(); view.setScaleX(1f); view.setScaleY(1f);
-            }
-        });
-        sx.start(); sy.start();
+        java.util.List<ObjectAnimator> list = new ArrayList<>();
+        for (String prop : new String[]{"scaleX", "scaleY"}) {
+            ObjectAnimator a = ObjectAnimator.ofFloat(v, prop, 1f, 1.07f);
+            a.setDuration(720);
+            a.setRepeatCount(ValueAnimator.INFINITE);
+            a.setRepeatMode(ValueAnimator.REVERSE);
+            a.setInterpolator(new AccelerateDecelerateInterpolator());
+            list.add(a);
+        }
+        startLoop(v, list);
     }
 
     private void countUp(final TextView tv, final int target) {
-        Object prev = tv.getTag();
-        if (prev instanceof ValueAnimator) ((ValueAnimator) prev).cancel();
-        if (!entranceMotionArmed || target <= 0) {
-            tv.setText(String.valueOf(Math.max(0, target)));
-            return;
-        }
-        ValueAnimator a = ValueAnimator.ofInt(0, target);
-        tv.setTag(a);
-        a.setDuration(850);
-        a.setInterpolator(new DecelerateInterpolator(1.6f));
+        ValueAnimator old = countAnimators.remove(tv);
+        if (old != null) old.cancel();
+        final int end = Math.max(0, target);
+        if (end == 0) { tv.setText("0"); return; }
+        ValueAnimator a = ValueAnimator.ofInt(0, end);
+        a.setDuration(650);
+        a.setInterpolator(new DecelerateInterpolator(1.5f));
         a.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
-            @Override public void onAnimationUpdate(ValueAnimator anim) {
-                tv.setText(String.valueOf(anim.getAnimatedValue()));
+            @Override public void onAnimationUpdate(ValueAnimator an) {
+                tv.setText(String.valueOf((Integer) an.getAnimatedValue()));
             }
         });
+        a.addListener(new AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(Animator an) {
+                tv.setText(String.valueOf(end)); countAnimators.remove(tv);
+            }
+            @Override public void onAnimationCancel(Animator an) {
+                tv.setText(String.valueOf(end)); countAnimators.remove(tv);
+            }
+        });
+        countAnimators.put(tv, a);
         a.start();
     }
 
@@ -395,7 +517,7 @@ public class MainActivity extends Activity {
         ImageView iv = new ImageView(this);
         iv.setClickable(false);
         iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        Bitmap bmp = assetBitmap(path, 2);
+        Bitmap bmp = assetBitmap(path, 3);
         if (bmp != null) iv.setImageBitmap(bmp);
         // Static background: no Ken-Burns animator, so a data re-render
         // never restarts a drift animation (looked like a second entrance).
@@ -412,6 +534,23 @@ public class MainActivity extends Activity {
      * so headings stay readable over it; cards on top stay opaque.
      * Full-screen use: (14 petals, 4 blobs, wash). Small cards: fewer.
      */
+    private static final float[][] BLOB_POS = {
+    {0.16f, 0.14f, 0.44f}, {0.88f, 0.26f, 0.38f},
+    {0.74f, 0.84f, 0.48f}, {0.10f, 0.90f, 0.36f}};
+    private static final int[] BLOB_COLS_LIGHT = {
+    Color.argb(88, 255, 95, 168), Color.argb(72, 224, 33, 138),
+    Color.argb(78, 255, 160, 200), Color.argb(62, 184, 18, 110)};
+    private static final int[] BLOB_COLS_DARK = {
+    Color.argb(66, 255, 95, 168), Color.argb(52, 224, 33, 138),
+    Color.argb(58, 255, 160, 200), Color.argb(44, 184, 18, 110)};
+
+    private static final int[] WASH_COLS_LIGHT = {
+    Color.argb(78, 255, 143, 191), Color.argb(30, 255, 240, 247),
+    Color.argb(70, 255, 182, 217)};
+    private static final int[] WASH_COLS_DARK = {
+    Color.argb(72, 224, 33, 138), Color.argb(26, 58, 15, 42),
+    Color.argb(64, 255, 95, 168)};
+
     private class LivePinkBackgroundView extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path petalPath = new Path();
@@ -421,9 +560,10 @@ public class MainActivity extends Activity {
         private final float[] px, py, ps, pv, pr, pa;
         private float phase;
         private long lastDraw;
+        private final android.graphics.Rect visibleRect = new android.graphics.Rect();
         private boolean running = true;
 
-        LivePinkBackgroundView() { this(14, 4, true); }
+        LivePinkBackgroundView() { this(8, 2, true); }
 
         LivePinkBackgroundView(int petals, int blobs, boolean gradientWash) {
             super(MainActivity.this);
@@ -449,9 +589,12 @@ public class MainActivity extends Activity {
 
         @Override protected void onAttachedToWindow() {
             super.onAttachedToWindow();
+            // v8.6: subtle slow petals restored. 20fps throttle,
+            // low alpha, dt-based motion (frame-rate independent),
+            // stops on detach/hide/off-screen - no blink loop.
             running = true;
             lastDraw = 0;
-            postInvalidateOnAnimation();
+            invalidate();
         }
 
         @Override protected void onDetachedFromWindow() {
@@ -461,13 +604,8 @@ public class MainActivity extends Activity {
 
         @Override protected void onVisibilityChanged(View changed, int visibility) {
             super.onVisibilityChanged(changed, visibility);
-            if (visibility == VISIBLE && isAttachedToWindow()) {
-                running = true;
-                lastDraw = 0;
-                postInvalidateOnAnimation();
-            } else if (visibility != VISIBLE) {
-                running = false;
-            }
+            running = visibility == View.VISIBLE && isAttachedToWindow();
+            if (running) { lastDraw = 0; invalidate(); }
         }
 
         @Override protected void onDraw(Canvas c) {
@@ -475,36 +613,25 @@ public class MainActivity extends Activity {
             int w = getWidth(), h = getHeight();
             if (w == 0 || h == 0) return;
             long now = System.currentTimeMillis();
-            float dt = lastDraw == 0 ? 0.033f
-                    : Math.min(0.06f, (now - lastDraw) / 1000f);
+            float dt = lastDraw == 0 ? 0f
+                    : Math.min(0.12f, (now - lastDraw) / 1000f);
+            phase += dt * 0.22f; // very slow wash/blob drift
             lastDraw = now;
-            phase += dt * 0.55f;
 
             // 1) Animated gradient wash: endpoints drift in a slow Lissajous.
             if (wash) {
                 float gx = (float) Math.sin(phase * 0.7f) * w * 0.35f;
                 float gy = (float) Math.cos(phase * 0.55f) * h * 0.25f;
-                int[] cols = dark
-                        ? new int[]{Color.argb(72, 224, 33, 138),
-                                Color.argb(26, 58, 15, 42),
-                                Color.argb(64, 255, 95, 168)}
-                        : new int[]{Color.argb(78, 255, 143, 191),
-                                Color.argb(30, 255, 240, 247),
-                                Color.argb(70, 255, 182, 217)};
+                int[] cols = dark ? WASH_COLS_DARK : WASH_COLS_LIGHT;
                 paint.setShader(new LinearGradient(-gx, -gy, w + gx, h + gy,
                         cols, null, Shader.TileMode.CLAMP));
                 c.drawRect(0, 0, w, h, paint);
                 paint.setShader(null);
             }
 
-            // 2) Drifting glow blobs.
-            float[][] blobs = {
-                    {0.16f, 0.14f, 0.44f}, {0.88f, 0.26f, 0.38f},
-                    {0.74f, 0.84f, 0.48f}, {0.10f, 0.90f, 0.36f}};
-            int[] blobCols = {Color.argb(dark ? 66 : 88, 255, 95, 168),
-                    Color.argb(dark ? 52 : 72, 224, 33, 138),
-                    Color.argb(dark ? 58 : 78, 255, 160, 200),
-                    Color.argb(dark ? 44 : 62, 184, 18, 110)};
+            // 2) Drifting glow blobs (pre-allocated, no per-frame arrays).
+            float[][] blobs = BLOB_POS;
+            int[] blobCols = dark ? BLOB_COLS_DARK : BLOB_COLS_LIGHT;
             for (int i = 0; i < Math.min(blobCount, blobs.length); i++) {
                 float cx = (blobs[i][0] + 0.055f * (float) Math.sin(phase + i * 1.7f)) * w;
                 float cy = (blobs[i][1] + 0.05f * (float) Math.cos(phase * 0.9f + i * 2.1f)) * h;
@@ -519,8 +646,8 @@ public class MainActivity extends Activity {
             paint.setStyle(Paint.Style.FILL);
             for (int i = 0; i < petalCount; i++) {
                 py[i] += pv[i] * dt;
-                px[i] += (float) Math.sin(now / 800f + i * 1.3f) * 0.0007f;
-                pr[i] += dt * 42f;
+                float sway = (float) Math.sin(now / 2600f + i * 1.3f) * 0.012f;
+                pr[i] += dt * 16f;
                 if (py[i] > 1.06f) { py[i] = -0.06f; px[i] = (float) Math.random(); }
                 float size = dp(11) * ps[i];
                 paint.setColor(i % 3 == 0
@@ -532,13 +659,19 @@ public class MainActivity extends Activity {
                 petalPath.cubicTo(-size * 0.5f, size * 0.62f, -size * 0.72f, -size * 0.25f, 0, -size);
                 petalPath.close();
                 c.save();
-                c.translate(px[i] * w, py[i] * h);
+                c.translate((px[i] + sway) * w, py[i] * h);
                 c.rotate(pr[i]);
                 c.drawPath(petalPath, paint);
                 c.restore();
             }
-            // ~30fps: plenty for a background, half the GPU/CPU of 60fps.
-            if (running && isAttachedToWindow()) postInvalidateDelayed(33);
+            if (running && isAttachedToWindow() && getVisibility() == View.VISIBLE) {
+                if (getGlobalVisibleRect(visibleRect) && !visibleRect.isEmpty())
+                    // Full-screen wash ~20fps; small cards ~10fps (several
+                    // run at once on Dashboard - keep low-end phones smooth).
+                    postInvalidateDelayed(wash ? 50 : 100);
+                else
+                    postInvalidateDelayed(300); // off-screen: just re-check
+            }
         }
     }
 
@@ -560,7 +693,7 @@ public class MainActivity extends Activity {
     private void toast(String msg) {
         if (root == null) return;
         View oldToast = root.findViewWithTag("a1_toast");
-        if (oldToast != null) root.removeView(oldToast);
+        if (oldToast != null) { oldToast.animate().cancel(); root.removeView(oldToast); }
         final TextView t = text(msg, 14, Color.WHITE, true);
         t.setTag("a1_toast");
         t.setGravity(Gravity.CENTER);
@@ -572,17 +705,25 @@ public class MainActivity extends Activity {
                 Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         p.setMargins(dp(24), 0, dp(24), dp(96));
         root.addView(t, p);
-        t.setTranslationY(dp(70)); t.setAlpha(0f); t.setScaleX(0.9f); t.setScaleY(0.9f);
-        t.animate().translationY(0f).alpha(1f).scaleX(1f).scaleY(1f)
-                .setDuration(380).setInterpolator(new OvershootInterpolator(1.6f)).start();
+        t.setAlpha(0f);
+        t.setTranslationY(dp(24));
+        t.animate().alpha(1f).translationY(0f).setDuration(240)
+                .setInterpolator(new DecelerateInterpolator(1.6f))
+                .setListener(resetOnDone(t)).start();
         main.postDelayed(new Runnable() {
             @Override public void run() {
-                t.animate().translationY(dp(50)).alpha(0f).setDuration(300)
-                        .withEndAction(new Runnable() {
-                            @Override public void run() { root.removeView(t); }
+                if (!t.isAttachedToWindow()) return;
+                t.animate().alpha(0f).translationY(dp(16)).setDuration(210)
+                        .setListener(new AnimatorListenerAdapter() {
+                            @Override public void onAnimationEnd(Animator a) {
+                                root.removeView(t);
+                            }
+                            @Override public void onAnimationCancel(Animator a) {
+                                root.removeView(t);
+                            }
                         }).start();
             }
-        }, 2600);
+        }, 2350);
     }
 
     // ================= view helpers =================
@@ -762,7 +903,6 @@ public class MainActivity extends Activity {
                 GradientDrawable bg = rounded(cCard, 26);
                 bg.setStroke(dp(hasFocus ? 2 : 1), hasFocus ? cPrimary : cBorder);
                 v.setBackground(bg);
-                v.animate().cancel();
                 v.setScaleX(1f); v.setScaleY(1f);
             }
         });
@@ -792,9 +932,8 @@ public class MainActivity extends Activity {
         if (loadingOverlay != null) {
             final FrameLayout old = loadingOverlay;
             loadingOverlay = null;
-            old.animate().alpha(0f).setDuration(180).withEndAction(new Runnable() {
-                @Override public void run() { root.removeView(old); }
-            }).start();
+            cancelViewTreeAnimations(old);
+            root.removeView(old);
         }
         if (!show) return;
         loadingOverlay = new FrameLayout(this);
@@ -821,6 +960,7 @@ public class MainActivity extends Activity {
         loadingOverlay.addView(box, p);
         root.addView(loadingOverlay, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        popIn(box);
     }
 
     private String money(int v) { return "\u20B9" + String.format("%,d", v); }
@@ -842,6 +982,25 @@ public class MainActivity extends Activity {
     }
 
     private void api(final String method, final String path, final JSONObject body, final ApiCallback cb) {
+        apiAttempt(method, path, body, cb, 0);
+    }
+    private void apiAttempt(final String method, final String path, final JSONObject body, final ApiCallback cb, final int attempt) {
+        final ApiCallback wrapped = new ApiCallback() {
+            @Override public void onOk(JSONObject json) { cb.onOk(json); }
+            @Override public void onError(String message, int code) {
+                boolean retryable = !"POST".equals(method)
+                        || (body != null && body.has("client_request_id"));
+                if (attempt < 2 && retryable && (code == 0 || code >= 500)) {
+                    toast("Connection dropped. Retrying (" + (attempt + 2) + "/3)...");
+                    main.postDelayed(new Runnable() {
+                        @Override public void run() { apiAttempt(method, path, body, cb, attempt + 1); }
+                    }, 1500L * (attempt + 1));
+                } else cb.onError(message, code);
+            }
+        };
+        apiOnce(method, path, body, wrapped);
+    }
+    private void apiOnce(final String method, final String path, final JSONObject body, final ApiCallback cb) {
         io.execute(new Runnable() {
             @Override public void run() {
                 HttpURLConnection conn = null;
@@ -849,16 +1008,26 @@ public class MainActivity extends Activity {
                     URL url = new URL(API_BASE + path);
                     conn = (HttpURLConnection) url.openConnection();
                     conn.setRequestMethod(method);
-                    conn.setConnectTimeout(15000);
-                    conn.setReadTimeout(20000);
+                    conn.setConnectTimeout(20000);
+                    // Serialize once; stream with fixed length so a multi-MB
+                    // video upload is not buffered/copied repeatedly.
+                    final byte[] payload = body == null ? null
+                            : body.toString().getBytes(StandardCharsets.UTF_8);
+                    final double payloadMB = payload == null ? 0 : payload.length / 1048576.0;
+                    boolean bigUpload = payload != null && payload.length > 500000;
+                    conn.setReadTimeout(bigUpload
+                            ? (int) Math.min(300000, Math.max(120000, 60000 + payloadMB * 35000))
+                            : 45000);
                     conn.setRequestProperty("Accept", "application/json");
-                    conn.setRequestProperty("User-Agent", "A1DecorationAdminNative/5.1");
+                    conn.setRequestProperty("User-Agent", "A1DecorationAdmin/" + APP_VERSION);
                     if (!token.isEmpty()) conn.setRequestProperty("Authorization", "Bearer " + token);
-                    if (body != null) {
+                    if (payload != null) {
                         conn.setDoOutput(true);
+                        conn.setFixedLengthStreamingMode(payload.length);
                         conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
                         OutputStream os = conn.getOutputStream();
-                        os.write(body.toString().getBytes(StandardCharsets.UTF_8));
+                        os.write(payload);
+                        os.flush();
                         os.close();
                     }
                     int code = conn.getResponseCode();
@@ -869,12 +1038,21 @@ public class MainActivity extends Activity {
                     catch (Exception e) { json = new JSONObject(); }
                     final JSONObject result = json;
                     final int fcode = code;
+                    final String rawText = text;
                     main.post(new Runnable() {
                         @Override public void run() {
                             if (fcode >= 200 && fcode < 300 && result.optBoolean("ok", true)) {
                                 cb.onOk(result);
                             } else {
-                                String err = result.optString("error", "Something went wrong. Please try again.");
+                                String err = result.optString("error", "");
+                                if (err.isEmpty()) {
+                                    String snippet = rawText == null ? "" : rawText.replaceAll("<[^>]+>", " ").trim();
+                                    if (snippet.length() > 140) snippet = snippet.substring(0, 140);
+                                    err = "Server error HTTP " + fcode
+                                            + (snippet.isEmpty() ? ". Please try again." : ": " + snippet);
+                                } else if (!result.optString("code", "").isEmpty()) {
+                                    err = err + " [" + result.optString("code", "") + "]";
+                                }
                                 cb.onError(err, fcode);
                             }
                         }
@@ -882,7 +1060,12 @@ public class MainActivity extends Activity {
                 } catch (final Exception e) {
                     main.post(new Runnable() {
                         @Override public void run() {
-                            cb.onError("No internet connection. Please check your network and try again.", 0);
+                            String detail = e.getClass().getSimpleName()
+                                    + (e.getMessage() == null ? "" : ": " + e.getMessage());
+                            String msg = e instanceof java.net.SocketTimeoutException
+                                    ? "Upload timed out. It may still have saved - check the product list before saving again (saving the same product again will not duplicate it). Try Wi-Fi, or remove one video/photo. (" + detail + ")"
+                                    : "Could not reach the server. It may not have saved - check the product list before saving again. (" + detail + ")";
+                            cb.onError(msg, 0);
                         }
                     });
                 } finally {
@@ -989,10 +1172,12 @@ public class MainActivity extends Activity {
                                 target.setBackground(null);
                                 target.setImageBitmap(result);
                                 target.animate().cancel();
-                                target.setAlpha(1f);
+                                target.setAlpha(0.25f);
                                 target.setScaleX(1f);
                                 target.setScaleY(1f);
-                                target.invalidate();
+                                target.animate().alpha(1f).setDuration(230)
+                                        .setInterpolator(new DecelerateInterpolator(1.4f))
+                                        .setListener(resetOnDone(target)).start();
                             } else {
                                 // Real failure after retry: visible placeholder.
                                 target.setImageDrawable(null);
@@ -1010,7 +1195,9 @@ public class MainActivity extends Activity {
     private String resolveImageUrl(String imageData) {
         String s = imageData.trim();
         String url;
-        if (s.startsWith("http://") || s.startsWith("https://")) {
+        if (s.startsWith("/api/")) {
+            url = API_BASE + s;
+        } else if (s.startsWith("http://") || s.startsWith("https://")) {
             url = s;
         } else if (s.startsWith("//")) {
             url = "https:" + s;
@@ -1032,6 +1219,11 @@ public class MainActivity extends Activity {
             conn.setRequestProperty("User-Agent", "A1DecorationAdmin/" + APP_VERSION
                     + " (Android)");
             conn.setRequestProperty("Accept", "image/webp,image/png,image/jpeg,image/*");
+            // Inactive-product media needs the admin token (worker 404s
+            // it publicly); only ever send it to our own API origin.
+            if (url.startsWith(API_BASE) && token != null && !token.isEmpty()) {
+                conn.setRequestProperty("Authorization", "Bearer " + token);
+            }
             int code = conn.getResponseCode();
             if (code < 200 || code >= 300) return null;
             long expected = conn.getContentLengthLong();
@@ -1129,9 +1321,7 @@ public class MainActivity extends Activity {
         overlay.addView(hint, hp);
         overlay.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
-                overlay.animate().alpha(0f).setDuration(200).withEndAction(new Runnable() {
-                    @Override public void run() { root.removeView(overlay); }
-                }).start();
+                root.removeView(overlay);
             }
         });
         final boolean[] zoomed = {false};
@@ -1139,14 +1329,11 @@ public class MainActivity extends Activity {
             @Override public void onClick(View v) {
                 zoomed[0] = !zoomed[0];
                 float s = zoomed[0] ? 2.1f : 1f;
-                img.animate().scaleX(s).scaleY(s).setDuration(340)
-                        .setInterpolator(new OvershootInterpolator(1.2f)).start();
+                img.setScaleX(s); img.setScaleY(s);
             }
         });
         root.addView(overlay, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        overlay.setAlpha(0f);
-        overlay.animate().alpha(1f).setDuration(240).start();
     }
 
     // ================= custom animated views =================
@@ -1160,8 +1347,8 @@ public class MainActivity extends Activity {
 
         @Override protected void onAttachedToWindow() {
             super.onAttachedToWindow();
-            running = true;
-            postInvalidateOnAnimation();
+            running = true; // gentle shimmer sweep, stops on detach
+            invalidate();
         }
 
         @Override protected void onDetachedFromWindow() {
@@ -1171,8 +1358,9 @@ public class MainActivity extends Activity {
 
         @Override protected void onDraw(Canvas canvas) {
             float w = getWidth(), h = getHeight();
-            offset += 0.045f;
-            if (offset > 2f) offset = -1f;
+            if (w == 0 || h == 0) return;
+            offset += 0.035f;
+            if (offset > 1.25f) offset = -0.25f;
             paint.setColor(cSoft);
             canvas.drawRoundRect(new RectF(0, 0, w, h), h / 2, h / 2, paint);
             float cx = offset * w;
@@ -1181,7 +1369,8 @@ public class MainActivity extends Activity {
                     null, Shader.TileMode.CLAMP));
             canvas.drawRoundRect(new RectF(0, 0, w, h), h / 2, h / 2, paint);
             paint.setShader(null);
-            if (running) postInvalidateOnAnimation();
+            if (running && isAttachedToWindow() && getVisibility() == View.VISIBLE)
+                postInvalidateDelayed(50);
         }
     }
 
@@ -1190,18 +1379,31 @@ public class MainActivity extends Activity {
         private float progress = 0f;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
+        private ValueAnimator checkAnimator;
+
         CheckView() {
             super(MainActivity.this);
-            ValueAnimator a = ValueAnimator.ofFloat(0f, 1f);
-            a.setDuration(750);
-            a.setInterpolator(new DecelerateInterpolator(1.4f));
-            a.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
-                @Override public void onAnimationUpdate(ValueAnimator anim) {
-                    progress = (Float) anim.getAnimatedValue();
+            progress = 0f;
+        }
+
+        @Override protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            if (checkAnimator != null) checkAnimator.cancel();
+            checkAnimator = ValueAnimator.ofFloat(0f, 1f);
+            checkAnimator.setDuration(720);
+            checkAnimator.setInterpolator(new DecelerateInterpolator(1.4f));
+            checkAnimator.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+                @Override public void onAnimationUpdate(ValueAnimator a) {
+                    progress = (Float) a.getAnimatedValue();
                     invalidate();
                 }
             });
-            a.start();
+            checkAnimator.start();
+        }
+
+        @Override protected void onDetachedFromWindow() {
+            if (checkAnimator != null) { checkAnimator.cancel(); checkAnimator = null; }
+            super.onDetachedFromWindow();
         }
 
         @Override protected void onDraw(Canvas canvas) {
@@ -1262,7 +1464,7 @@ public class MainActivity extends Activity {
         box.setPadding(dp(34), dp(22), dp(34), dp(26));
         ImageView successMascot = new ImageView(this);
         successMascot.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        Bitmap successBmp = assetBitmap("mascot/success.png", 3);
+        Bitmap successBmp = assetBitmap("mascot/success.webp", 3);
         if (successBmp != null) successMascot.setImageBitmap(successBmp);
         squircleClip(successMascot, 28);
         box.addView(successMascot, lp(dp(104), dp(104)));
@@ -1276,16 +1478,12 @@ public class MainActivity extends Activity {
         overlay.addView(box, p);
         root.addView(overlay, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        overlay.setAlpha(0f);
-        overlay.animate().alpha(1f).setDuration(200).start();
+        popIn(box);
         main.postDelayed(new Runnable() {
             @Override public void run() {
-                overlay.animate().alpha(0f).setDuration(220).withEndAction(new Runnable() {
-                    @Override public void run() {
-                        root.removeView(overlay);
-                        if (after != null) after.run();
-                    }
-                }).start();
+                cancelViewTreeAnimations(overlay);
+                root.removeView(overlay);
+                if (after != null) after.run();
             }
         }, 1150);
     }
@@ -1309,9 +1507,7 @@ public class MainActivity extends Activity {
         Button cancel = softButton("Cancel");
         cancel.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
-                overlay.animate().alpha(0f).setDuration(180).withEndAction(new Runnable() {
-                    @Override public void run() { root.removeView(overlay); }
-                }).start();
+                root.removeView(overlay);
             }
         });
         btns.addView(cancel, weightedCard(0, 0, 6, 0));
@@ -1334,12 +1530,7 @@ public class MainActivity extends Activity {
         box.setClickable(true);
         root.addView(overlay, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        box.setAlpha(0f);
-        box.setTranslationY(dp(56));
-        box.setScaleX(0.94f);
-        box.setScaleY(0.94f);
-        box.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f)
-                .setDuration(420).setInterpolator(new OvershootInterpolator(1.5f)).start();
+        popIn(box);
     }
 
     // ================= native vector icons =================
@@ -1486,7 +1677,7 @@ public class MainActivity extends Activity {
     private void showSplash() {
         inMainShell = false;
         backOverlay = null;
-        root.removeAllViews();
+        clearContainer(root);
         FrameLayout splash = new FrameLayout(this);
         GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
                 dark ? new int[]{Color.parseColor("#3A0F2A"), cBg}
@@ -1496,38 +1687,21 @@ public class MainActivity extends Activity {
         splashFrames.setScaleType(ImageView.ScaleType.CENTER_CROP);
         splash.addView(splashFrames, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        final int[] frameIdx = {0};
-        final Runnable frameStep = new Runnable() {
-            @Override public void run() {
-                if (!splashFrames.isAttachedToWindow()) return;
-                Bitmap bmp = assetBitmap("splash/frame_"
-                        + String.format("%02d", frameIdx[0] % 36) + ".png", 2);
-                if (bmp != null) splashFrames.setImageBitmap(bmp);
-                frameIdx[0]++;
-                main.postDelayed(this, 65);
-            }
-        };
-        main.post(frameStep);
+        // Static splash frame (cached bitmap): flipping 36 frames at
+        // 65ms was a major blink source.
+        Bitmap splashBmp = assetBitmap("splash/frame_00.webp", 2);
+        if (splashBmp != null) splashFrames.setImageBitmap(splashBmp);
         addLiveBackground(splash);
 
         LinearLayout center = column();
         center.setGravity(Gravity.CENTER_HORIZONTAL);
 
         final ImageView logo = new ImageView(this);
-        Bitmap hires = assetBitmap("logo_hires.png", 2);
+        Bitmap hires = assetBitmap("logo_hires.webp", 2);
         if (hires != null) logo.setImageBitmap(hires);
         else try { logo.setImageDrawable(getDrawable(R.mipmap.ic_launcher)); } catch (Exception ignored) { }
         squircleClip(logo, 38);
         center.addView(logo, lp(dp(138), dp(138)));
-        logo.setScaleX(0.3f);
-        logo.setScaleY(0.3f);
-        logo.setAlpha(0f);
-        logo.setRotation(-8f);
-        logo.animate().scaleX(1f).scaleY(1f).alpha(1f).rotation(0f)
-                .setDuration(780).setInterpolator(new OvershootInterpolator(1.9f))
-                .withEndAction(new Runnable() {
-                    @Override public void run() { floatLoop(logo, 7, 2100); }
-                }).start();
 
         // App name, letter by letter
         LinearLayout nameRow = row();
@@ -1535,11 +1709,6 @@ public class MainActivity extends Activity {
         String appName = "A1 Gifts & Decor";
         for (int i = 0; i < appName.length(); i++) {
             TextView ch = text(String.valueOf(appName.charAt(i)), 34, cText, true);
-            ch.setAlpha(0f);
-            ch.setTranslationY(dp(22));
-            ch.animate().alpha(1f).translationY(0f)
-                    .setStartDelay(320 + i * 46L).setDuration(380)
-                    .setInterpolator(new OvershootInterpolator(2f)).start();
             nameRow.addView(ch);
         }
         center.addView(nameRow, lpMargins(ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -1567,22 +1736,25 @@ public class MainActivity extends Activity {
 
         root.addView(splash, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        // Splash entrance: logo pops, name letters rise one by one,
+        // subtitle + footer fade up. All finish well before 1600ms.
+        popIn(logo);
+        for (int i = 0; i < nameRow.getChildCount(); i++)
+            enter(nameRow.getChildAt(i), 120 + i * 35L);
+        enter(sub, 420);
+        enter(footer, 560);
 
         main.postDelayed(new Runnable() {
             @Override public void run() {
-                splash.animate().alpha(0f).scaleX(1.06f).scaleY(1.06f)
-                        .setDuration(340).withEndAction(new Runnable() {
-                            @Override public void run() {
-                                if (!token.isEmpty() && user != null) {
-                                    showMain("dashboard");
-                                    refreshAll(true);
-                                } else {
-                                    showLogin();
-                                }
-                            }
-                        }).start();
+                if (!splash.isAttachedToWindow()) return;
+                if (!token.isEmpty() && user != null) {
+                    showMain("dashboard");
+                    refreshAll(true);
+                } else {
+                    showLogin();
+                }
             }
-        }, 2450);
+        }, 1600);
     }
 
     // ================= login =================
@@ -1591,10 +1763,10 @@ public class MainActivity extends Activity {
         inMainShell = false;
         backOverlay = null;
         lastDashboardBackAt = 0;
-        root.removeAllViews();
+        clearContainer(root);
         FrameLayout frame = new FrameLayout(this);
         frame.setBackground(liveBaseGradient());
-        ImageView loginBg = assetBackground(dark ? "bg/dark_premium.png" : "bg/tab_login.png");
+        ImageView loginBg = assetBackground(dark ? "bg/dark_premium.webp" : "bg/tab_login.webp");
         loginBg.setAlpha(dark ? 0.65f : 0.55f);
         frame.addView(loginBg, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -1609,7 +1781,7 @@ public class MainActivity extends Activity {
 
         final ImageView logo = new ImageView(this);
         logo.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        Bitmap mascotBmp = assetBitmap("mascot/login.png", 2);
+        Bitmap mascotBmp = assetBitmap("mascot/login.webp", 2);
         if (mascotBmp != null) logo.setImageBitmap(mascotBmp);
         else try { logo.setImageDrawable(getDrawable(R.mipmap.ic_launcher)); } catch (Exception ignored) { }
         squircleClip(logo, 36);
@@ -1750,9 +1922,12 @@ public class MainActivity extends Activity {
     }
 
     // ================= main shell =================
+    // Short nav labels: 6 equal items on a narrow phone give each
+    // ~53dp; "Dashboard"/"Customers" at 10sp bold are wider than
+    // that and got clipped by the pill/bar edge.
     private static final String[][] TABS = {
-            {"dashboard", "Dashboard"}, {"folders", "Folders"}, {"products", "Products"},
-            {"customers", "Customers"}, {"orders", "Orders"}, {"settings", "Settings"}};
+            {"dashboard", "Home"}, {"folders", "Folders"}, {"products", "Products"},
+            {"customers", "Users"}, {"orders", "Orders"}, {"settings", "Settings"}};
     private static final int[] TAB_ICONS = {
             IconView.DASHBOARD, IconView.FOLDER, IconView.BOX, IconView.USERS, IconView.BOX, IconView.GEAR};
 
@@ -1779,11 +1954,12 @@ public class MainActivity extends Activity {
             pendingEntranceToken = -1;
         }
         shellEntranceArmed = genuineNavigation;
-        root.removeAllViews();
+        if (navPillAnimator != null) { navPillAnimator.cancel(); navPillAnimator = null; }
+        clearContainer(root);
         FrameLayout shellWrap = new FrameLayout(this);
         shellWrap.setBackground(liveBaseGradient());
-        ImageView tabBg = assetBackground(dark ? "bg/dark_premium.png"
-                : "bg/tab_" + tab + ".png");
+        ImageView tabBg = assetBackground(dark ? "bg/dark_premium.webp"
+                : "bg/tab_" + tab + ".webp");
         tabBg.setAlpha(dark ? 0.65f : 0.52f);
         shellWrap.addView(tabBg, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -1812,8 +1988,6 @@ public class MainActivity extends Activity {
         refreshBtn.addView(refreshIcon, new FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER));
         refreshBtn.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
-                refreshIcon.animate().rotationBy(360f).setDuration(650)
-                        .setInterpolator(new DecelerateInterpolator()).start();
                 refreshAll(true);
             }
         });
@@ -1830,12 +2004,15 @@ public class MainActivity extends Activity {
         attachPullToRefresh(mainScroll);
 
         LinearLayout.LayoutParams navLp = lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        navLp.setMargins(dp(12), dp(4), dp(12), dp(12));
+        navLp.setMargins(dp(10), dp(4), dp(10), dp(12));
         shell.addView(bottomNav(), navLp);
         shellWrap.addView(shell, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         root.addView(shellWrap, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        // Entrance once per genuine navigation; same-screen rebuilds
+        // (dark toggle) stay instant. Old screen already cleared
+        // above, so no ghost/overlap is possible.
         renderTab(genuineNavigation);
     }
 
@@ -1894,10 +2071,11 @@ public class MainActivity extends Activity {
         });
     }
 
-    /** Bottom navigation: fixed-height bar, gradient pill clipped inside it.
-     *  Pill bounds are computed from the actual item bounds (no double padding),
-     *  height is smaller than the bar, and the slide animation is clamped so
-     *  the colour can never overflow outside the bar on any tab. */
+    /** Bottom navigation: 6 equal items, short labels (Home/Folders/
+     *  Products/Users/Orders/Settings) fully visible, active pill
+     *  inset INSIDE its item, sliding smoothly from the previous tab
+     *  to the active one. Pill width never stretches and it is
+     *  clipped by the bar, so labels are never covered/clipped. */
     private View bottomNav() {
         final FrameLayout wrap = new FrameLayout(this);
         GradientDrawable barBg = rounded(cCard, 32);
@@ -1905,28 +2083,25 @@ public class MainActivity extends Activity {
         wrap.setBackground(barBg);
         wrap.setClipChildren(true);
         wrap.setClipToPadding(true);
-        wrap.setPadding(dp(8), dp(6), dp(8), dp(8));
+        wrap.setPadding(dp(6), dp(6), dp(6), dp(6));
         elevate(wrap, 10, 32);
-        // outer margin so the floating bar never touches screen edges
-        // (applied by caller layout params below via tag-free approach)
 
         final LinearLayout nav = row();
-        nav.setClipChildren(true);
-        nav.setClipToPadding(true);
+        nav.setClipChildren(false);
+        nav.setClipToPadding(false);
         final View pill = new View(this);
-        pill.setBackground(gradient(cAccent, cPrimaryDark, 26));
-        squircleClip(pill, 26);
-        pill.setAlpha(0f);
-        // pill lives INSIDE nav's coordinate space via wrap overlay:
-        // wrap padding (8,6) + nav at top-left of padded area.
-        FrameLayout.LayoutParams pillLp = new FrameLayout.LayoutParams(dp(56), dp(52));
+        pill.setBackground(gradient(cAccent, cPrimaryDark, 24));
+        squircleClip(pill, 24);
+        pill.setVisibility(View.INVISIBLE);
+        FrameLayout.LayoutParams pillLp = new FrameLayout.LayoutParams(dp(48), dp(50));
         pillLp.leftMargin = 0;
-        pillLp.topMargin = dp(2);
+        pillLp.topMargin = dp(3);
         wrap.addView(pill, pillLp);
         wrap.addView(nav, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(56)));
 
         final int activeIndex = tabIndex(currentTab);
+        final int fromIndex = prevTabIndex;
         final LinearLayout[] items = new LinearLayout[TABS.length];
         for (int i = 0; i < TABS.length; i++) {
             final String tab = TABS[i][0];
@@ -1934,126 +2109,120 @@ public class MainActivity extends Activity {
             boolean active = i == activeIndex;
             LinearLayout item = column();
             item.setGravity(Gravity.CENTER);
-            item.setPadding(0, dp(5), 0, dp(5));
-            item.setClipChildren(true);
+            item.setPadding(dp(1), dp(5), dp(1), dp(5));
+            item.setClipChildren(false);
+            item.setClipToPadding(false);
             final IconView icon = new IconView(this, TAB_ICONS[i], active ? Color.WHITE : cMuted);
-            item.addView(icon, lp(dp(23), dp(23)));
-            TextView labelView = text(TABS[i][1], 10, active ? Color.WHITE : cMuted, true);
+            item.addView(icon, lp(dp(22), dp(22)));
+            TextView labelView = text(TABS[i][1], 9, active ? Color.WHITE : cMuted, true);
             labelView.setSingleLine(true);
+            labelView.setMaxLines(1);
+            labelView.setEllipsize(null);
             labelView.setIncludeFontPadding(false);
-            labelView.setLetterSpacing(-0.02f);
+            labelView.setLetterSpacing(-0.03f);
             labelView.setGravity(Gravity.CENTER);
-            item.addView(labelView, lpMargins(ViewGroup.LayoutParams.WRAP_CONTENT,
+            item.addView(labelView, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT, 0, 2, 0, 0));
             LinearLayout.LayoutParams ip = lp(0, ViewGroup.LayoutParams.MATCH_PARENT);
             ip.weight = 1;
-            ip.setMargins(dp(1), 0, dp(1), 0);
+            ip.setMargins(0, 0, 0, 0);
             item.setLayoutParams(ip);
             items[i] = item;
-            // No per-item entrance: the sliding pill is the nav's only motion,
-            // so it never layers with the content entrance.
             pressable(item);
             item.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) {
                     if (index == tabIndex(currentTab)) {
-                        if (mainScroll != null) mainScroll.smoothScrollTo(0, 0);
+                        if (mainScroll != null) mainScroll.scrollTo(0, 0);
                         return;
                     }
                     categoryFilter = null;
                     stockFilter = null;
+                    // Instant tab switch only. No refreshAll here: it
+                    // re-rendered the whole list a second later and
+                    // looked like blinking. Data refreshes via the
+                    // refresh button / pull-to-refresh / login.
                     showMain(tab);
-                    refreshAll(false);
                 }
             });
             nav.addView(item);
         }
-        // Position pill exactly over the active item, sliding from previous tab.
-        nav.post(new Runnable() {
-            @Override public void run() {
-                if (nav.getWidth() == 0) return;
-                View activeItem = items[activeIndex];
-                View prevItem = items[Math.max(0, Math.min(prevTabIndex, TABS.length - 1))];
-                int pillW = Math.max(dp(44), activeItem.getWidth() + dp(2));
-                int pillH = dp(52);
-                FrameLayout.LayoutParams pp = (FrameLayout.LayoutParams) pill.getLayoutParams();
-                pp.width = pillW;
-                pp.height = pillH;
-                pp.topMargin = dp(2);
-                pill.setLayoutParams(pp);
-                // wrap padding-left is 8dp; item.getLeft() is inside nav which
-                // starts at wrap's padded left edge, so pill X = itemLeft + 2dp
-                // relative to padded area. Translation is from pill's laid-out
-                // position (padded left edge), hence no extra padding added.
-                float targetX = activeItem.getLeft() - dp(1);
-                float startX = prevItem.getLeft() - dp(1);
-                float maxX = nav.getWidth() - pillW;
-                targetX = Math.max(0, Math.min(targetX, maxX));
-                startX = Math.max(0, Math.min(startX, maxX));
-                if (navPillAnimator != null) navPillAnimator.cancel();
-                pill.setAlpha(1f);
-                if (startX == targetX || !shellEntranceArmed) {
-                    pill.setTranslationX(targetX);
-                    pill.setScaleX(1f);
-                    pill.setScaleY(1f);
-                } else {
-                    pill.setTranslationX(startX);
-                    final float fromX = startX;
-                    final float toX = targetX;
-                    final float fMaxX = maxX;
-                    navPillAnimator = ValueAnimator.ofFloat(0f, 1f);
-                    navPillAnimator.setDuration(460);
-                    navPillAnimator.setInterpolator(new DecelerateInterpolator(1.7f));
-                    navPillAnimator.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
-                        @Override public void onAnimationUpdate(ValueAnimator anim) {
-                            float t = (Float) anim.getAnimatedValue();
-                            float x = fromX + (toX - fromX) * t;
-                            // hard clamp: colour never leaves the bar
-                            x = Math.max(0, Math.min(x, fMaxX));
-                            pill.setTranslationX(x);
-                            // jelly stretch mid-slide, settles at 1.0
-                            float stretch = 1f + 0.16f * (float) Math.sin(Math.PI * t);
-                            pill.setScaleX(stretch);
-                            pill.setScaleY(1f - 0.05f * (float) Math.sin(Math.PI * t));
+        // Position pill at layout time, inset 2dp inside the active
+        // item; on a genuine tab change it slides from the previous
+        // item to the active one (same width, no stretch/jump).
+        nav.getViewTreeObserver().addOnGlobalLayoutListener(
+                new android.view.ViewTreeObserver.OnGlobalLayoutListener() {
+                    @Override public void onGlobalLayout() {
+                        if (nav.getWidth() == 0) return;
+                        nav.getViewTreeObserver().removeOnGlobalLayoutListener(this);
+                        View activeItem = items[activeIndex];
+                        int pillW = Math.max(dp(40), activeItem.getWidth() - dp(4));
+                        FrameLayout.LayoutParams pp =
+                                (FrameLayout.LayoutParams) pill.getLayoutParams();
+                        pp.width = pillW;
+                        pp.height = dp(50);
+                        pp.topMargin = dp(3);
+                        pill.setLayoutParams(pp);
+                        float targetX = activeItem.getLeft()
+                                + (activeItem.getWidth() - pillW) / 2f;
+                        float maxX = nav.getWidth() - pillW;
+                        targetX = Math.max(0, Math.min(targetX, maxX));
+                        pill.setScaleX(1f);
+                        pill.setScaleY(1f);
+                        pill.setAlpha(1f);
+                        pill.setVisibility(View.VISIBLE);
+                        if (shellEntranceArmed && fromIndex != activeIndex
+                                && fromIndex >= 0 && fromIndex < items.length) {
+                            View fromItem = items[fromIndex];
+                            float fromX = fromItem.getLeft()
+                                    + (fromItem.getWidth() - pillW) / 2f;
+                            fromX = Math.max(0, Math.min(fromX, maxX));
+                            pill.setTranslationX(fromX);
+                            if (navPillAnimator != null) navPillAnimator.cancel();
+                            navPillAnimator = ValueAnimator.ofFloat(fromX, targetX);
+                            navPillAnimator.setDuration(290);
+                            navPillAnimator.setInterpolator(
+                                    new DecelerateInterpolator(1.7f));
+                            navPillAnimator.addUpdateListener(
+                                    new ValueAnimator.AnimatorUpdateListener() {
+                                        @Override public void onAnimationUpdate(
+                                                ValueAnimator a) {
+                                            pill.setTranslationX(
+                                                    (Float) a.getAnimatedValue());
+                                        }
+                                    });
+                            navPillAnimator.start();
+                        } else {
+                            pill.setTranslationX(targetX);
                         }
-                    });
-                    navPillAnimator.addListener(new AnimatorListenerAdapter() {
-                        @Override public void onAnimationEnd(Animator animation) {
-                            pill.setTranslationX(toX);
-                            pill.setScaleX(1f);
-                            pill.setScaleY(1f);
-                        }
-                        @Override public void onAnimationCancel(Animator animation) {
-                            pill.setScaleX(1f);
-                            pill.setScaleY(1f);
-                        }
-                    });
-                    navPillAnimator.start();
-                }
-            }
-        });
+                    }
+                });
         return wrap;
     }
 
     private void renderTab(boolean animateEntrance) {
         if (contentBox == null) return;
-        // Single-entrance token: animate only if this screen instance has
-        // not played its entrance yet. Every re-render (refresh callback,
-        // pull-refresh, search, chips) passes false and just swaps content.
-        boolean playEntrance = animateEntrance
-                && entrancePlayedToken != screenInstanceSeq;
-        if (playEntrance) entrancePlayedToken = screenInstanceSeq;
-        for (int i = 0; i < contentBox.getChildCount(); i++)
-            contentBox.getChildAt(i).animate().cancel();
-        contentBox.removeAllViews();
-        entranceMotionArmed = playEntrance;
+        // Old views cancelled+removed before new ones are added:
+        // entrance animates ONLY the new screen, never a ghost.
+        // If data has not arrived yet, defer the one entrance to the
+        // real content (skeleton -> content), not the placeholder.
+        boolean deferEntrance = animateEntrance && products.isEmpty()
+                && !"settings".equals(currentTab);
+        if (deferEntrance) pendingEntranceToken = screenInstanceSeq;
+        else if (pendingEntranceToken != screenInstanceSeq || animateEntrance) {
+            entrancePlayedToken = screenInstanceSeq;
+            pendingEntranceToken = -1;
+        }
+        clearContainer(contentBox);
+        if (mainScroll != null) mainScroll.scrollTo(0, 0);
+        entranceMotionArmed = animateEntrance && !deferEntrance;
         if ("dashboard".equals(currentTab)) renderDashboard();
         else if ("folders".equals(currentTab)) renderFolders();
         else if ("products".equals(currentTab)) renderProducts();
         else if ("customers".equals(currentTab)) renderCustomers();
         else if ("orders".equals(currentTab)) renderOrders();
         else renderSettings();
+        if (entranceMotionArmed) stagger(contentBox, 30);
         entranceMotionArmed = false;
-        if (playEntrance) stagger(contentBox, 40);
     }
 
     private TextView heading(String s) {
@@ -2076,7 +2245,7 @@ public class MainActivity extends Activity {
         card.setPadding(dp(20), dp(26), dp(20), dp(26));
         ImageView mascot = new ImageView(this);
         mascot.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        Bitmap emptyBmp = assetBitmap("mascot/empty.png", 3);
+        Bitmap emptyBmp = assetBitmap("mascot/empty.webp", 3);
         if (emptyBmp != null) mascot.setImageBitmap(emptyBmp);
         squircleClip(mascot, 28);
         card.addView(mascot, lp(dp(118), dp(118)));
@@ -2091,7 +2260,7 @@ public class MainActivity extends Activity {
     /** Shimmer skeleton cards while first data loads. */
     private void showSkeletons() {
         if (contentBox == null || !products.isEmpty()) return;
-        contentBox.removeAllViews();
+        clearContainer(contentBox);
         contentBox.addView(heading("Loading your store..."));
         contentBox.addView(subHeading("Fetching products, folders and customers."));
         for (int i = 0; i < 4; i++) {
@@ -2249,7 +2418,7 @@ public class MainActivity extends Activity {
         bg.setAlpha(0.6f);
         card.addView(bg, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        card.addView(new LivePinkBackgroundView(5, 2, false),
+        card.addView(new LivePinkBackgroundView(3, 1, false),
                 new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.MATCH_PARENT));
         LinearLayout inner = column();
@@ -2298,7 +2467,7 @@ public class MainActivity extends Activity {
         final View indicator = new View(this);
         indicator.setBackground(gradient(cPrimary, cPrimaryDark, 999));
         squircleClip(indicator, 999);
-        indicator.setAlpha(0f);
+        indicator.setAlpha(1f);
         wrap.addView(indicator, new FrameLayout.LayoutParams(
                 dp(80), ViewGroup.LayoutParams.MATCH_PARENT));
 
@@ -2343,43 +2512,7 @@ public class MainActivity extends Activity {
                             showMain("products");
                         }
                     };
-                    if (index == selected[0] || halfWidth[0] <= 0) { open.run(); return; }
-                    // Slide the pink oval to the tapped side, cross-fading
-                    // label colours, then open that section.
-                    final int from = selected[0];
-                    selected[0] = index;
-                    indicator.animate().cancel();
-                    indicator.animate().translationX(index * halfWidth[0])
-                            .setDuration(380)
-                            .setInterpolator(new DecelerateInterpolator(1.7f)).start();
-                    final int[][] fromColors = new int[2][3];
-                    final int[][] toColors = new int[2][3];
-                    for (int s = 0; s < 2; s++) {
-                        boolean was = s == from, now = s == index;
-                        fromColors[s][0] = was ? selectedTitle : idleTitle;
-                        fromColors[s][1] = was ? selectedSub : idleSub;
-                        fromColors[s][2] = was ? selectedTitle : idleTitle;
-                        toColors[s][0] = now ? selectedTitle : idleTitle;
-                        toColors[s][1] = now ? selectedSub : idleSub;
-                        toColors[s][2] = now ? selectedTitle : idleTitle;
-                    }
-                    ValueAnimator colorAnim = ValueAnimator.ofFloat(0f, 1f);
-                    colorAnim.setDuration(380);
-                    final android.animation.ArgbEvaluator argb =
-                            new android.animation.ArgbEvaluator();
-                    colorAnim.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
-                        @Override public void onAnimationUpdate(ValueAnimator anim) {
-                            float t = (Float) anim.getAnimatedValue();
-                            for (int s = 0; s < 2; s++) {
-                                for (int k = 0; k < 3; k++) {
-                                    labels[s][k].setTextColor((Integer) argb.evaluate(
-                                            t, fromColors[s][k], toColors[s][k]));
-                                }
-                            }
-                        }
-                    });
-                    colorAnim.start();
-                    main.postDelayed(open, 320);
+                    open.run();
                 }
             });
             options.addView(side);
@@ -2412,11 +2545,11 @@ public class MainActivity extends Activity {
         FrameLayout hero = new FrameLayout(this);
         hero.setBackground(gradient(cAccent, cPrimaryDark, 32));
         elevate(hero, 8, 32);
-        ImageView heroBg = assetBackground(dark ? "bg/dark.png" : "bg/rose.png");
+        ImageView heroBg = assetBackground(dark ? "bg/dark.webp" : "bg/rose.webp");
         heroBg.setAlpha(0.55f);
         hero.addView(heroBg, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        hero.addView(new LivePinkBackgroundView(6, 3, false),
+        hero.addView(new LivePinkBackgroundView(4, 2, false),
                 new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.MATCH_PARENT));
         LinearLayout heroInner = column();
@@ -2445,7 +2578,7 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         ImageView heroMascot = new ImageView(this);
         heroMascot.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        Bitmap welcomeBmp = assetBitmap("mascot/welcome.png", 3);
+        Bitmap welcomeBmp = assetBitmap("mascot/welcome.webp", 3);
         if (welcomeBmp != null) heroMascot.setImageBitmap(welcomeBmp);
         heroMascot.setAlpha(0.92f);
         squircleClip(heroMascot, 28);
@@ -2484,7 +2617,7 @@ public class MainActivity extends Activity {
         contentBox.addView(heading("Stock Status"));
         LinearLayout stockOptions = row();
         stockOptions.addView(sectionOptionCard("Low Stock",
-                "1-5 pieces left", lowCount, "bg/rose.png",
+                "1-5 pieces left", lowCount, "bg/rose.webp",
                 Color.parseColor("#F5A623"), Color.parseColor("#E8820C"),
                 new Runnable() {
                     @Override public void run() {
@@ -2493,7 +2626,7 @@ public class MainActivity extends Activity {
                     }
                 }), weightedCard(0, 0, 8, 0));
         stockOptions.addView(sectionOptionCard("Out of Stock",
-                "Needs restocking", outCount, "bg/dark.png",
+                "Needs restocking", outCount, "bg/dark.webp",
                 Color.parseColor("#F0524F"), Color.parseColor("#B91C1C"),
                 new Runnable() {
                     @Override public void run() {
@@ -2688,7 +2821,7 @@ public class MainActivity extends Activity {
         if (total > 0) {
             confirmDialog("Folder is not empty",
                     "\"" + name + "\" has " + total + " product(s). Pehle un products ko "
-                            + "dusre folder mein daalo ya delete karo, phir folder delete hoga.",
+                            + "Move them to another folder or delete them, then this folder can be deleted.",
                     "Samajh gaya", null);
             return;
         }
@@ -2728,7 +2861,7 @@ public class MainActivity extends Activity {
         squircleClip(box, 34);
         box.setPadding(dp(24), dp(22), dp(24), dp(20));
         box.addView(text("Create New Folder", 19, cText, true));
-        TextView msg = text("Folder ka naam likho. Product isi folder mein jayega.", 14, cMuted, false);
+        TextView msg = text("Enter a folder name. The product will go into this folder.", 14, cMuted, false);
         msg.setPadding(0, dp(6), 0, dp(4));
         box.addView(msg);
         final EditText folderName = input("Folder name, e.g. Bags", InputType.TYPE_CLASS_TEXT);
@@ -2813,7 +2946,7 @@ public class MainActivity extends Activity {
         box.setBackground(rounded(cCard, 34));
         squircleClip(box, 34);
         box.setPadding(dp(22), dp(20), dp(22), dp(18));
-        box.addView(text("Kis folder mein daalna hai?", 19, cText, true));
+        box.addView(text("Which folder should this go in?", 19, cText, true));
         TextView msg = text("Choose a " + ("decoration".equals(editorSection) ? "Decoration" : "Products")
                 + " folder, or create a new one.", 14, cMuted, false);
         msg.setPadding(0, dp(6), 0, dp(10));
@@ -2842,7 +2975,7 @@ public class MainActivity extends Activity {
                     ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 0, 8));
         }
         if (shown == 0) {
-            list.addView(text("Is section mein abhi koi folder nahi hai. Naya folder banao.",
+            list.addView(text("There is no folder in this section yet. Create a new folder.",
                     14, cMuted, false));
         }
         listScroll.addView(list);
@@ -3206,7 +3339,7 @@ public class MainActivity extends Activity {
         searchIconWrap.addView(searchIcon,
                 new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER));
         searchRow.addView(searchIconWrap, lp(dp(50), dp(50)));
-        final EditText search = input("Search customer name, mobile or order code",
+        final EditText search = input("Search name, mobile, code, address or message",
                 InputType.TYPE_CLASS_TEXT);
         search.setText(orderSearch);
         search.setSelection(orderSearch.length());
@@ -3242,6 +3375,8 @@ public class MainActivity extends Activity {
             if (o == null) continue;
             String hay = (o.optString("customer_name", "") + " "
                     + o.optString("customer_mobile", "") + " "
+                    + o.optString("customer_address", "") + " "
+                    + o.optString("customer_message", "") + " "
                     + o.optString("code", "")).toLowerCase();
             if (!q.isEmpty() && !hay.contains(q)) continue;
             shown++;
@@ -3251,6 +3386,16 @@ public class MainActivity extends Activity {
             card.setPadding(dp(18), dp(14), dp(18), dp(16));
             card.addView(text(o.optString("customer_name", "Customer"), 17, cText, true));
             card.addView(text(o.optString("code", "") + "  -  " + o.optString("created_at", ""), 12, cMuted, false));
+            String custAddress = o.optString("customer_address", "").trim();
+            if (!custAddress.isEmpty())
+                card.addView(text("Address: " + custAddress, 13, cText, false),
+                        lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.WRAP_CONTENT, 0, 6, 0, 0));
+            String custMessage = o.optString("customer_message", "").trim();
+            if (!custMessage.isEmpty())
+                card.addView(text("Message: " + custMessage, 13, cText, false),
+                        lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.WRAP_CONTENT, 0, 4, 0, 0));
             JSONArray items = o.optJSONArray("items");
             final boolean expanded = expandedOrders.contains(o.optString("code", ""));
             if (items != null) {
@@ -3766,9 +3911,7 @@ public class MainActivity extends Activity {
         later.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 if (backOverlay == overlay) backOverlay = null;
-                overlay.animate().alpha(0f).setDuration(180).withEndAction(new Runnable() {
-                    @Override public void run() { root.removeView(overlay); }
-                }).start();
+                root.removeView(overlay);
             }
         });
         box.addView(later, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
@@ -3781,12 +3924,6 @@ public class MainActivity extends Activity {
         box.setClickable(true);
         root.addView(overlay, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        box.setAlpha(0f);
-        box.setTranslationY(dp(56));
-        box.setScaleX(0.94f);
-        box.setScaleY(0.94f);
-        box.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f)
-                .setDuration(420).setInterpolator(new OvershootInterpolator(1.5f)).start();
     }
 
     private void showUpdateProgress(String version) {
@@ -3828,10 +3965,6 @@ public class MainActivity extends Activity {
         box.setClickable(true);
         root.addView(overlay, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        box.setAlpha(0f);
-        box.setTranslationY(dp(40));
-        box.animate().alpha(1f).translationY(0f).setDuration(320)
-                .setInterpolator(new DecelerateInterpolator(1.6f)).start();
     }
 
     private void hideUpdateProgress() {
@@ -4048,7 +4181,7 @@ public class MainActivity extends Activity {
         LinearLayout head = row();
         ImageView avatar = new ImageView(this);
         avatar.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        Bitmap logoBmp = assetBitmap("mascot/settings.png", 3);
+        Bitmap logoBmp = assetBitmap("mascot/settings.webp", 3);
         if (logoBmp != null) avatar.setImageBitmap(logoBmp);
         else try { avatar.setImageDrawable(getDrawable(R.mipmap.ic_launcher)); } catch (Exception ignored) { }
         avatar.setBackground(rounded(Color.parseColor("#FFD6EC"), 22));
@@ -4310,6 +4443,7 @@ public class MainActivity extends Activity {
         inEditor = true;
         inMainShell = false;
         backOverlay = null;
+        lastEditorMediaCount = -1;
         editingProduct = product;
         editorImageData = product != null ? product.optString("image_data", "") : "";
         editorMedia = new JSONArray();
@@ -4326,10 +4460,10 @@ public class MainActivity extends Activity {
                 catch (Exception ignored) { }
             }
         }
-        root.removeAllViews();
+        clearContainer(root);
         FrameLayout shellWrap = new FrameLayout(this);
         shellWrap.setBackground(liveBaseGradient());
-        ImageView editorBg = assetBackground(dark ? "bg/dark_premium.png" : "bg/tab_editor.png");
+        ImageView editorBg = assetBackground(dark ? "bg/dark_premium.webp" : "bg/tab_editor.webp");
         editorBg.setAlpha(dark ? 0.65f : 0.52f);
         shellWrap.addView(editorBg, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -4393,7 +4527,7 @@ public class MainActivity extends Activity {
             }
         });
 
-        Button pick = softButton("Add Photos & Videos");
+        Button pick = primaryButton("Add Photos & Videos");
         pick.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
@@ -4411,31 +4545,13 @@ public class MainActivity extends Activity {
         });
         page.addView(pick, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 0, 12, 0, 0));
-        Button webEdit = primaryButton("Open Full Editor - Photos & Videos up to 100 MB");
-        webEdit.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                openWebEditor(product != null ? product.optInt("id", 0) : 0);
-            }
-        });
-        page.addView(webEdit, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT, 0, 10, 0, 0));
         editorMediaInfo = text("", 13, cMuted, false);
         editorMediaInfo.setPadding(dp(2), dp(8), 0, 0);
         page.addView(editorMediaInfo);
-        Button removeLastMedia = softButton("Remove Last Photo/Video");
-        removeLastMedia.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                if (editorMedia.length() == 0) { toast("No photo or video added yet."); return; }
-                JSONArray kept = new JSONArray();
-                for (int i = 0; i < editorMedia.length() - 1; i++) kept.put(editorMedia.optJSONObject(i));
-                editorMedia = kept;
-                refreshEditorMediaPreview();
-                toast("Removed.");
-            }
-        });
-        page.addView(removeLastMedia, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
+        editorMediaGrid = column();
+        page.addView(editorMediaGrid, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 0, 8, 0, 0));
-        refreshEditorMediaPreview();
+                refreshEditorMediaPreview();
 
         page.addView(label("Product Name"));
         final EditText name = input("Product name", InputType.TYPE_CLASS_TEXT);
@@ -4460,7 +4576,7 @@ public class MainActivity extends Activity {
         editorFolder = product != null ? product.optString("category", "")
                 : (categoryFilter != null ? categoryFilter : "");
         editorFolderSection = editorSection;
-        page.addView(label("Folder - kis folder mein daalna hai?"));
+        page.addView(label("Folder - which folder should this go in?"));
         editorFolderButton = softButton("Select Folder  >");
         editorFolderButton.setTextSize(16);
         updateEditorFolderButton();
@@ -4472,8 +4588,8 @@ public class MainActivity extends Activity {
             }
         });
         page.addView(editorFolderButton, lp(ViewGroup.LayoutParams.MATCH_PARENT, dp(58)));
-        TextView folderNote = text("Folder choose karna zaroori hai. Naya folder chahiye to "
-                + "Select Folder mein + Create New Folder dabao.", 12, cMuted, false);
+        TextView folderNote = text("Choosing a folder is required. For a new folder, tap "
+                + "+ Create New Folder inside Select Folder.", 12, cMuted, false);
         folderNote.setPadding(dp(2), dp(6), 0, 0);
         page.addView(folderNote);
 
@@ -4481,6 +4597,8 @@ public class MainActivity extends Activity {
         LinearLayout sectionRow = row();
         final Button productChoice = softButton("Product");
         final Button decorationChoice = softButton("Decoration");
+        editorProductChoice = productChoice;
+        editorDecorationChoice = decorationChoice;
         productChoice.setTextSize(16);
         decorationChoice.setTextSize(16);
         styleChoiceButton(productChoice, "product".equals(editorSection));
@@ -4521,12 +4639,14 @@ public class MainActivity extends Activity {
         LinearLayout priceCol = column();
         priceCol.addView(label("Selling Price"));
         final EditText price = input("0", InputType.TYPE_CLASS_NUMBER);
+        editorPriceInput = price;
         if (product != null) price.setText(String.valueOf(product.optInt("price", 0)));
         priceCol.addView(price, lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         priceRow.addView(priceCol, weightedCard(0, 0, 8, 0));
         LinearLayout mrpCol = column();
         mrpCol.addView(label("MRP"));
         final EditText mrp = input("0", InputType.TYPE_CLASS_NUMBER);
+        editorMrpInput = mrp;
         if (product != null) mrp.setText(String.valueOf(product.optInt("mrp", 0)));
         mrpCol.addView(mrp, lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         priceRow.addView(mrpCol, weightedCard(0, 0, 0, 0));
@@ -4559,6 +4679,7 @@ public class MainActivity extends Activity {
         Button minus = softButton("-");
         minus.setTextSize(20);
         final EditText stock = input("0", InputType.TYPE_CLASS_NUMBER);
+        editorStockInput = stock;
         stock.setGravity(Gravity.CENTER);
         if (product != null) stock.setText(String.valueOf(product.optInt("stock", 0)));
         Button plus = softButton("+");
@@ -4591,6 +4712,7 @@ public class MainActivity extends Activity {
         sip.weight = 1;
         statusRow.addView(statusInfo, sip);
         final Switch statusSwitch = new Switch(this);
+        editorStatusSwitch = statusSwitch;
         styleSwitch(statusSwitch);
         statusSwitch.setChecked(product == null
                 || "active".equals(product.optString("status", "active")));
@@ -4622,7 +4744,7 @@ public class MainActivity extends Activity {
                 String cat = editorFolder.trim();
                 if (n.length() < 2) { toast("Product name is required."); shake(name); return; }
                 if (cat.isEmpty()) {
-                    toast("Pehle folder choose karo - kis folder mein daalna hai?");
+                    toast("Choose a folder first.");
                     shake(editorFolderButton);
                     folderPickerDialog(new Runnable() {
                         @Override public void run() { updateEditorFolderButton(); }
@@ -4641,9 +4763,50 @@ public class MainActivity extends Activity {
                     String oid = orderId.getText().toString().trim();
                     String desc = description.getText().toString().trim();
                     body.put("description", (oid.isEmpty() ? "" : "Order ID: " + oid + ". ") + desc);
-                    body.put("image_data", editorImageData);
-                    body.put("media", editorMedia);
+                    // Poster: if only a video was added, its thumbnail
+                    // becomes the main photo (worker also does this for
+                    // older app versions that only send "thumb").
+                    JSONArray mediaOut = new JSONArray();
+                    boolean hasImage = false; String videoThumb = "";
+                    for (int i = 0; i < editorMedia.length(); i++) {
+                        JSONObject m = editorMedia.optJSONObject(i);
+                        if (m == null) continue;
+                        if ("image".equals(m.optString("type", ""))) hasImage = true;
+                        if (videoThumb.isEmpty()) videoThumb = m.optString("thumb", "");
+                        mediaOut.put(new JSONObject()
+                                .put("type", m.optString("type", "image"))
+                                .put("src", m.optString("src", "")));
+                    }
+                    String mainImage = editorImageData;
+                    if (!hasImage && !videoThumb.isEmpty()) {
+                        JSONArray withPoster = new JSONArray();
+                        withPoster.put(new JSONObject().put("type", "image").put("src", videoThumb));
+                        for (int i = 0; i < mediaOut.length() && withPoster.length() < 10; i++)
+                            withPoster.put(mediaOut.optJSONObject(i));
+                        mediaOut = withPoster;
+                        mainImage = videoThumb;
+                    }
+                    body.put("image_data", mainImage);
+                    body.put("media", mediaOut);
                 } catch (Exception ignored) { }
+                // Stable id for an identical re-save after a lost response,
+                // so the server de-duplicates instead of creating a second
+                // product. Any change to the payload gets a fresh id.
+                String fingerprint = body.toString().length() + "-"
+                        + Integer.toHexString(body.toString().hashCode());
+                if (pendingSaveId == null || !fingerprint.equals(pendingSaveFingerprint)) {
+                    pendingSaveFingerprint = fingerprint;
+                    pendingSaveId = "app-" + System.currentTimeMillis()
+                            + "-" + (int) (Math.random() * 1000000);
+                }
+                try { body.put("client_request_id", pendingSaveId); }
+                catch (Exception ignored) { }
+                if (body.toString().length() > 13500000) {
+                    toast("Photos and videos together are too large ("
+                            + (body.toString().length() / 1048576)
+                            + " MB). Remove one item or use a shorter video.");
+                    return;
+                }
                 setLoading(true, "Saving product...");
                 String method = product == null ? "POST" : "PUT";
                 String path = product == null ? "/api/admin/products"
@@ -4651,6 +4814,8 @@ public class MainActivity extends Activity {
                 api(method, path, body, new ApiCallback() {
                     @Override public void onOk(JSONObject json) {
                         setLoading(false, "");
+                        pendingSaveId = null; pendingSaveFingerprint = null;
+                        prefs.edit().remove("product_draft").apply();
                         showSuccess(product == null ? "Product added!" : "Product saved!",
                                 new Runnable() {
                                     @Override public void run() {
@@ -4715,38 +4880,195 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         root.addView(shellWrap, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        // Editor slides up like a sheet
-        shell.setTranslationY(dp(90));
-        shell.setAlpha(0f);
-        shell.animate().translationY(0f).alpha(1f).setDuration(420)
-                .setInterpolator(new DecelerateInterpolator(1.7f)).start();
-        // Sheet slide is the editor's single entrance; no page stagger.
+        stagger(page, 30); // editor entrance, first visible items only
     }
 
 
     private void refreshEditorMediaPreview() {
-        String firstImage = "";
+        String firstImage = "", videoThumb = "";
         int photos = 0, videos = 0;
         for (int i = 0; i < editorMedia.length(); i++) {
             JSONObject m = editorMedia.optJSONObject(i);
             if (m == null) continue;
-            if ("video".equals(m.optString("type", ""))) videos++;
-            else { photos++; if (firstImage.isEmpty()) firstImage = m.optString("src", ""); }
+            if ("video".equals(m.optString("type", ""))) {
+                videos++;
+                if (videoThumb.isEmpty()) videoThumb = m.optString("thumb", "");
+            } else { photos++; if (firstImage.isEmpty()) firstImage = m.optString("src", ""); }
         }
+        // Video-only product: thumbnail is the main photo / poster.
+        if (firstImage.isEmpty()) firstImage = videoThumb;
         editorImageData = firstImage;
         if (editorPreview != null) loadImage(editorPreview, firstImage);
         if (editorMediaInfo != null) {
             editorMediaInfo.setText(editorMedia.length() == 0
-                    ? "No photo or video yet. First photo will be the main photo. Videos up to 100 MB. Tap Open Full Editor to add videos up to 100 MB - they compress automatically."
-                    : photos + " photo(s), " + videos + " video(s) added. First photo is the main photo.");
+                    ? "No photo or video yet. Add up to 10. First photo is the main photo. "
+                    + "Video of any size compresses automatically in the app."
+                    : photos + " photo(s), " + videos + " video(s) added. First photo is the main photo. "
+                    + "Tap Make Main to change it.");
         }
+        buildEditorMediaGrid();
+    }
+
+    /** Native thumbnail grid: preview, MAIN/VIDEO badge, Remove, Make Main. */
+    private void buildEditorMediaGrid() {
+        if (editorMediaGrid == null) return;
+        editorMediaGrid.removeAllViews();
+        String firstImage = editorImageData;
+        boolean mainShown = false;
+        LinearLayout gridRow = null;
+        for (int i = 0; i < editorMedia.length(); i++) {
+            final int index = i;
+            final JSONObject m = editorMedia.optJSONObject(i);
+            if (m == null) continue;
+            if (i % 3 == 0) {
+                gridRow = row();
+                gridRow.setGravity(Gravity.TOP);
+                editorMediaGrid.addView(gridRow, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT, 0, i == 0 ? 0 : 10, 0, 0));
+            }
+            boolean isVideo = "video".equals(m.optString("type", ""));
+            boolean isMain = !isVideo && !mainShown && !firstImage.isEmpty()
+                    && m.optString("src", "").equals(firstImage);
+            if (isMain) mainShown = true;
+            LinearLayout cell = column();
+            cell.setBackground(cardBg());
+            squircleClip(cell, 24);
+            cell.setPadding(dp(6), dp(6), dp(6), dp(8));
+            FrameLayout thumbWrap = new FrameLayout(this);
+            ImageView thumb = new ImageView(this);
+            thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            thumb.setBackground(rounded(cSoft, 20));
+            squircleClip(thumb, 20);
+            String thumbSrc = isVideo ? m.optString("thumb", "") : m.optString("src", "");
+            if (!thumbSrc.isEmpty()) loadImage(thumb, thumbSrc);
+            thumbWrap.addView(thumb, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(84)));
+            TextView badge = text(isMain ? "MAIN" : (isVideo ? "\u25B6 VIDEO" : "PHOTO"),
+                    10, Color.WHITE, true);
+            badge.setPadding(dp(8), dp(3), dp(8), dp(3));
+            badge.setBackground(rounded(isMain ? cPrimary : Color.argb(170, 43, 18, 32), 999));
+            FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                    Gravity.TOP | Gravity.START);
+            bp.setMargins(dp(6), dp(6), 0, 0);
+            thumbWrap.addView(badge, bp);
+            cell.addView(thumbWrap, lp(ViewGroup.LayoutParams.MATCH_PARENT, dp(84)));
+            thumb.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    if ("video".equals(m.optString("type", "")))
+                        toast("Video added. It will play on the website product page.");
+                    else showPhotoFullscreen(m.optString("src", ""), "Product photo");
+                }
+            });
+            Button makeMain = softButton(isMain ? "Main Photo" : "Make Main");
+            makeMain.setTextSize(12);
+            makeMain.setMinHeight(dp(38));
+            makeMain.setPadding(dp(6), dp(6), dp(6), dp(6));
+            makeMain.setEnabled(!isMain && !isVideo);
+            makeMain.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    JSONArray reordered = new JSONArray();
+                    reordered.put(editorMedia.optJSONObject(index));
+                    for (int j = 0; j < editorMedia.length(); j++)
+                        if (j != index) reordered.put(editorMedia.optJSONObject(j));
+                    editorMedia = reordered;
+                    refreshEditorMediaPreview();
+                    toast("Main photo changed.");
+                }
+            });
+            cell.addView(makeMain, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 0, 6, 0, 0));
+            Button remove = softButton("Remove");
+            remove.setTextSize(12);
+            remove.setTextColor(cRed);
+            remove.setMinHeight(dp(38));
+            remove.setPadding(dp(6), dp(6), dp(6), dp(6));
+            remove.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    JSONArray kept = new JSONArray();
+                    for (int j = 0; j < editorMedia.length(); j++)
+                        if (j != index) kept.put(editorMedia.optJSONObject(j));
+                    editorMedia = kept;
+                    refreshEditorMediaPreview();
+                    toast("Removed.");
+                }
+            });
+            cell.addView(remove, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 0, 6, 0, 0));
+            LinearLayout.LayoutParams cp = lp(0, ViewGroup.LayoutParams.WRAP_CONTENT);
+            cp.weight = 1;
+            cp.setMargins(dp(i % 3 == 0 ? 0 : 5), 0, dp(i % 3 == 2 ? 0 : 5), 0);
+            gridRow.addView(cell, cp);
+            // Only a genuinely NEW cell pops (count grew); remove /
+            // make-main re-renders must not replay any cell.
+            if (i == editorMedia.length() - 1
+                    && editorMedia.length() > lastEditorMediaCount) popIn(cell);
+        }
+        // Fill last row so cells stay equal width
+        if (gridRow != null && editorMedia.length() % 3 != 0) {
+            for (int k = editorMedia.length() % 3; k < 3; k++) {
+                View spacer = new View(this);
+                LinearLayout.LayoutParams sp = lp(0, 1);
+                sp.weight = 1;
+                sp.setMargins(dp(5), 0, dp(k == 2 ? 0 : 5), 0);
+                gridRow.addView(spacer, sp);
+            }
+        }
+        lastEditorMediaCount = editorMedia.length();
+    }
+
+    private void showCompressProgress(final int percent, final String label) {
+        main.post(new Runnable() {
+            @Override public void run() {
+                if (compressDialog == null) {
+                    LinearLayout box = column();
+                    box.setPadding(dp(24), dp(20), dp(24), dp(20));
+                    compressText = text(label, 15, cText, true);
+                    box.addView(compressText);
+                    compressBar = new ProgressBar(MainActivity.this, null,
+                            android.R.attr.progressBarStyleHorizontal);
+                    compressBar.setMax(100);
+                    styleProgress(compressBar);
+                    box.addView(compressBar, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
+                            dp(14), 0, 14, 0, 0));
+                    compressDialog = new android.app.AlertDialog.Builder(MainActivity.this)
+                            .setView(box).setCancelable(false).create();
+                    compressDialog.show();
+                }
+                if (compressBar != null) compressBar.setProgress(percent);
+                if (compressText != null) compressText.setText(label + " " + percent + "%");
+            }
+        });
+    }
+
+    private void hideCompressProgress() {
+        main.post(new Runnable() {
+            @Override public void run() {
+                if (compressDialog != null) { compressDialog.dismiss(); compressDialog = null; }
+                compressBar = null; compressText = null;
+            }
+        });
     }
 
     private boolean editorHasUnsavedWork() {
-        if (editorNameInput != null && !editorNameInput.getText().toString().trim().isEmpty()
-                && (editingProduct == null
-                || !editorNameInput.getText().toString().trim().equals(editingProduct.optString("name", "")))) return true;
-        return editingProduct == null && editorMedia.length() > 0;
+        if (editingProduct != null) {
+            // Existing product: name or media change counts as unsaved.
+            if (editorNameInput != null
+                    && !editorNameInput.getText().toString().trim()
+                            .equals(editingProduct.optString("name", ""))) return true;
+            JSONArray orig = editingProduct.optJSONArray("media");
+            int origCount = orig == null
+                    ? (editingProduct.optString("image_data", "").isEmpty() ? 0 : 1)
+                    : orig.length();
+            return editorMedia.length() != origCount;
+        }
+        if (editorMedia.length() > 0) return true;
+        EditText[] fields = {editorNameInput, editorOrderIdInput, editorDescInput,
+                editorPriceInput, editorMrpInput, editorStockInput};
+        for (EditText f : fields)
+            if (f != null && !f.getText().toString().trim().isEmpty()
+                    && !"0".equals(f.getText().toString().trim())) return true;
+        return !editorFolder.isEmpty();
     }
 
     private void saveProductDraft() {
@@ -4757,6 +5079,10 @@ public class MainActivity extends Activity {
             d.put("description", editorDescInput == null ? "" : editorDescInput.getText().toString());
             d.put("category", editorFolder == null ? "" : editorFolder);
             d.put("section", editorSection == null ? "product" : editorSection);
+            d.put("price", editorPriceInput == null ? "" : editorPriceInput.getText().toString());
+            d.put("mrp", editorMrpInput == null ? "" : editorMrpInput.getText().toString());
+            d.put("stock", editorStockInput == null ? "" : editorStockInput.getText().toString());
+            d.put("active", editorStatusSwitch == null || editorStatusSwitch.isChecked());
             d.put("media", editorMedia);
             prefs.edit().putString("product_draft", d.toString()).apply();
         } catch (Exception ignored) { }
@@ -4771,6 +5097,16 @@ public class MainActivity extends Activity {
             if (editorDescInput != null) editorDescInput.setText(d.optString("description", ""));
             editorFolder = d.optString("category", "");
             editorSection = d.optString("section", "product");
+            editorFolderSection = editorSection;
+            if (editorPriceInput != null) editorPriceInput.setText(d.optString("price", ""));
+            if (editorMrpInput != null) editorMrpInput.setText(d.optString("mrp", ""));
+            if (editorStockInput != null) editorStockInput.setText(d.optString("stock", ""));
+            if (editorStatusSwitch != null) editorStatusSwitch.setChecked(d.optBoolean("active", true));
+            updateEditorFolderButton();
+            if (editorProductChoice != null)
+                styleChoiceButton(editorProductChoice, "product".equals(editorSection));
+            if (editorDecorationChoice != null)
+                styleChoiceButton(editorDecorationChoice, "decoration".equals(editorSection));
             JSONArray m = d.optJSONArray("media");
             editorMedia = m == null ? new JSONArray() : m;
             refreshEditorMediaPreview();
@@ -4807,93 +5143,9 @@ public class MainActivity extends Activity {
     }
 
 
-    /** Full product editor in a WebView loading the live admin - exactly
-     *  like the laptop EXE. This gives the APK identical multi photo/video
-     *  (100 MB auto-compress), drafts, Monthly Logins, Change Password and
-     *  Orders behaviour as web, with the existing native login session
-     *  passed in the URL fragment (never sent to the server). */
-    private void openWebEditor(final int productId) {
-        inWebEditor = true;
-        inEditor = false;
-        root.removeAllViews();
-        LinearLayout wrap = column();
-        wrap.setBackgroundColor(cBg);
-        LinearLayout bar = row();
-        bar.setPadding(dp(12), dp(10), dp(12), dp(10));
-        bar.setGravity(Gravity.CENTER_VERTICAL);
-        Button back = softButton("< Back to App");
-        back.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { closeWebEditor(); }
-        });
-        bar.addView(back);
-        TextView title = text("  Full Editor - videos up to 100 MB compress automatically", 13, cMuted, true);
-        bar.addView(title);
-        wrap.addView(bar, lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        webEditor = new WebView(this);
-        WebSettings ws = webEditor.getSettings();
-        ws.setJavaScriptEnabled(true);
-        ws.setDomStorageEnabled(true);
-        ws.setAllowFileAccess(true);
-        ws.setMediaPlaybackRequiresUserGesture(false);
-        webEditor.setWebViewClient(new WebViewClient());
-        webEditor.setWebChromeClient(new WebChromeClient() {
-            @Override
-            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
-                                             FileChooserParams params) {
-                if (webFileCallback != null) webFileCallback.onReceiveValue(null);
-                webFileCallback = callback;
-                Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
-                intent.setType("*/*");
-                intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/*", "video/*"});
-                intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
-                intent.addCategory(Intent.CATEGORY_OPENABLE);
-                try {
-                    startActivityForResult(Intent.createChooser(intent, "Choose photos and videos"), REQ_WEB_FILE);
-                } catch (Exception e) {
-                    webFileCallback = null;
-                    toast("No gallery app found on this phone.");
-                    return false;
-                }
-                return true;
-            }
-        });
-        wrap.addView(webEditor, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-        root.addView(wrap, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        String userJson = user != null ? user.toString() : "{}";
-        String url = IMAGE_BASE + "/admin?app=android&tab=products"
-                + (productId > 0 ? "&edit=" + productId : "")
-                + "#a1token=" + Uri.encode(token)
-                + "&a1user=" + Uri.encode(userJson);
-        webEditor.loadUrl(url);
-    }
-
-    private void closeWebEditor() {
-        inWebEditor = false;
-        if (webFileCallback != null) { webFileCallback.onReceiveValue(null); webFileCallback = null; }
-        if (webEditor != null) { webEditor.stopLoading(); webEditor.destroy(); webEditor = null; }
-        showMain("products");
-    }
-
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == REQ_WEB_FILE) {
-            Uri[] result = null;
-            if (resultCode == RESULT_OK && data != null) {
-                if (data.getClipData() != null) {
-                    result = new Uri[data.getClipData().getItemCount()];
-                    for (int i = 0; i < result.length; i++)
-                        result[i] = data.getClipData().getItemAt(i).getUri();
-                } else if (data.getData() != null) {
-                    result = new Uri[]{data.getData()};
-                }
-            }
-            if (webFileCallback != null) webFileCallback.onReceiveValue(result);
-            webFileCallback = null;
-            return;
-        }
         if (requestCode != REQ_PICK_PHOTO || resultCode != RESULT_OK || data == null) return;
         final java.util.List<Uri> uris = new ArrayList<>();
         if (data.getClipData() != null) {
@@ -4901,37 +5153,53 @@ public class MainActivity extends Activity {
         } else if (data.getData() != null) uris.add(data.getData());
         if (uris.isEmpty()) return;
         setLoading(true, "Preparing photos and videos...");
+        final JSONArray targetMedia = editorMedia;
         io.execute(new Runnable() {
             @Override public void run() {
                 String dataUri = null;
                 String error = null;
                 int added = 0;
                 for (Uri uri : uris) {
-                if (editorMedia.length() >= 10) { error = "Maximum 10 photos and videos per product."; break; }
+                if (targetMedia.length() >= 10) { error = "Maximum 10 photos and videos per product."; break; }
                 try {
                     String mime = getContentResolver().getType(uri);
+                    if (mime == null) {
+                        String u = uri.toString().toLowerCase();
+                        if (u.endsWith(".mp4") || u.endsWith(".m4v")) mime = "video/mp4";
+                        else if (u.endsWith(".mov")) mime = "video/quicktime";
+                        else if (u.endsWith(".webm")) mime = "video/webm";
+                        else if (u.endsWith(".mkv")) mime = "video/x-matroska";
+                        else if (u.endsWith(".3gp")) mime = "video/3gpp";
+                    }
                     if (mime != null && mime.startsWith("video/")) {
-                        InputStream vis = getContentResolver().openInputStream(uri);
-                        ByteArrayOutputStream vbos = new ByteArrayOutputStream();
-                        byte[] vbuf = new byte[16384]; int vn;
-                        long videoBytes = 0;
-                        // Count up to the 100 MB picker limit without holding a
-                        // huge video in memory: only keep bytes while the video
-                        // is still small enough to store as-is (6 MB).
-                        while ((vn = vis.read(vbuf)) > 0) {
-                            videoBytes += vn;
-                            if (videoBytes <= 6 * 1024 * 1024) vbos.write(vbuf, 0, vn);
-                            if (videoBytes > 100L * 1024 * 1024) break;
+                        // Native in-app compression (MediaCodec): any size
+                        // in, ~2 MB MP4 out, with progress. No website.
+                        showCompressProgress(0, "Compressing video in app...");
+                        VideoCompressor.Result res = VideoCompressor.compress(
+                                MainActivity.this, uri, mime,
+                                new VideoCompressor.Progress() {
+                                    @Override public void onProgress(int percent) {
+                                        showCompressProgress(percent, "Compressing video in app...");
+                                    }
+                                });
+                        hideCompressProgress();
+                        String videoSrc;
+                        try { videoSrc = VideoCompressor.toDataUri(res.file); }
+                        finally { res.file.delete(); }
+                        JSONObject vm = new JSONObject()
+                                .put("type", "video")
+                                .put("src", videoSrc);
+                        if (!res.thumbDataUri.isEmpty()) vm.put("thumb", res.thumbDataUri);
+                        boolean dupVideo = false;
+                        for (int i = 0; i < targetMedia.length(); i++) {
+                            JSONObject ex = targetMedia.optJSONObject(i);
+                            if (ex != null && videoSrc.equals(ex.optString("src", ""))) dupVideo = true;
                         }
-                        vis.close();
-                        if (videoBytes > 100L * 1024 * 1024) { error = "A video was over 100 MB. Maximum video size is 100 MB."; continue; }
-                        // Large videos compress in the Full Editor (WebView,
-                        // same engine as web/laptop):
-                        // videos over the storable size compress automatically in
-                        // the web/laptop admin instead of failing silently here.
-                        if (videoBytes > 6 * 1024 * 1024) { error = "This video is over 6 MB. Tap Open Full Editor above - videos up to 100 MB compress automatically there."; continue; }
-                        String vUri = "data:" + mime + ";base64," + Base64.encodeToString(vbos.toByteArray(), Base64.NO_WRAP);
-                        editorMedia.put(new JSONObject().put("type", "video").put("src", vUri));
+                        if (dupVideo) { error = "That video is already added."; continue; }
+                        targetMedia.put(vm);
+                        if (res.audioDropped)
+                            error = "Video added without sound (its audio format "
+                                    + "is not supported in MP4).";
                         added++;
                         continue;
                     }
@@ -4960,10 +5228,19 @@ public class MainActivity extends Activity {
                     } while (jpeg.length > 430000 && quality >= 34);
                     dataUri = "data:image/jpeg;base64,"
                             + Base64.encodeToString(jpeg, Base64.NO_WRAP);
-                    editorMedia.put(new JSONObject().put("type", "image").put("src", dataUri));
+                    boolean dupImage = false;
+                    for (int i = 0; i < targetMedia.length(); i++) {
+                        JSONObject ex = targetMedia.optJSONObject(i);
+                        if (ex != null && dataUri.equals(ex.optString("src", ""))) dupImage = true;
+                    }
+                    if (dupImage) { error = "That photo is already added."; continue; }
+                    targetMedia.put(new JSONObject().put("type", "image").put("src", dataUri));
                     added++;
                 } catch (Exception e) {
-                    error = "Could not read a photo or video. Please choose another one.";
+                    hideCompressProgress();
+                    error = e.getMessage() != null && e.getMessage().length() > 3
+                            ? e.getMessage()
+                            : "Could not read a photo or video. Please choose another one.";
                 }
                 }
                 final String result = added > 0 ? "added" : null;
@@ -4972,6 +5249,7 @@ public class MainActivity extends Activity {
                 main.post(new Runnable() {
                     @Override public void run() {
                         setLoading(false, "");
+                        if (editorMedia != targetMedia) return; // editor was left/reset
                         refreshEditorMediaPreview();
                         if (editorPreview != null) popIn(editorPreview);
                         if (result != null) toast(addedCount + " photo/video added." + (err == null ? "" : " " + err));
@@ -4995,19 +5273,10 @@ public class MainActivity extends Activity {
             final View overlay = backOverlay;
             backOverlay = null;
             overlay.animate().cancel();
-            overlay.animate().alpha(0f).setDuration(180).withEndAction(new Runnable() {
-                @Override public void run() { root.removeView(overlay); }
-            }).start();
+            root.removeView(overlay);
             return;
         }
         backOverlay = null;
-        // 1b) Web full-editor: web history first (draft dialog lives there),
-        //     then back to the native app.
-        if (inWebEditor) {
-            if (webEditor != null && webEditor.canGoBack()) webEditor.goBack();
-            else closeWebEditor();
-            return;
-        }
         // 2) Editor returns to the product list.
         if (inEditor) {
             leaveEditorWithDraftCheck();

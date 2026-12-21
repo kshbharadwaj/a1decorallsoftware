@@ -32,6 +32,7 @@ CREATE TABLE IF NOT EXISTS products (
   section TEXT NOT NULL DEFAULT 'product' CHECK (section IN ('product','decoration')),
   description TEXT NOT NULL DEFAULT '',
   image_data TEXT NOT NULL DEFAULT '',
+  media_json TEXT NOT NULL DEFAULT '[]',
   is_sample INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -71,6 +72,8 @@ CREATE TABLE IF NOT EXISTS orders (
   user_id INTEGER,
   customer_name TEXT NOT NULL DEFAULT '',
   customer_mobile TEXT NOT NULL DEFAULT '',
+  customer_address TEXT NOT NULL DEFAULT '',
+  customer_message TEXT NOT NULL DEFAULT '',
   items_json TEXT NOT NULL DEFAULT '[]',
   total INTEGER NOT NULL DEFAULT 0,
   status TEXT NOT NULL DEFAULT 'pending',
@@ -78,3 +81,21 @@ CREATE TABLE IF NOT EXISTS orders (
 );
 CREATE INDEX IF NOT EXISTS idx_orders_created ON orders(created_at);
 CREATE INDEX IF NOT EXISTS idx_orders_user ON orders(user_id);
+
+-- Tables the worker also creates on demand (ensureMediaSchema /
+-- ensureOrdersSchema); listed here so a restore from this file alone is
+-- complete. media_chunks holds split large photos/videos: a backup that
+-- skips it loses those product videos.
+CREATE TABLE IF NOT EXISTS media_chunks (
+  id TEXT NOT NULL,
+  idx INTEGER NOT NULL,
+  data TEXT NOT NULL,
+  PRIMARY KEY (id, idx)
+);
+CREATE TABLE IF NOT EXISTS idempotency_keys (
+  key TEXT PRIMARY KEY,
+  product_id INTEGER,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at);
+CREATE INDEX IF NOT EXISTS idx_products_updated ON products(updated_at);

@@ -1,0 +1,20 @@
+# Cloudflare Pages response headers (copied into dist/ by build.mjs).
+# No CSP here on purpose: pages use inline scripts/styles, Google Fonts and
+# the workers.dev API, so a strict policy would break the store. Add CSP only
+# with a full browser test of store + admin + PDF + order pages.
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Frame-Options: SAMEORIGIN
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+
+# Catalogue photos are static files with stable names; new admin uploads are
+# served by the API, not from here, so a week of caching is safe.
+/products/*
+  Cache-Control: public, max-age=604800
+
+/catalog-items/*
+  Cache-Control: public, max-age=604800
+
+/favicon.svg
+  Cache-Control: public, max-age=86400

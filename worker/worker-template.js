@@ -4,17 +4,64 @@ const INSTAGRAM_URL = "https://www.instagram.com/a_one_decoration_khatima?evlk=M
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
 
 function json(data, status = 200, cacheSeconds = 0) {
-  const headers = { ...JSON_HEADERS, "access-control-allow-origin": "*", "access-control-allow-headers": "content-type, authorization", "access-control-allow-methods": "GET,POST,PUT,DELETE,OPTIONS" };
+  const headers = { ...JSON_HEADERS, "access-control-allow-origin": "*", "access-control-allow-headers": "content-type, authorization", "access-control-allow-methods": "GET,POST,PUT,PATCH,DELETE,OPTIONS" };
   if (cacheSeconds > 0) headers["cache-control"] = `public, max-age=${cacheSeconds}, s-maxage=${cacheSeconds * 5}, stale-while-revalidate=600`;
   return new Response(JSON.stringify(data), { status, headers });
 }
 function html(body, extraHeaders = {}) {
-  return new Response(body, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache", "x-content-type-options": "nosniff", "referrer-policy": "strict-origin-when-cross-origin", ...extraHeaders } });
+  return new Response(body, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache", "x-content-type-options": "nosniff", "referrer-policy": "strict-origin-when-cross-origin", "x-frame-options": "SAMEORIGIN", "permissions-policy": "camera=(), microphone=(), geolocation=()", ...extraHeaders } });
+}
+// CORS: this is a Bearer-token API (no cookies), so a wildcard origin cannot
+// leak a signed-in session by itself, but auth/order/admin responses should
+// still only be readable by our own sites. Public catalogue/media stay
+// wildcard (cacheable, already public). Native apps send no Origin and are
+// unaffected, and the current Windows EXE loads the live admin site (an
+// allowed origin above). The legacy windows/electron fetch UI (file://,
+// Origin "null") is not packaged in the EXE and would need this list
+// revisited before it is ever shipped again.
+const ALLOWED_ORIGINS = new Set([
+  "https://aonegiftsanddecor.pages.dev",
+  "https://a1decor.pages.dev",
+  "https://demofora1decoration.pages.dev",
+]);
+function isAllowedOrigin(origin) {
+  if (!origin) return true; // native app / curl: CORS does not apply
+  if (ALLOWED_ORIGINS.has(origin)) return true;
+  return /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
+}
+function applyCors(request, response, path) {
+  const isPublic = request.method === "GET" && (
+    path === "/api/health" || path === "/api/categories" || path === "/api/products" ||
+    /^\/api\/products\/\d+$/.test(path) || /^\/api\/products\/\d+\/media\/\d+$/.test(path));
+  if (isPublic) return response;
+  const origin = request.headers.get("origin") || "";
+  const headers = new Headers(response.headers);
+  headers.append("vary", "Origin");
+  if (origin && isAllowedOrigin(origin)) headers.set("access-control-allow-origin", origin);
+  else if (origin) {
+    headers.delete("access-control-allow-origin");
+    headers.delete("access-control-allow-headers");
+    headers.delete("access-control-allow-methods");
+  }
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
 function secureJson(data, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: { ...JSON_HEADERS, "x-content-type-options": "nosniff", "referrer-policy": "no-referrer" } });
 }
 function cleanText(v, max) { return String(v ?? "").trim().replace(/\s+/g, " ").slice(0, max); }
+// Address/message keep line breaks but drop control characters.
+function cleanNote(v, max) {
+  return String(v ?? "").replace(/\r\n?/g, "\n")
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "")
+    .replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim().slice(0, max);
+}
+function orderDetailsFrom(body) {
+  const pick = (...keys) => { for (const k of keys) if (body && body[k] != null) return body[k]; return ""; };
+  return {
+    address: cleanNote(pick("customer_address", "address", "delivery_address"), 500),
+    message: cleanNote(pick("customer_message", "message", "note", "notes"), 500),
+  };
+}
 function normalizeMobile(v) {
   let d = String(v ?? "").replace(/\D/g, "");
   if (d.length === 12 && d.startsWith("91")) d = d.slice(2);
@@ -76,7 +123,11 @@ async function requireAdmin(request, env) {
   const user = await currentUser(request, env);
   return user && user.role === "admin" ? user : null;
 }
-async function readJson(request) {
+async function readJson(request, maxBytes = 65536) {
+  // Declared-length guard: auth/order/folder bodies are tiny, so anything
+  // huge is a mistake or abuse. Admin product saves pass their own limit.
+  const declared = Number(request.headers.get("content-length") || 0);
+  if (declared > maxBytes) return null;
   try { return await request.json(); } catch { return null; }
 }
 function publicUser(u) { const isDeveloper = Number(u.is_developer || 0) === 1; return { id:u.id, name:u.name, username:u.username, mobile:u.mobile, role:u.role, is_developer:isDeveloper, account_type:isDeveloper ? "Developer" : (u.role === "admin" ? "Shop Admin" : "Customer"), created_at:u.created_at }; }
@@ -84,8 +135,13 @@ let mediaSchemaReady = null;
 async function ensureMediaSchema(env) {
   if (!mediaSchemaReady) mediaSchemaReady = (async () => {
     try { await env.DB.prepare("ALTER TABLE products ADD COLUMN media_json TEXT NOT NULL DEFAULT '[]'").run(); } catch (e) { /* already exists */ }
+    // Videos are split into small rows: a single D1 row cannot hold a
+    // multi-MB base64 video, which made large-video saves fail with a
+    // generic 500 ("try again later") even on a working connection.
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS media_chunks(id TEXT NOT NULL, idx INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY(id,idx))").run();
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS idempotency_keys(key TEXT PRIMARY KEY, product_id INTEGER, created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
   })();
-  return mediaSchemaReady;
+  try { return await mediaSchemaReady; } catch (e) { mediaSchemaReady = null; throw e; }
 }
 function parseMedia(r) {
   let media = [];
@@ -93,11 +149,70 @@ function parseMedia(r) {
   if (!media.length && r.image_data) media = [{ type:"image", src:r.image_data }];
   return media;
 }
+const CHUNK_SIZE = 350000;
+async function chunkStoreMedia(env, media) {
+  const out = [];
+  for (const m of media) {
+    if ((m.type === "video" || m.type === "image") && m.src.startsWith("data:") && m.src.length > CHUNK_SIZE) {
+      const id = randomToken().slice(0, 24);
+      const mime = (parseDataUrl(m.src) || {}).mime || "video/mp4";
+      const stmts = [];
+      for (let i = 0, idx = 0; i < m.src.length; i += CHUNK_SIZE, idx++)
+        stmts.push(env.DB.prepare("INSERT INTO media_chunks(id,idx,data) VALUES(?,?,?)").bind(id, idx, m.src.slice(i, i + CHUNK_SIZE)));
+      if (env.DB.batch) await env.DB.batch(stmts); else for (const st of stmts) await st.run();
+      out.push({ type: m.type, src: "chunk:" + id + ":" + mime + ":" + base64ByteLength((parseDataUrl(m.src)||{}).data||"") });
+    } else out.push(m);
+  }
+  return out;
+}
+function parseChunkRef(src) {
+  // Format: chunk:<id>:<mime>:<byteLength>  e.g. chunk:abc:video/mp4:123456
+  // (mime has a slash, not a colon, so length is the 4th field.)
+  const m = String(src || "").match(/^chunk:([A-Za-z0-9_-]+):([a-z]+\/[a-z0-9.+-]+)(?::(\d+))?$/i);
+  return m ? { id: m[1], mime: m[2].toLowerCase(), byteLength: Number(m[3] || 0) } : null;
+}
+async function chunkResolveRange(env, src, charStart, charEnd) {
+  const m = String(src).match(/^chunk:([A-Za-z0-9_-]+):(.+)$/); if (!m) return null;
+  const first = Math.floor(charStart / CHUNK_SIZE), last = Math.floor(Math.max(charStart, charEnd - 1) / CHUNK_SIZE);
+  const { results } = await env.DB.prepare("SELECT idx,data FROM media_chunks WHERE id=? AND idx BETWEEN ? AND ? ORDER BY idx").bind(m[1], first, last).all();
+  if (!results.length) return null;
+  // A missing middle chunk would silently shift every later byte and
+  // corrupt playback (Safari then hangs); treat gaps as not found.
+  if (results.length !== last - first + 1) return null;
+  for (let i = 0; i < results.length; i++) if (results[i].idx !== first + i) return null;
+  let joined = results.map(r => r.data).join("");
+  const offset = charStart - first * CHUNK_SIZE;
+  return { mime: m[2], text: joined.slice(offset, offset + (charEnd - charStart)) };
+}
+async function chunkByteLength(env, ref) {
+  // Fallback for refs without a stored byte length: derive it from the
+  // stored data-URL text, correcting for base64 padding in the last chunk.
+  const row = await env.DB.prepare("SELECT COALESCE(SUM(length(data)),0) AS n FROM media_chunks WHERE id=?").bind(ref.id).first();
+  const textLen = Number(row && row.n || 0);
+  const prefixLen = ("data:" + ref.mime + ";base64,").length;
+  if (textLen <= prefixLen) return 0;
+  const last = await env.DB.prepare("SELECT data FROM media_chunks WHERE id=? ORDER BY idx DESC LIMIT 1").bind(ref.id).first();
+  const tail = last ? String(last.data || "") : "";
+  const pad = tail.endsWith("==") ? 2 : (tail.endsWith("=") ? 1 : 0);
+  return Math.floor((textLen - prefixLen) / 4) * 3 - pad;
+}
+async function deleteChunks(env, ids) {
+  for (const id of ids) { try { await env.DB.prepare("DELETE FROM media_chunks WHERE id=?").bind(id).run(); } catch (e) {} }
+}
+function chunkIdsOf(media) {
+  const ids = new Set();
+  for (const m of media || []) { const r = parseChunkRef(m && m.src); if (r) ids.add(r.id); }
+  return ids;
+}
 function productListRow(r) {
   // Light list row: never ship media_json / big base64 for every card.
   const skuMatch = String(r.description || "").match(/Order ID:\s*([^.\n]+)/i);
   let image = r.image_data || "";
   if (image.length > 900000) image = "";
+  // Legacy rows may hold a chunk: ref in image_data (chunked photo kept
+  // through an edit); clients cannot load that, stream it instead.
+  // Editor keeps the main photo first, so media/0 is that photo.
+  if (image.startsWith("chunk:")) image = "/api/products/" + r.id + "/media/0";
   return { id:r.id, sku: skuMatch ? skuMatch[1].trim() : "", name:r.name, category:r.category,
     section:(r.section === "decoration" ? "decoration" : "product"), price:r.price, mrp:r.mrp,
     stock:r.stock, status:r.status, description:r.description, image_data:image,
@@ -128,12 +243,13 @@ function productRow(r, admin=false, full=false) {
   // media points at the streaming endpoint (Range + long cache) instead;
   // the URL is still directly playable/displayable by older storefronts.
   // List responses stay light as before.
-  const media = admin ? allMedia
-    : full ? allMedia.map((m, i) => ({ type:m.type, src: m.src.startsWith("data:") ? mediaStreamUrl(r.id, i, m.src) : m.src }))
+  const media = admin ? allMedia.map((m, i) => (m.src.startsWith("chunk:") || (m.type === "video" && m.src.startsWith("data:"))) ? { type:m.type, src: mediaStreamUrl(r.id, i, m.src) } : m)
+    : full ? allMedia.map((m, i) => ({ type:m.type, src: (m.src.startsWith("data:") || m.src.startsWith("chunk:")) ? mediaStreamUrl(r.id, i, m.src) : m.src }))
     : allMedia.map(m => m.type === "video" ? { type:"video", src:"" } : m);
-  const publicImage = (!admin && full && firstImage.startsWith("data:") && firstImageIndex >= 0)
+  const publicImage = (firstImageIndex >= 0 && (firstImage.startsWith("chunk:") ||
+      (!admin && full && firstImage.startsWith("data:"))))
     ? mediaStreamUrl(r.id, firstImageIndex, firstImage) : firstImage;
-  const p = { id:r.id, sku: skuMatch ? skuMatch[1].trim() : "", name:r.name, category:r.category, section:(r.section === "decoration" ? "decoration" : "product"), price:r.price, mrp:r.mrp, stock:r.stock, status:r.status, description:r.description, image_data: admin ? firstImage : publicImage, media, media_count:allMedia.length, has_video:allMedia.some(m=>m.type==="video"), is_sample:!!r.is_sample, created_at:r.created_at, updated_at:r.updated_at };
+  const p = { id:r.id, sku: skuMatch ? skuMatch[1].trim() : "", name:r.name, category:r.category, section:(r.section === "decoration" ? "decoration" : "product"), price:r.price, mrp:r.mrp, stock:r.stock, status:r.status, description:r.description, image_data: publicImage, media, media_count:allMedia.length, has_video:allMedia.some(m=>m.type==="video"), is_sample:!!r.is_sample, created_at:r.created_at, updated_at:r.updated_at };
   if (!admin && !full && p.image_data && p.image_data.length > 900000) p.image_data = "";
   return p;
 }
@@ -158,7 +274,9 @@ function decodeBase64Range(b64, start, end) {
   // so a small range request never materialises the whole video.
   const charStart = Math.floor(start / 3) * 4;
   const charEnd = Math.min(b64.length, Math.ceil((end + 1) / 3) * 4);
-  const bytes = unb64(b64.slice(charStart, charEnd));
+  let slice = b64.slice(charStart, charEnd);
+  if (slice.length % 4 === 1) slice = slice.slice(0, -1); // truncated tail group
+  const bytes = unb64(slice);
   const offset = start - (charStart / 4) * 3;
   return bytes.subarray(offset, offset + (end - start + 1));
 }
@@ -166,12 +284,20 @@ async function serveProductMedia(request, env, url, productId, index) {
   await ensureMediaSchema(env);
   // Fetch only the requested item via json_extract, not the whole
   // media_json blob; image_data is the legacy single-photo fallback.
-  const row = await env.DB.prepare("SELECT updated_at, media_json, image_data FROM products WHERE id=? AND status='active'").bind(productId).first();
+  const row = await env.DB.prepare(`SELECT updated_at, status, image_data,
+      CASE WHEN json_valid(media_json) THEN json_extract(media_json, '$[${index}]') END AS media_item,
+      CASE WHEN json_valid(media_json) THEN json_array_length(media_json) ELSE 0 END AS media_len
+    FROM products WHERE id=?`).bind(productId).first();
   if (!row) return json({ok:false,error:"Product not found"},404);
-  let mediaArr=[]; try{const v=JSON.parse(row.media_json||"[]"); if(Array.isArray(v)) mediaArr=v;}catch(e){}
-  const item=mediaArr[index]||{};
+  if (row.status !== "active") {
+    // Hidden products: only a signed-in admin may preview their media
+    // (the editor showed "video could not load" for inactive products).
+    const user = await currentUser(request, env).catch(() => null);
+    if (!user || user.role !== "admin") return json({ok:false,error:"Product not found"},404);
+  }
+  let item={}; try{const v=JSON.parse(row.media_item||"null"); if(v&&typeof v==="object") item=v;}catch(e){}
   let type=item.type, src=item.src;
-  row.fallback_image = mediaArr.length ? "" : (row.image_data||"");
+  row.fallback_image = Number(row.media_len||0) ? "" : (row.image_data||"");
   if ((!src || (type !== "image" && type !== "video")) && index === 0 && row.fallback_image) {
     type = "image"; src = row.fallback_image;
   }
@@ -179,10 +305,14 @@ async function serveProductMedia(request, env, url, productId, index) {
   // External / static-file media: let the origin serve (and range) it.
   if (/^https:\/\//i.test(src)) return new Response(null, { status:302, headers:{ location:src, "cache-control":"public, max-age=3600" } });
   if (src.startsWith("/")) return new Response(null, { status:302, headers:{ location:"https://aonegiftsanddecor.pages.dev" + src, "cache-control":"public, max-age=3600" } });
-  const parsed = parseDataUrl(src);
-  if (!parsed || !parsed.base64) return json({ok:false,error:"Media not found"},404);
-  const mime = parsed.mime === "image/jpg" ? "image/jpeg" : parsed.mime;
-  const total = base64ByteLength(parsed.data);
+  const isChunk = src.startsWith("chunk:");
+  const parsed = isChunk ? null : parseDataUrl(src);
+  if (!isChunk && (!parsed || !parsed.base64)) return json({ok:false,error:"Media not found"},404);
+  const chunkRef = isChunk ? parseChunkRef(src) : null;
+  if (isChunk && !chunkRef) return json({ok:false,error:"Media not found"},404);
+  const mime = isChunk ? chunkRef.mime : (parsed.mime === "image/jpg" ? "image/jpeg" : parsed.mime);
+  let dataUrlPrefix = isChunk ? ("data:" + mime + ";base64,").length : 0;
+  const total = isChunk ? (chunkRef.byteLength || await chunkByteLength(env, chunkRef)) : base64ByteLength(parsed.data);
   if (!total) return json({ok:false,error:"Media not found"},404);
   const versioned = url.searchParams.has("v");
   const etag = '"' + mediaVersion(src) + '"';
@@ -197,6 +327,9 @@ async function serveProductMedia(request, env, url, productId, index) {
     "cache-control": versioned ? "public, max-age=31536000, immutable" : "public, max-age=3600, stale-while-revalidate=86400",
     "content-disposition": 'inline; filename="product-' + productId + "-" + index + "." + ext + '"',
     "x-content-type-options": "nosniff",
+    // Uploaded media (incl. any legacy SVG) must never run script if opened
+    // directly on the API origin.
+    "content-security-policy": "default-src 'none'; sandbox",
     "access-control-allow-origin": "*",
     "access-control-expose-headers": "content-range, accept-ranges, content-length, etag"
   };
@@ -225,21 +358,30 @@ async function serveProductMedia(request, env, url, productId, index) {
   if (partial) headers["content-range"] = "bytes " + start + "-" + end + "/" + total;
   if (request.method === "HEAD") return new Response(null, { status: partial ? 206 : 200, headers });
   let body;
-  try { body = decodeBase64Range(parsed.data, start, end); }
-  catch (e) { return json({ok:false,error:"Media is damaged"},500); }
+  try {
+    if (isChunk) {
+      const charStart = dataUrlPrefix + Math.floor(start / 3) * 4;
+      const charEnd = dataUrlPrefix + Math.ceil((end + 1) / 3) * 4;
+      const part = await chunkResolveRange(env, src, charStart, charEnd);
+      if (!part) return json({ok:false,error:"Media not found"},404);
+      body = decodeBase64Range(part.text, start - Math.floor(start / 3) * 3, end - Math.floor(start / 3) * 3);
+    } else body = decodeBase64Range(parsed.data, start, end);
+  } catch (e) { return json({ok:false,error:"Media is damaged"},500); }
+  if (!body || body.length !== end - start + 1) return json({ok:false,error:"Media is damaged"},500);
   return new Response(body, { status: partial ? 206 : 200, headers });
 }
-async function checkLoginRate(env, key) {
+async function checkRate(env, key, limit = 12, windowSeconds = 900) {
   const now = Math.floor(Date.now()/1000);
   const row = await env.DB.prepare("SELECT count,window_started FROM login_attempts WHERE attempt_key=?").bind(key).first();
-  if (!row || now - row.window_started > 900) {
+  if (!row || now - row.window_started > windowSeconds) {
     await env.DB.prepare("INSERT INTO login_attempts(attempt_key,count,window_started) VALUES(?,1,?) ON CONFLICT(attempt_key) DO UPDATE SET count=1,window_started=excluded.window_started").bind(key,now).run();
     return true;
   }
-  if (row.count >= 12) return false;
+  if (row.count >= limit) return false;
   await env.DB.prepare("UPDATE login_attempts SET count=count+1 WHERE attempt_key=?").bind(key).run();
   return true;
 }
+async function checkLoginRate(env, key) { return checkRate(env, key, 12, 900); }
 async function clearLoginRate(env, key) { await env.DB.prepare("DELETE FROM login_attempts WHERE attempt_key=?").bind(key).run(); }
 let loginSchemaReady = null;
 async function ensureLoginSchema(env) {
@@ -255,7 +397,7 @@ async function ensureLoginSchema(env) {
       await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_login_events_created ON login_events(created_at)").run();
     })();
   }
-  return loginSchemaReady;
+  try { return await loginSchemaReady; } catch (e) { loginSchemaReady = null; throw e; }
 }
 async function recordAdminLogin(env, user) {
   // Admin-panel sign-ins (Owner + Developer) are still recorded in
@@ -287,7 +429,7 @@ async function ensureCustomerLoginSchema(env) {
       await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_customer_login_events_user ON customer_login_events(user_id)").run();
     })();
   }
-  return customerLoginSchemaReady;
+  try { return await customerLoginSchemaReady; } catch (e) { customerLoginSchemaReady = null; throw e; }
 }
 async function recordCustomerLogin(env, user, eventType) {
   // Monthly Logins = website customer sign-ins + new registrations.
@@ -315,7 +457,7 @@ async function ensureFolderSchema(env) {
         AND name NOT IN (SELECT category FROM products WHERE COALESCE(section,'product')='product')`).run();
     })();
   }
-  return folderSchemaReady;
+  try { return await folderSchemaReady; } catch (e) { folderSchemaReady = null; throw e; }
 }
 async function folderList(env) {
   await ensureFolderSchema(env);
@@ -323,10 +465,15 @@ async function folderList(env) {
     COUNT(p.id) AS total_count,
     SUM(CASE WHEN p.status='active' THEN 1 ELSE 0 END) AS product_count,
     (SELECT CASE WHEN length(p2.image_data)>900000 THEN '' ELSE p2.image_data END FROM products p2 WHERE p2.category=c.name AND p2.status='active'
-      AND p2.image_data IS NOT NULL AND p2.image_data<>'' ORDER BY p2.id LIMIT 1) AS image_data
+      AND p2.image_data IS NOT NULL AND p2.image_data<>'' ORDER BY p2.id LIMIT 1) AS image_data,
+    (SELECT p2.id FROM products p2 WHERE p2.category=c.name AND p2.status='active'
+      AND p2.image_data IS NOT NULL AND p2.image_data<>'' ORDER BY p2.id LIMIT 1) AS image_product_id
     FROM categories c LEFT JOIN products p ON p.category=c.name
     GROUP BY c.id ORDER BY COALESCE(c.section,'product'),c.sort_order,c.name`).all();
-  return results.map(r => ({ ...r, total_count: r.total_count || 0, product_count: r.product_count || 0 }));
+  return results.map(r => ({ ...r,
+    image_data: String(r.image_data || "").startsWith("chunk:")
+      ? "/api/products/" + r.image_product_id + "/media/0" : (r.image_data || ""),
+    total_count: r.total_count || 0, product_count: r.product_count || 0 }));
 }
 
 let ordersSchemaReady = null;
@@ -339,16 +486,21 @@ async function ensureOrdersSchema(env) {
         user_id INTEGER,
         customer_name TEXT NOT NULL DEFAULT '',
         customer_mobile TEXT NOT NULL DEFAULT '',
+        customer_address TEXT NOT NULL DEFAULT '',
+        customer_message TEXT NOT NULL DEFAULT '',
         items_json TEXT NOT NULL DEFAULT '[]',
         total INTEGER NOT NULL DEFAULT 0,
         status TEXT NOT NULL DEFAULT 'pending',
         created_at TEXT NOT NULL DEFAULT (datetime('now'))
       )`).run();
+      // Live DB predates address/message collection: add columns in place.
+      try { await env.DB.prepare("ALTER TABLE orders ADD COLUMN customer_address TEXT NOT NULL DEFAULT ''").run(); } catch (e) { /* already exists */ }
+      try { await env.DB.prepare("ALTER TABLE orders ADD COLUMN customer_message TEXT NOT NULL DEFAULT ''").run(); } catch (e) { /* already exists */ }
       await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_orders_created ON orders(created_at)").run();
       await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_orders_user ON orders(user_id)").run();
     })();
   }
-  return ordersSchemaReady;
+  try { return await ordersSchemaReady; } catch (e) { ordersSchemaReady = null; throw e; }
 }
 function newOrderCode() {
   const alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
@@ -360,7 +512,13 @@ function newOrderCode() {
 function orderSnapshotItem(p, qty) {
   const skuMatch = String(p.description || "").match(/Order ID:\s*([^.\n]+)/i);
   let image = String(p.image_data || "");
-  if (image.startsWith("data:") && image.length > 300000) image = "";
+  if (image.startsWith("chunk:") || (image.startsWith("data:") && image.length > 300000)) {
+    // Stream the main photo instead of snapshotting a chunk: ref or a
+    // huge base64 blob into the permanent order record.
+    const media = parseMedia(p);
+    const idx = media.findIndex(m => m.type === "image");
+    image = idx >= 0 ? mediaStreamUrl(p.id, idx, media[idx].src) : "";
+  }
   return { id:p.id, name:p.name, sku: skuMatch ? skuMatch[1].trim() : ("A1-" + p.id),
     category:p.category, section:(p.section === "decoration" ? "decoration" : "product"),
     price:Number(p.price || 0), qty, image_data:image };
@@ -369,11 +527,12 @@ function publicOrder(row) {
   let items = [];
   try { items = JSON.parse(row.items_json || "[]"); } catch (e) { items = []; }
   return { code:row.code, customer_name:row.customer_name, customer_mobile:row.customer_mobile,
+    customer_address:row.customer_address || "", customer_message:row.customer_message || "",
     items, total:Number(row.total || 0), status:row.status, created_at:row.created_at };
 }
 
 async function handleApi(request, env, url) {
-  const path = url.pathname;
+  const path = url.pathname.length > 1 ? url.pathname.replace(/\/+$/, "") : url.pathname;
   if (request.method === "OPTIONS") return json({ ok:true });
   if (path === "/api/health" && request.method === "GET") {
     const row = await env.DB.prepare("SELECT COUNT(*) AS products FROM products WHERE status='active'").first();
@@ -414,7 +573,7 @@ async function handleApi(request, env, url) {
     const binds = [];
     if (section) { sql += " AND COALESCE(section,'product')=?"; binds.push(section); }
     if (category && category !== "All") { sql += " AND category=?"; binds.push(category); }
-    if (q) { sql += " AND (name LIKE ? OR category LIKE ? OR description LIKE ?)"; const like = `%${q}%`; binds.push(like,like,like); }
+    if (q) { sql += " AND (name LIKE ? ESCAPE '\\' OR category LIKE ? ESCAPE '\\' OR description LIKE ? ESCAPE '\\')"; const like = "%" + q.replace(/[\\%_]/g, "\\$&") + "%"; binds.push(like,like,like); }
     sql += " ORDER BY category ASC, name ASC LIMIT 500";
     const { results } = await env.DB.prepare(sql).bind(...binds).all();
     return json({ ok:true, products: results.map(r => productListRow(r)) }, 200, 60);
@@ -437,6 +596,9 @@ async function handleApi(request, env, url) {
     if (name.length < 2) return json({ok:false,error:"Please enter your name"},400);
     if (!validMobile(mobile)) return json({ok:false,error:"Enter a valid 10-digit mobile number"},400);
     if (password.length < 6 || password.length > 128) return json({ok:false,error:"Password must be at least 6 characters"},400);
+    const signupIp = request.headers.get("cf-connecting-ip") || "unknown";
+    if (!(await checkRate(env, await sha256Hex("signup:" + signupIp), 20, 900)))
+      return json({ok:false,error:"Too many sign-up attempts. Try again after 15 minutes."},429);
     const existing = await env.DB.prepare("SELECT id FROM users WHERE mobile=?").bind(mobile).first();
     if (existing) return json({ok:false,code:"ACCOUNT_EXISTS",error:"This mobile number is already registered. Please login."},409);
     const { hash, salt } = await hashPassword(password);
@@ -480,6 +642,7 @@ async function handleApi(request, env, url) {
     if (!user) return json({ok:false,error:"Not logged in"},401);
     if (user.role === "admin") return json({ok:false,error:"Admin accounts cannot be deleted from the storefront."},403);
     const body = await readJson(request); if (!body) return json({ok:false,error:"Invalid request"},400);
+    if (!(await checkRate(env, "pwcheck:" + user.id, 12, 900))) return json({ok:false,error:"Too many attempts. Try again after 15 minutes."},429);
     const password = String(body.password ?? "");
     const full = await env.DB.prepare("SELECT * FROM users WHERE id=?").bind(user.id).first();
     const { hash } = await hashPassword(password, full.password_salt);
@@ -505,6 +668,7 @@ async function handleApi(request, env, url) {
     if (!user) return json({ok:false,error:"Not logged in"},401);
     if (Number(user.is_developer || 0) === 1) return json({ok:false,code:"DEVELOPER_PASSWORD_LOCKED",error:"The developer password cannot be changed from the admin panel."},403);
     const body = await readJson(request); if (!body) return json({ok:false,error:"Invalid request"},400);
+    if (!(await checkRate(env, "pwcheck:" + user.id, 12, 900))) return json({ok:false,error:"Too many attempts. Try again after 15 minutes."},429);
     const current = String(body.current_password ?? "");
     const next = String(body.new_password ?? "");
     if (next.length < 6 || next.length > 128) return json({ok:false,error:"New password must be at least 6 characters"},400);
@@ -523,6 +687,7 @@ async function handleApi(request, env, url) {
     const user = await currentUser(request, env);
     if (!user) return json({ok:false,error:"Please sign in to place your order."},401);
     const body = await readJson(request); if (!body) return json({ok:false,error:"Invalid request"},400);
+    if (!(await checkRate(env, "order:" + user.id, 30, 900))) return json({ok:false,error:"Too many orders in a short time. Please wait a few minutes and try again."},429);
     const rawItems = Array.isArray(body.items) ? body.items : [];
     if (!rawItems.length || rawItems.length > 50) return json({ok:false,error:"Your cart is empty."},400);
     const wanted = new Map();
@@ -547,18 +712,21 @@ async function handleApi(request, env, url) {
       total += snap.price * qty;
     }
     items.sort((a,b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+    const details = orderDetailsFrom(body);
     await ensureOrdersSchema(env);
     let code = null;
     for (let attempt = 0; attempt < 5 && !code; attempt++) {
       const candidate = newOrderCode();
       try {
-        await env.DB.prepare(`INSERT INTO orders(code,user_id,customer_name,customer_mobile,items_json,total)
-          VALUES(?,?,?,?,?,?)`).bind(candidate, user.id, cleanText(user.name,80),
-          normalizeMobile(user.mobile), JSON.stringify(items), total).run();
+        await env.DB.prepare(`INSERT INTO orders(code,user_id,customer_name,customer_mobile,customer_address,customer_message,items_json,total)
+          VALUES(?,?,?,?,?,?,?,?)`).bind(candidate, user.id, cleanText(user.name,80),
+          normalizeMobile(user.mobile), details.address, details.message,
+          JSON.stringify(items), total).run();
         code = candidate;
       } catch (e) { if (attempt === 4) throw e; }
     }
-    return json({ ok:true, code, order_url:"https://aonegiftsanddecor.pages.dev/order?code=" + code, total, items }, 201);
+    return json({ ok:true, code, order_url:"https://aonegiftsanddecor.pages.dev/order?code=" + code, total, items,
+      customer_address:details.address, customer_message:details.message }, 201);
   }
   const orderMatch = path.match(/^\/api\/orders\/([A-Za-z0-9-]{6,40})$/);
   if (orderMatch && request.method === "GET") {
@@ -567,6 +735,25 @@ async function handleApi(request, env, url) {
     const row = await env.DB.prepare("SELECT * FROM orders WHERE code=?").bind(code).first();
     if (!row) return json({ok:false,error:"Order not found"},404);
     return json({ ok:true, order: publicOrder(row) });
+  }
+  // Checkout edits address/message after the order link is prepared:
+  // update the SAME order (owner only) so the link never goes stale
+  // and no duplicate orders pile up in admin.
+  if (orderMatch && request.method === "PATCH") {
+    const user = await currentUser(request, env);
+    if (!user) return json({ok:false,error:"Please sign in to update your order."},401);
+    const body = await readJson(request); if (!body) return json({ok:false,error:"Invalid request"},400);
+    if (!(await checkRate(env, "order-update:" + user.id, 60, 900))) return json({ok:false,error:"Too many updates. Please wait a few minutes and try again."},429);
+    await ensureOrdersSchema(env);
+    const code = orderMatch[1].toUpperCase();
+    const row = await env.DB.prepare("SELECT * FROM orders WHERE code=?").bind(code).first();
+    if (!row) return json({ok:false,error:"Order not found"},404);
+    if (Number(row.user_id) !== Number(user.id) && user.role !== "admin")
+      return json({ok:false,error:"This order belongs to another account."},403);
+    const details = orderDetailsFrom(body);
+    await env.DB.prepare("UPDATE orders SET customer_address=?,customer_message=? WHERE code=?")
+      .bind(details.address, details.message, code).run();
+    return json({ ok:true, code, customer_address:details.address, customer_message:details.message });
   }
 
   if (path.startsWith("/api/admin/")) {
@@ -627,7 +814,8 @@ async function handleApi(request, env, url) {
     const adminOrderDelete = path.match(/^\/api\/admin\/orders\/([A-Za-z0-9-]{6,40})$/);
     if (adminOrderDelete && request.method === "DELETE") {
       await ensureOrdersSchema(env);
-      await env.DB.prepare("DELETE FROM orders WHERE code=?").bind(adminOrderDelete[1]).run();
+      const del = await env.DB.prepare("DELETE FROM orders WHERE code=?").bind(adminOrderDelete[1].toUpperCase()).run();
+      if (!del.meta || del.meta.changes === 0) return json({ok:false,error:"Order not found"},404);
       return json({ ok:true });
     }
     if (path === "/api/admin/customers" && request.method === "GET") {
@@ -662,7 +850,9 @@ async function handleApi(request, env, url) {
     }
     const productMatch = path.match(/^\/api\/admin\/products\/(\d+)$/);
     if ((path === "/api/admin/products" && request.method === "POST") || (productMatch && request.method === "PUT")) {
-      const body = await readJson(request); if (!body) return json({ok:false,error:"Invalid request"},400);
+      const declaredLen = Number(request.headers.get("content-length") || 0);
+      if (declaredLen > 16000000) return json({ok:false,code:"PAYLOAD_TOO_LARGE",error:"Upload is too large (" + (declaredLen/1048576).toFixed(1) + " MB). Remove one photo/video or use a shorter video, then save again."},413);
+      const body = await readJson(request, 16000000); if (!body) return json({ok:false,code:"BAD_JSON",error:"The save request could not be read (it may have been cut off while uploading). Your product was not saved - please tap Save again."},400);
       const name = cleanText(body.name, 120);
       const category = cleanText(body.category, 60);
       const description = cleanText(body.description, 1200);
@@ -679,8 +869,27 @@ async function handleApi(request, env, url) {
       if (!section) section = "product";
       await ensureMediaSchema(env);
       let media = Array.isArray(body.media) ? body.media.slice(0, 10) : [];
+      const videoThumb = (media.find(m => m && m.type === "video" && typeof m.thumb === "string" && m.thumb.startsWith("data:image/")) || {}).thumb || "";
       media = media.filter(m => m && typeof m.src === "string" && m.src && (m.type === "image" || m.type === "video"))
         .map(m => ({ type:m.type, src:String(m.src) }));
+      if (videoThumb && !media.some(m => m.type === "image")) {
+        media.unshift({ type:"image", src:videoThumb });
+        if (media.length > 10) media.length = 10;
+      }
+      // Editor sends back the streaming URL for an unchanged video:
+      // resolve it to the stored (chunked) media instead of rejecting it.
+      let previousMedia = [];
+      if (productMatch) {
+        const cur = await env.DB.prepare("SELECT media_json,image_data FROM products WHERE id=?").bind(Number(productMatch[1])).first();
+        if (!cur) return json({ok:false,error:"Product not found"},404);
+        const curMedia = cur ? parseMedia(cur) : [];
+        previousMedia = curMedia;
+        media = media.map(m => {
+          const mm = m.src.match(/^\/api\/products\/(\d+)\/media\/(\d+)(\?.*)?$/);
+          if (mm && Number(mm[1]) === Number(productMatch[1]) && curMedia[Number(mm[2])]) return curMedia[Number(mm[2])];
+          return m;
+        });
+      }
       if (!media.length && body.image_data) media = [{ type:"image", src:String(body.image_data) }];
       const image = (media.find(m => m.type === "image") || {}).src || "";
       if (name.length < 2) return json({ok:false,error:"Product name is required"},400);
@@ -692,14 +901,46 @@ async function handleApi(request, env, url) {
       for (const m of media) {
         mediaTotal += m.src.length;
         if (m.type === "image") {
-          if (!(/^(data:image\/(jpeg|jpg|png|webp|svg\+xml);base64,[A-Za-z0-9+/=]+|\/products\/[A-Za-z0-9._\/-]+\.(jpg|jpeg|png|webp)|https:\/\/[A-Za-z0-9._~:\/?#\[\]@!$&'()*+,;=%-]+)$/.test(m.src))) return json({ok:false,error:"Only JPG, PNG or WebP product images are allowed"},400);
+          if (!(/^(data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/]+={0,2}|\/products\/[A-Za-z0-9._\/-]+\.(jpg|jpeg|png|webp)|\/api\/products\/\d+\/media\/\d+(\?[^\s]*)?|chunk:[A-Za-z0-9_-]+:image\/(jpeg|png|webp)(:\d+)?|https:\/\/[A-Za-z0-9._~:\/?#\[\]@!$&'()*+,;=%-]+)$/.test(m.src))) return json({ok:false,error:"Only JPG, PNG or WebP product images are allowed"},400);
           if (m.src.length > 850000) return json({ok:false,error:"A photo is too large after compression. Please choose a smaller photo."},413);
         } else {
-          if (!(/^(data:video\/(mp4|webm|quicktime);base64,[A-Za-z0-9+/=]+|https:\/\/[A-Za-z0-9._~:\/?#\[\]@!$&'()*+,;=%-]+\.(mp4|webm|mov)(\?[^\s]*)?)$/i.test(m.src))) return json({ok:false,error:"Only MP4, WebM or MOV product videos are allowed"},400);
+          if (!(/^(data:video\/(mp4|webm|quicktime);base64,[A-Za-z0-9+/]+={0,2}|chunk:[A-Za-z0-9_-]+:video\/(mp4|webm|quicktime)(:\d+)?|https:\/\/[A-Za-z0-9._~:\/?#\[\]@!$&'()*+,;=%-]+\.(mp4|webm|mov)(\?[^\s]*)?)$/i.test(m.src))) return json({ok:false,error:"Only MP4, WebM or MOV product videos are allowed"},400);
           if (m.src.length > 8500000) return json({ok:false,error:"Video is too large after compression. Videos up to any size are accepted in the admin and compressed automatically - please add it again from the admin, or use a shorter video."},413);
         }
       }
-      if (mediaTotal > 14000000) return json({ok:false,error:"Photos and videos together are too large. Remove one item or use a shorter video."},413);
+      if (mediaTotal > 14000000) return json({ok:false,code:"PAYLOAD_TOO_LARGE",error:"Photos and videos together are too large (" + (mediaTotal/1048576).toFixed(1) + " MB after compression). Remove one item or use a shorter video."},413);
+      // Idempotent create: claim the key BEFORE storing chunks/inserting,
+      // so a concurrent retry (client timed out, server still saving)
+      // cannot also insert a duplicate product. In-flight claim -> 503,
+      // which clients retry with the same key; a claim older than
+      // 10 minutes is treated as crashed and reclaimed.
+      const idemKey = cleanText(body.client_request_id, 80);
+      let idemClaimed = false;
+      if (request.method === "POST" && idemKey) {
+        for (let claimTry = 0; claimTry < 2 && !idemClaimed; claimTry++) {
+          const claim = await env.DB.prepare("INSERT OR IGNORE INTO idempotency_keys(key,product_id) VALUES(?,NULL)").bind(idemKey).run();
+          if (claim.meta && claim.meta.changes) { idemClaimed = true; break; }
+          const seen = await env.DB.prepare("SELECT product_id,created_at FROM idempotency_keys WHERE key=?").bind(idemKey).first();
+          if (seen && seen.product_id) {
+            const existing = await env.DB.prepare("SELECT * FROM products WHERE id=?").bind(seen.product_id).first();
+            if (existing) return json({ok:true,product:productRow(existing,true),duplicate:true},200);
+            await env.DB.prepare("DELETE FROM idempotency_keys WHERE key=?").bind(idemKey).run();
+            continue; // product was deleted since; reclaim and create fresh
+          }
+          const claimedAt = seen ? Date.parse(String(seen.created_at || "").replace(" ", "T") + "Z") : 0;
+          if (claimedAt && Date.now() - claimedAt > 600000) {
+            await env.DB.prepare("DELETE FROM idempotency_keys WHERE key=? AND product_id IS NULL").bind(idemKey).run();
+            continue;
+          }
+          return json({ok:false,code:"SAVE_IN_PROGRESS",error:"This save is already being processed. Please wait a moment and check the product list - do not save again."},503);
+        }
+        if (!idemClaimed) return json({ok:false,code:"SAVE_IN_PROGRESS",error:"This save is already being processed. Please wait a moment and check the product list - do not save again."},503);
+      }
+      const previousChunkIds = chunkIdsOf(previousMedia);
+      let savedProductId = 0, newChunkIds = new Set();
+      try {
+      media = await chunkStoreMedia(env, media);
+      newChunkIds = chunkIdsOf(media);
       const mediaJson = JSON.stringify(media);
       await ensureFolderSchema(env);
       await env.DB.prepare(`INSERT INTO categories(name,sort_order,section) VALUES(?,99,?)
@@ -711,12 +952,39 @@ async function handleApi(request, env, url) {
       } else {
         row = await env.DB.prepare(`UPDATE products SET name=?,category=?,price=?,mrp=?,stock=?,status=?,section=?,description=?,image_data=?,media_json=?,is_sample=0,updated_at=datetime('now')
           WHERE id=? RETURNING *`).bind(name,category,price,mrp,stock,status,section,description,image,mediaJson,Number(productMatch[1])).first();
-        if (!row) return json({ok:false,error:"Product not found"},404);
+        if (!row) { await deleteChunks(env, [...newChunkIds].filter(id => !previousChunkIds.has(id))); return json({ok:false,error:"Product not found"},404); }
+      }
+      if (row) savedProductId = row.id;
+      // image_data must stay loadable by every client: a chunk: ref or a
+      // near-850KB base64 photo breaks/heavies list, folder, cart and
+      // order views, so point it at the streaming endpoint instead.
+      const mainIdx = media.findIndex(m => m.type === "image");
+      if (row && mainIdx >= 0 && (media[mainIdx].src.startsWith("chunk:") ||
+          (media[mainIdx].src.startsWith("data:") && media[mainIdx].src.length > 300000))) {
+        const streamUrl = mediaStreamUrl(row.id, mainIdx, media[mainIdx].src);
+        await env.DB.prepare("UPDATE products SET image_data=? WHERE id=?").bind(streamUrl, row.id).run();
+        row.image_data = streamUrl;
+      }
+      // Drop chunks this save replaced, so retries/edits do not bloat D1.
+      await deleteChunks(env, [...previousChunkIds].filter(id => !newChunkIds.has(id)));
+      if (request.method === "POST" && idemKey && row) {
+        try { await env.DB.prepare("UPDATE idempotency_keys SET product_id=? WHERE key=?").bind(row.id,idemKey).run(); } catch(e) {}
       }
       return json({ok:true,product:productRow(row,true)}, request.method === "POST" ? 201 : 200);
+      } catch (e) {
+        // Roll back the claim + orphan chunks only if nothing was saved;
+        // after a successful insert the chunks/key belong to the product.
+        if (!savedProductId) {
+          await deleteChunks(env, [...newChunkIds].filter(id => !previousChunkIds.has(id)));
+          if (idemClaimed) { try { await env.DB.prepare("DELETE FROM idempotency_keys WHERE key=? AND product_id IS NULL").bind(idemKey).run(); } catch (_) {} }
+        }
+        throw e;
+      }
     }
     if (productMatch && request.method === "DELETE") {
+      const doomed = await env.DB.prepare("SELECT media_json,image_data FROM products WHERE id=?").bind(Number(productMatch[1])).first();
       const result = await env.DB.prepare("DELETE FROM products WHERE id=?").bind(Number(productMatch[1])).run();
+      if (doomed && result.meta && result.meta.changes) await deleteChunks(env, [...chunkIdsOf(parseMedia(doomed))]);
       if (!result.meta || result.meta.changes === 0) return json({ok:false,error:"Product not found"},404);
       return json({ok:true,deleted:true});
     }
@@ -728,7 +996,9 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     try {
-      if (url.pathname.startsWith("/api/")) return await handleApi(request, env, url);
+      if (url.pathname === "/api" || url.pathname.startsWith("/api/")) {
+        return applyCors(request, await handleApi(request, env, url), url.pathname.replace(/\/+$/, ""));
+      }
       if (url.pathname === "/admin" || url.pathname === "/admin/") return html(ADMIN_HTML);
       if (url.pathname === "/" || url.pathname === "/index.html") return html(STORE_HTML);
       if (url.pathname === "/favicon.svg") {
@@ -737,7 +1007,9 @@ export default {
       return new Response("Not found", {status:404,headers:{"content-type":"text/plain"}});
     } catch (err) {
       console.error(err);
-      if (url.pathname.startsWith("/api/")) return json({ok:false,error:"Server error. Please try again."},500);
+      // Never echo raw DB/internal errors to clients; detail stays in logs.
+      if (url.pathname === "/api" || url.pathname.startsWith("/api/"))
+        return applyCors(request, json({ok:false,code:"SERVER_ERROR",error:"Something went wrong on the server. Please try again in a moment."},500), url.pathname);
       return new Response("Server error", {status:500});
     }
   }

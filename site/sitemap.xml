@@ -1,4 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!-- Only the homepage is a crawlable page: products open as #/product/<id>
+     hash routes on this single page, and admin/PDF/order are noindex.
+     Real per-product SEO would need server-rendered product pages. -->
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://aonegiftsanddecor.pages.dev/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>
+  <url>
+    <loc>https://aonegiftsanddecor.pages.dev/</loc>
+    <lastmod>2026-12-21</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>1.0</priority>
+  </url>
 </urlset>

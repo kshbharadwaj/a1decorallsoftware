@@ -5,8 +5,10 @@ admin panel, backend API, native Android admin app and Windows admin app.
 
 ## Structure
 
-- `site/` — Store website + web admin panel (HTML). `images.json` holds the
-  153 catalogue product photos as base64 text; `build.mjs` decodes them.
+- `site/` — Store website, web admin panel, catalogue PDF maker (`PDF.html`)
+  and order page (`order.html`). `images.json` holds the 153 catalogue
+  product photos as base64 text; `build.mjs` decodes them. `_headers`,
+  `robots.txt` and `sitemap.xml` ship with the site.
 - `build.mjs` — Cloudflare Pages build script. Build command: `node build.mjs`,
   output directory: `dist`.
 - `worker/` — Cloudflare Worker API (`worker-template.js`) + D1 database
@@ -27,4 +29,16 @@ admin panel, backend API, native Android admin app and Windows admin app.
   `a1-decoration-store-db` serve `/api/*` (products, sign-in, admin). The
   website talks to that API; product photos are served by Pages.
 
-Live store: https://a1decor.pages.dev/
+Checkout collects an optional delivery address and message for the store
+(saved on the order, shown in admin/APK and on the order page; edits after
+the order link is prepared PATCH the same order). The storefront has an
+English/हिंदी toggle (UI only, saved on the customer's device).
+
+Live store: https://aonegiftsanddecor.pages.dev/ (admin at `/admin`,
+catalogue PDF maker at `/PDF`). The old `a1decor.pages.dev` domain only
+redirects/transfers sign-in and must not be deleted — old order links
+depend on it.
+
+**Backup/restore:** see [`BACKUP.md`](BACKUP.md). The database (products,
+customers, orders, uploaded photos/videos) lives in Cloudflare D1 and is
+not in this repo.

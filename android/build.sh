@@ -11,7 +11,7 @@ BT="$SDK/build-tools/34.0.0"
 ANDROID_JAR="$SDK/platforms/android-34/android.jar"
 BUILD="$APP_DIR/build"
 OUT_DIR="$HOME/workspace/your_files/a1-decoration-admin"
-OUT_APK="$OUT_DIR/A1-Decoration-Admin.apk"
+OUT_APK="${OUT_APK:-$OUT_DIR/A1-Decoration-Admin.apk}"
 KEYSTORE="$APP_DIR/debug.keystore"
 
 export PATH="$JAVA_HOME/bin:$PATH"
