@@ -78,9 +78,27 @@ async function readJson(request) {
   try { return await request.json(); } catch { return null; }
 }
 function publicUser(u) { const isDeveloper = Number(u.is_developer || 0) === 1; return { id:u.id, name:u.name, username:u.username, mobile:u.mobile, role:u.role, is_developer:isDeveloper, account_type:isDeveloper ? "Developer" : (u.role === "admin" ? "Shop Admin" : "Customer"), created_at:u.created_at }; }
-function productRow(r, admin=false) {
+let mediaSchemaReady = null;
+async function ensureMediaSchema(env) {
+  if (!mediaSchemaReady) mediaSchemaReady = (async () => {
+    try { await env.DB.prepare("ALTER TABLE products ADD COLUMN media_json TEXT NOT NULL DEFAULT '[]'").run(); } catch (e) { /* already exists */ }
+  })();
+  return mediaSchemaReady;
+}
+function parseMedia(r) {
+  let media = [];
+  try { const v = JSON.parse(r.media_json || "[]"); if (Array.isArray(v)) media = v.filter(m => m && m.src && (m.type === "image" || m.type === "video")); } catch (e) {}
+  if (!media.length && r.image_data) media = [{ type:"image", src:r.image_data }];
+  return media;
+}
+function productRow(r, admin=false, full=false) {
   const skuMatch = String(r.description || "").match(/Order ID:\s*([^.\n]+)/i);
-  const p = { id:r.id, sku: skuMatch ? skuMatch[1].trim() : "", name:r.name, category:r.category, section:(r.section === "decoration" ? "decoration" : "product"), price:r.price, mrp:r.mrp, stock:r.stock, status:r.status, description:r.description, image_data:r.image_data, is_sample:!!r.is_sample, created_at:r.created_at, updated_at:r.updated_at };
+  const allMedia = parseMedia(r);
+  const firstImage = (allMedia.find(m => m.type === "image") || {}).src || r.image_data || "";
+  // List responses stay light: video data is only sent on the single-product
+  // detail endpoint (and to admin), never for every card in a 500-item list.
+  const media = (admin || full) ? allMedia : allMedia.map(m => m.type === "video" ? { type:"video", src:"" } : m);
+  const p = { id:r.id, sku: skuMatch ? skuMatch[1].trim() : "", name:r.name, category:r.category, section:(r.section === "decoration" ? "decoration" : "product"), price:r.price, mrp:r.mrp, stock:r.stock, status:r.status, description:r.description, image_data:firstImage, media, media_count:allMedia.length, has_video:allMedia.some(m=>m.type==="video"), is_sample:!!r.is_sample, created_at:r.created_at, updated_at:r.updated_at };
   if (!admin && p.image_data && p.image_data.length > 900000) p.image_data = "";
   return p;
 }
@@ -243,7 +261,15 @@ async function handleApi(request, env, url) {
     const results = section ? all.filter(c => c.section === section && c.product_count > 0) : all;
     return json({ ok:true, section: section || "all", categories: results });
   }
+  const publicProductMatch = path.match(/^\/api\/products\/(\d+)$/);
+  if (publicProductMatch && request.method === "GET") {
+    await ensureMediaSchema(env);
+    const row = await env.DB.prepare("SELECT * FROM products WHERE id=? AND status='active'").bind(Number(publicProductMatch[1])).first();
+    if (!row) return json({ok:false,error:"Product not found"},404);
+    return json({ok:true,product:productRow(row,false,true)});
+  }
   if (path === "/api/products" && request.method === "GET") {
+    await ensureMediaSchema(env);
     const q = cleanText(url.searchParams.get("search") || "", 80);
     const category = cleanText(url.searchParams.get("category") || "", 60);
     const sectionParam = cleanText(url.searchParams.get("section") || "", 20).toLowerCase();
@@ -421,6 +447,7 @@ async function handleApi(request, env, url) {
       return json({ok:true,stats:row,admin:publicUser(admin)});
     }
     if (path === "/api/admin/products" && request.method === "GET") {
+      await ensureMediaSchema(env);
       const { results } = await env.DB.prepare("SELECT * FROM products ORDER BY id DESC LIMIT 500").all();
       return json({ok:true,products:results.map(r=>productRow(r,true))});
     }
@@ -514,24 +541,40 @@ async function handleApi(request, env, url) {
         section = existing && existing.section === "decoration" ? "decoration" : "product";
       }
       if (!section) section = "product";
-      const image = String(body.image_data ?? "");
+      await ensureMediaSchema(env);
+      let media = Array.isArray(body.media) ? body.media.slice(0, 10) : [];
+      media = media.filter(m => m && typeof m.src === "string" && m.src && (m.type === "image" || m.type === "video"))
+        .map(m => ({ type:m.type, src:String(m.src) }));
+      if (!media.length && body.image_data) media = [{ type:"image", src:String(body.image_data) }];
+      const image = (media.find(m => m.type === "image") || {}).src || "";
       if (name.length < 2) return json({ok:false,error:"Product name is required"},400);
       if (!category) return json({ok:false,error:"Category is required"},400);
       if (!Number.isFinite(price) || price < 0 || price > 10000000) return json({ok:false,error:"Enter a valid price"},400);
       if (!Number.isFinite(mrp) || mrp < 0 || mrp > 10000000) return json({ok:false,error:"Enter a valid MRP"},400);
       if (!Number.isFinite(stock) || stock < 0 || stock > 1000000) return json({ok:false,error:"Enter valid stock"},400);
-      if (image && !(/^(data:image\/(jpeg|jpg|png|webp|svg\+xml);base64,[A-Za-z0-9+/=]+|\/products\/[A-Za-z0-9._\/-]+\.(jpg|jpeg|png|webp)|https:\/\/[A-Za-z0-9._~:\/?#\[\]@!$&'()*+,;=%-]+)$/.test(image))) return json({ok:false,error:"Only JPG, PNG or WebP product images are allowed"},400);
-      if (image.length > 850000) return json({ok:false,error:"Image is too large after compression. Please choose a smaller photo."},413);
+      let mediaTotal = 0;
+      for (const m of media) {
+        mediaTotal += m.src.length;
+        if (m.type === "image") {
+          if (!(/^(data:image\/(jpeg|jpg|png|webp|svg\+xml);base64,[A-Za-z0-9+/=]+|\/products\/[A-Za-z0-9._\/-]+\.(jpg|jpeg|png|webp)|https:\/\/[A-Za-z0-9._~:\/?#\[\]@!$&'()*+,;=%-]+)$/.test(m.src))) return json({ok:false,error:"Only JPG, PNG or WebP product images are allowed"},400);
+          if (m.src.length > 850000) return json({ok:false,error:"A photo is too large after compression. Please choose a smaller photo."},413);
+        } else {
+          if (!(/^(data:video\/(mp4|webm|quicktime);base64,[A-Za-z0-9+/=]+|https:\/\/[A-Za-z0-9._~:\/?#\[\]@!$&'()*+,;=%-]+\.(mp4|webm|mov)(\?[^\s]*)?)$/i.test(m.src))) return json({ok:false,error:"Only MP4, WebM or MOV product videos are allowed"},400);
+          if (m.src.length > 8500000) return json({ok:false,error:"Video is too large after compression. Videos up to 100 MB are accepted in the admin and compressed automatically - please add it again from the admin, or use a shorter video."},413);
+        }
+      }
+      if (mediaTotal > 14000000) return json({ok:false,error:"Photos and videos together are too large. Remove one item or use a shorter video."},413);
+      const mediaJson = JSON.stringify(media);
       await ensureFolderSchema(env);
       await env.DB.prepare(`INSERT INTO categories(name,sort_order,section) VALUES(?,99,?)
         ON CONFLICT(name) DO UPDATE SET section=excluded.section`).bind(category, section).run();
       let row;
       if (request.method === "POST") {
-        row = await env.DB.prepare(`INSERT INTO products(name,category,price,mrp,stock,status,section,description,image_data,is_sample)
-          VALUES(?,?,?,?,?,?,?,?,?,0) RETURNING *`).bind(name,category,price,mrp,stock,status,section,description,image).first();
+        row = await env.DB.prepare(`INSERT INTO products(name,category,price,mrp,stock,status,section,description,image_data,media_json,is_sample)
+          VALUES(?,?,?,?,?,?,?,?,?,?,0) RETURNING *`).bind(name,category,price,mrp,stock,status,section,description,image,mediaJson).first();
       } else {
-        row = await env.DB.prepare(`UPDATE products SET name=?,category=?,price=?,mrp=?,stock=?,status=?,section=?,description=?,image_data=?,is_sample=0,updated_at=datetime('now')
-          WHERE id=? RETURNING *`).bind(name,category,price,mrp,stock,status,section,description,image,Number(productMatch[1])).first();
+        row = await env.DB.prepare(`UPDATE products SET name=?,category=?,price=?,mrp=?,stock=?,status=?,section=?,description=?,image_data=?,media_json=?,is_sample=0,updated_at=datetime('now')
+          WHERE id=? RETURNING *`).bind(name,category,price,mrp,stock,status,section,description,image,mediaJson,Number(productMatch[1])).first();
         if (!row) return json({ok:false,error:"Product not found"},404);
       }
       return json({ok:true,product:productRow(row,true)}, request.method === "POST" ? 201 : 200);

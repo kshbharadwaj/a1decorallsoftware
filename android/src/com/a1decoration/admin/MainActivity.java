@@ -50,6 +50,11 @@ import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -84,7 +89,9 @@ import java.util.concurrent.Executors;
 
 /**
  * A1 Gifts & Decor v4.2 - fully native Android app.
- * No WebView anywhere: every screen is native views + Canvas-drawn icons,
+ * Native screens + Canvas-drawn icons; the product editor can open the
+ * live web admin in a WebView (same as laptop EXE) so 100 MB video
+ * auto-compression works identically on every device.
  * talking to the Cloudflare Worker API over HttpURLConnection.
  * Premium animated UI: splash, sliding transitions, animated nav pill,
  * staggered cards, shimmer loading, counters, success checkmark.
@@ -94,9 +101,10 @@ public class MainActivity extends Activity {
     private static final String API_BASE = "https://a1-decoration-store.bharadwajrudraksh22-f35.workers.dev";
     private static final String IMAGE_BASE = "https://aonegiftsanddecor.pages.dev";
     private static final int REQ_PICK_PHOTO = 41;
+    private static final int REQ_WEB_FILE = 42;
     // Embedded app version: keep in sync with AndroidManifest.xml.
-    private static final String APP_VERSION = "6.1";
-    private static final int APP_VERSION_CODE = 51;
+    private static final String APP_VERSION = "8.0";
+    private static final int APP_VERSION_CODE = 80;
     // The GitHub release tag stays "v4.0"; the release NAME carries the
     // real version, e.g. "A1 Gifts & Decor v5.8".
     private static final String UPDATE_API_URL =
@@ -152,6 +160,7 @@ public class MainActivity extends Activity {
     private final List<JSONObject> categories = new ArrayList<>();
     private final List<JSONObject> customers = new ArrayList<>();
     private final List<JSONObject> monthlyLogins = new ArrayList<>();
+    private final List<JSONObject> orders = new ArrayList<>();
     private String monthlyLoginPeriod = "this"; // this | previous
     private JSONObject stats;
     private String currentTab = "dashboard";
@@ -182,6 +191,14 @@ public class MainActivity extends Activity {
     private long lastDashboardBackAt = 0;
     private JSONObject editingProduct;
     private String editorImageData = "";
+    private JSONArray editorMedia = new JSONArray();
+    private TextView editorMediaInfo;
+    private EditText editorNameInput, editorOrderIdInput, editorDescInput;
+    private boolean monthlyPageOpen = false;
+    private WebView webEditor;
+    private boolean inWebEditor = false;
+    private ValueCallback<Uri[]> webFileCallback;
+    private boolean changePasswordOpen = false;
     private ImageView editorPreview;
     private FrameLayout root;
     private FrameLayout loadingOverlay;
@@ -1731,9 +1748,9 @@ public class MainActivity extends Activity {
     // ================= main shell =================
     private static final String[][] TABS = {
             {"dashboard", "Dashboard"}, {"folders", "Folders"}, {"products", "Products"},
-            {"customers", "Customers"}, {"settings", "Settings"}};
+            {"customers", "Customers"}, {"orders", "Orders"}, {"settings", "Settings"}};
     private static final int[] TAB_ICONS = {
-            IconView.DASHBOARD, IconView.FOLDER, IconView.BOX, IconView.USERS, IconView.GEAR};
+            IconView.DASHBOARD, IconView.FOLDER, IconView.BOX, IconView.USERS, IconView.BOX, IconView.GEAR};
 
     private int tabIndex(String tab) {
         for (int i = 0; i < TABS.length; i++) if (TABS[i][0].equals(tab)) return i;
@@ -2029,6 +2046,7 @@ public class MainActivity extends Activity {
         else if ("folders".equals(currentTab)) renderFolders();
         else if ("products".equals(currentTab)) renderProducts();
         else if ("customers".equals(currentTab)) renderCustomers();
+        else if ("orders".equals(currentTab)) renderOrders();
         else renderSettings();
         entranceMotionArmed = false;
         if (playEntrance) stagger(contentBox, 40);
@@ -2184,6 +2202,19 @@ public class MainActivity extends Activity {
                 // no error toast for this optional section.
                 if (c == 401) { done.onError(m, c); return; }
                 monthlyLogins.clear();
+                done.onOk(new JSONObject());
+            }
+        });
+        api("GET", "/api/admin/orders", null, new ApiCallback() {
+            @Override public void onOk(JSONObject json) {
+                orders.clear();
+                JSONArray arr = json.optJSONArray("orders");
+                if (arr != null) for (int i = 0; i < arr.length(); i++) orders.add(arr.optJSONObject(i));
+                done.onOk(json);
+            }
+            @Override public void onError(String m, int c) {
+                if (c == 401) { done.onError(m, c); return; }
+                orders.clear();
                 done.onOk(new JSONObject());
             }
         });
@@ -2956,6 +2987,32 @@ public class MainActivity extends Activity {
         });
         contentBox.addView(add, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 0, 14));
+        final String draftJson = prefs.getString("product_draft", "");
+        if (!draftJson.isEmpty()) {
+            LinearLayout draftRow = row();
+            Button resumeDraft = softButton("Continue Product Draft");
+            resumeDraft.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { resumeProductDraft(); }
+            });
+            LinearLayout.LayoutParams rp = lp(0, ViewGroup.LayoutParams.WRAP_CONTENT);
+            rp.weight = 1;
+            draftRow.addView(resumeDraft, rp);
+            Button deleteDraft = softButton("Delete Draft");
+            deleteDraft.setTextColor(cRed);
+            deleteDraft.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    prefs.edit().remove("product_draft").apply();
+                    toast("Draft deleted.");
+                    renderTab(false);
+                }
+            });
+            LinearLayout.LayoutParams delP = lp(0, ViewGroup.LayoutParams.WRAP_CONTENT);
+            delP.weight = 1;
+            delP.setMargins(dp(10), 0, 0, 0);
+            draftRow.addView(deleteDraft, delP);
+            contentBox.addView(draftRow, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 0, 14));
+        }
 
         final LinearLayout listBox = column();
         contentBox.addView(listBox, lp(ViewGroup.LayoutParams.MATCH_PARENT,
@@ -3131,6 +3188,94 @@ public class MainActivity extends Activity {
         }
     }
 
+
+    // ================= orders =================
+    private void renderOrders() {
+        contentBox.addView(heading("Orders"));
+        contentBox.addView(subHeading(orders.size() + " website orders, newest first."));
+        if (orders.isEmpty()) {
+            contentBox.addView(emptyCard("No website orders yet. When a customer places an order from the website, it will appear here."));
+            return;
+        }
+        for (final JSONObject o : orders) {
+            if (o == null) continue;
+            LinearLayout card = column();
+            card.setBackground(cardBg());
+            elevate(card, 3);
+            card.setPadding(dp(18), dp(14), dp(18), dp(16));
+            card.addView(text(o.optString("customer_name", "Customer"), 17, cText, true));
+            card.addView(text(o.optString("code", "") + "  -  " + o.optString("created_at", ""), 12, cMuted, false));
+            JSONArray items = o.optJSONArray("items");
+            if (items != null) {
+                for (int i = 0; i < items.length(); i++) {
+                    JSONObject it = items.optJSONObject(i);
+                    if (it == null) continue;
+                    LinearLayout rowItem = row();
+                    rowItem.setPadding(0, dp(8), 0, 0);
+                    ImageView thumb = new ImageView(this);
+                    thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                    thumb.setBackground(rounded(cSoft, 14));
+                    squircleClip(thumb, 14);
+                    loadImage(thumb, it.optString("image_data", ""));
+                    rowItem.addView(thumb, lp(dp(52), dp(52)));
+                    LinearLayout info = column();
+                    info.setPadding(dp(12), 0, 0, 0);
+                    info.addView(text(it.optString("name", "Product"), 14, cText, true));
+                    info.addView(text("Order ID: " + it.optString("sku", "") + "  -  Qty " + it.optInt("qty", 1), 12, cMuted, false));
+                    rowItem.addView(info);
+                    card.addView(rowItem);
+                }
+            }
+            card.addView(text("Total: " + money(o.optInt("total", 0)), 16, cPrimaryDark, true),
+                    lpMargins(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0, 10, 0, 0));
+            final String mobile = o.optString("customer_mobile", "");
+            LinearLayout actions = row();
+            Button call = softButton("Call Customer");
+            call.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    try { startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:+91" + mobile))); }
+                    catch (Exception e) { toast("Calling is not available."); }
+                }
+            });
+            LinearLayout.LayoutParams ap = lp(0, ViewGroup.LayoutParams.WRAP_CONTENT); ap.weight = 1;
+            actions.addView(call, ap);
+            Button wa = softButton("WhatsApp");
+            wa.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/91" + mobile))); }
+                    catch (Exception e) { toast("WhatsApp is not available."); }
+                }
+            });
+            LinearLayout.LayoutParams wp = lp(0, ViewGroup.LayoutParams.WRAP_CONTENT); wp.weight = 1; wp.setMargins(dp(10), 0, 0, 0);
+            actions.addView(wa, wp);
+            card.addView(actions, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 0, 12, 0, 0));
+            Button deleteOrder = softButton("Delete Order");
+            deleteOrder.setTextColor(cRed);
+            deleteOrder.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    confirmDialog("Delete order?", "Delete order " + o.optString("code", "") + "?", "Delete",
+                            new Runnable() {
+                                @Override public void run() {
+                                    api("DELETE", "/api/admin/orders/" + o.optString("code", ""), null, new ApiCallback() {
+                                        @Override public void onOk(JSONObject json) {
+                                            orders.remove(o);
+                                            toast("Order deleted.");
+                                            renderTab(false);
+                                        }
+                                        @Override public void onError(String m, int c) { toast(m); }
+                                    });
+                                }
+                            });
+                }
+            });
+            card.addView(deleteOrder, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 0, 10, 0, 0));
+            contentBox.addView(card, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 0, 14));
+        }
+    }
+
     // ================= customers =================
     // Customers = registered WEBSITE customers (same as web admin),
     // with name/mobile search and WhatsApp contact.
@@ -3138,7 +3283,24 @@ public class MainActivity extends Activity {
         contentBox.addView(heading("Customers"));
         contentBox.addView(subHeading(customers.size()
                 + " registered website customers."));
-        contentBox.addView(monthlyLoginsCard(), lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
+        if (monthlyPageOpen) {
+            Button backMonthly = softButton("<  Back to Customers");
+            backMonthly.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { monthlyPageOpen = false; renderTab(false); }
+            });
+            contentBox.addView(backMonthly, lpMargins(ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 0, 12));
+            contentBox.addView(monthlyLoginsCard(), lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 0, 14));
+            return;
+        }
+        Button monthlyBtn = primaryButton("Monthly Logins  >");
+        monthlyBtn.setTextSize(19);
+        monthlyBtn.setPadding(dp(20), dp(18), dp(20), dp(18));
+        monthlyBtn.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { monthlyPageOpen = true; renderTab(false); }
+        });
+        contentBox.addView(monthlyBtn, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 0, 14));
         LinearLayout searchRow = row();
         FrameLayout searchIconWrap = new FrameLayout(this);
@@ -3829,7 +3991,27 @@ public class MainActivity extends Activity {
         contentBox.addView(account, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 0, 14));
 
-        if (!isDeveloper()) {
+        Button changePasswordBtn = primaryButton("Change Password  >");
+        changePasswordBtn.setTextSize(17);
+        changePasswordBtn.setPadding(dp(20), dp(16), dp(20), dp(16));
+        changePasswordBtn.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                changePasswordOpen = !changePasswordOpen;
+                renderTab(false);
+            }
+        });
+        contentBox.addView(changePasswordBtn, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 0, 14));
+        if (changePasswordOpen && isDeveloper()) {
+            LinearLayout locked = column();
+            locked.setBackground(cardBg());
+            locked.setPadding(dp(20), dp(16), dp(20), dp(18));
+            locked.addView(label("Change Password"));
+            locked.addView(text("Developer password is locked for safety and cannot be changed from this panel. The Shop Owner can change the owner password from the owner account.", 14, cMuted, false));
+            contentBox.addView(locked, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 0, 14));
+        }
+        if (changePasswordOpen && !isDeveloper()) {
             LinearLayout security = column();
             security.setBackground(cardBg());
             elevate(security, 3);
@@ -4054,6 +4236,20 @@ public class MainActivity extends Activity {
         backOverlay = null;
         editingProduct = product;
         editorImageData = product != null ? product.optString("image_data", "") : "";
+        editorMedia = new JSONArray();
+        if (product != null) {
+            JSONArray existingMedia = product.optJSONArray("media");
+            if (existingMedia != null) {
+                for (int i = 0; i < existingMedia.length(); i++) {
+                    JSONObject m = existingMedia.optJSONObject(i);
+                    if (m != null && !m.optString("src", "").isEmpty()) editorMedia.put(m);
+                }
+            }
+            if (editorMedia.length() == 0 && !editorImageData.isEmpty()) {
+                try { editorMedia.put(new JSONObject().put("type", "image").put("src", editorImageData)); }
+                catch (Exception ignored) { }
+            }
+        }
         root.removeAllViews();
         FrameLayout shellWrap = new FrameLayout(this);
         shellWrap.setBackground(liveBaseGradient());
@@ -4067,7 +4263,7 @@ public class MainActivity extends Activity {
         header.setPadding(dp(16), dp(14), dp(16), dp(8));
         Button back = softButton("<  Back");
         back.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { showMain("products"); }
+            @Override public void onClick(View v) { leaveEditorWithDraftCheck(); }
         });
         header.addView(back, lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         TextView title = text(product == null ? "Add Product" : "Edit Product", 21, cText, true);
@@ -4121,16 +4317,17 @@ public class MainActivity extends Activity {
             }
         });
 
-        Button pick = softButton(editorImageData.isEmpty()
-                ? "Choose Product Photo" : "Change Product Photo");
+        Button pick = softButton("Add Photos & Videos");
         pick.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
-                intent.setType("image/*");
+                intent.setType("*/*");
+                intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/*", "video/*"});
+                intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
                 intent.addCategory(Intent.CATEGORY_OPENABLE);
                 try {
                     startActivityForResult(
-                            Intent.createChooser(intent, "Choose product photo"), REQ_PICK_PHOTO);
+                            Intent.createChooser(intent, "Choose photos and videos"), REQ_PICK_PHOTO);
                 } catch (Exception e) {
                     toast("No gallery app found on this phone.");
                 }
@@ -4138,15 +4335,42 @@ public class MainActivity extends Activity {
         });
         page.addView(pick, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 0, 12, 0, 0));
+        Button webEdit = primaryButton("Open Full Editor - Photos & Videos up to 100 MB");
+        webEdit.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                openWebEditor(product != null ? product.optInt("id", 0) : 0);
+            }
+        });
+        page.addView(webEdit, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 0, 10, 0, 0));
+        editorMediaInfo = text("", 13, cMuted, false);
+        editorMediaInfo.setPadding(dp(2), dp(8), 0, 0);
+        page.addView(editorMediaInfo);
+        Button removeLastMedia = softButton("Remove Last Photo/Video");
+        removeLastMedia.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                if (editorMedia.length() == 0) { toast("No photo or video added yet."); return; }
+                JSONArray kept = new JSONArray();
+                for (int i = 0; i < editorMedia.length() - 1; i++) kept.put(editorMedia.optJSONObject(i));
+                editorMedia = kept;
+                refreshEditorMediaPreview();
+                toast("Removed.");
+            }
+        });
+        page.addView(removeLastMedia, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 0, 8, 0, 0));
+        refreshEditorMediaPreview();
 
         page.addView(label("Product Name"));
         final EditText name = input("Product name", InputType.TYPE_CLASS_TEXT);
+        editorNameInput = name;
         name.setSingleLine(false);
         if (product != null) name.setText(product.optString("name", ""));
         page.addView(name, lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         page.addView(label("Order ID"));
         final EditText orderId = input("Example: OD-7650", InputType.TYPE_CLASS_TEXT);
+        editorOrderIdInput = orderId;
         orderId.setSingleLine(true);
         if (product != null) orderId.setText(product.optString("sku", ""));
         page.addView(orderId, lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -4307,6 +4531,7 @@ public class MainActivity extends Activity {
         page.addView(label("Description"));
         final EditText description = input("Product description",
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        editorDescInput = description;
         description.setSingleLine(false);
         description.setMinLines(3);
         description.setGravity(Gravity.TOP);
@@ -4341,6 +4566,7 @@ public class MainActivity extends Activity {
                     String desc = description.getText().toString().trim();
                     body.put("description", (oid.isEmpty() ? "" : "Order ID: " + oid + ". ") + desc);
                     body.put("image_data", editorImageData);
+                    body.put("media", editorMedia);
                 } catch (Exception ignored) { }
                 setLoading(true, "Saving product...");
                 String method = product == null ? "POST" : "PUT";
@@ -4421,23 +4647,218 @@ public class MainActivity extends Activity {
         // Sheet slide is the editor's single entrance; no page stagger.
     }
 
+
+    private void refreshEditorMediaPreview() {
+        String firstImage = "";
+        int photos = 0, videos = 0;
+        for (int i = 0; i < editorMedia.length(); i++) {
+            JSONObject m = editorMedia.optJSONObject(i);
+            if (m == null) continue;
+            if ("video".equals(m.optString("type", ""))) videos++;
+            else { photos++; if (firstImage.isEmpty()) firstImage = m.optString("src", ""); }
+        }
+        editorImageData = firstImage;
+        if (editorPreview != null) loadImage(editorPreview, firstImage);
+        if (editorMediaInfo != null) {
+            editorMediaInfo.setText(editorMedia.length() == 0
+                    ? "No photo or video yet. First photo will be the main photo. Videos up to 100 MB. Tap Open Full Editor to add videos up to 100 MB - they compress automatically."
+                    : photos + " photo(s), " + videos + " video(s) added. First photo is the main photo.");
+        }
+    }
+
+    private boolean editorHasUnsavedWork() {
+        if (editorNameInput != null && !editorNameInput.getText().toString().trim().isEmpty()
+                && (editingProduct == null
+                || !editorNameInput.getText().toString().trim().equals(editingProduct.optString("name", "")))) return true;
+        return editingProduct == null && editorMedia.length() > 0;
+    }
+
+    private void saveProductDraft() {
+        try {
+            JSONObject d = new JSONObject();
+            d.put("name", editorNameInput == null ? "" : editorNameInput.getText().toString());
+            d.put("orderId", editorOrderIdInput == null ? "" : editorOrderIdInput.getText().toString());
+            d.put("description", editorDescInput == null ? "" : editorDescInput.getText().toString());
+            d.put("category", editorFolder == null ? "" : editorFolder);
+            d.put("section", editorSection == null ? "product" : editorSection);
+            d.put("media", editorMedia);
+            prefs.edit().putString("product_draft", d.toString()).apply();
+        } catch (Exception ignored) { }
+    }
+
+    private void resumeProductDraft() {
+        try {
+            JSONObject d = new JSONObject(prefs.getString("product_draft", "{}"));
+            showEditor(null);
+            if (editorNameInput != null) editorNameInput.setText(d.optString("name", ""));
+            if (editorOrderIdInput != null) editorOrderIdInput.setText(d.optString("orderId", ""));
+            if (editorDescInput != null) editorDescInput.setText(d.optString("description", ""));
+            editorFolder = d.optString("category", "");
+            editorSection = d.optString("section", "product");
+            JSONArray m = d.optJSONArray("media");
+            editorMedia = m == null ? new JSONArray() : m;
+            refreshEditorMediaPreview();
+            toast("Draft opened.");
+        } catch (Exception e) {
+            toast("Draft could not be opened.");
+        }
+    }
+
+    private void leaveEditorWithDraftCheck() {
+        if (!editorHasUnsavedWork()) { showMain("products"); return; }
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Save this product as a draft?")
+                .setMessage("You have unsaved changes.")
+                .setPositiveButton("Save Draft", new android.content.DialogInterface.OnClickListener() {
+                    @Override public void onClick(android.content.DialogInterface dialog, int which) {
+                        saveProductDraft();
+                        toast("Draft saved on this phone.");
+                        showMain("products");
+                    }
+                })
+                .setNegativeButton("Discard", new android.content.DialogInterface.OnClickListener() {
+                    @Override public void onClick(android.content.DialogInterface dialog, int which) {
+                        showMain("products");
+                    }
+                })
+                .setNeutralButton("Continue Editing", null)
+                .show();
+    }
+
     private int parseInt(String s) {
         try { return Math.max(0, Integer.parseInt(s.trim())); }
         catch (Exception e) { return 0; }
     }
 
+
+    /** Full product editor in a WebView loading the live admin - exactly
+     *  like the laptop EXE. This gives the APK identical multi photo/video
+     *  (100 MB auto-compress), drafts, Monthly Logins, Change Password and
+     *  Orders behaviour as web, with the existing native login session
+     *  passed in the URL fragment (never sent to the server). */
+    private void openWebEditor(final int productId) {
+        inWebEditor = true;
+        inEditor = false;
+        root.removeAllViews();
+        LinearLayout wrap = column();
+        wrap.setBackgroundColor(cBg);
+        LinearLayout bar = row();
+        bar.setPadding(dp(12), dp(10), dp(12), dp(10));
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        Button back = softButton("< Back to App");
+        back.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { closeWebEditor(); }
+        });
+        bar.addView(back);
+        TextView title = text("  Full Editor - videos up to 100 MB compress automatically", 13, cMuted, true);
+        bar.addView(title);
+        wrap.addView(bar, lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        webEditor = new WebView(this);
+        WebSettings ws = webEditor.getSettings();
+        ws.setJavaScriptEnabled(true);
+        ws.setDomStorageEnabled(true);
+        ws.setAllowFileAccess(true);
+        ws.setMediaPlaybackRequiresUserGesture(false);
+        webEditor.setWebViewClient(new WebViewClient());
+        webEditor.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
+                                             FileChooserParams params) {
+                if (webFileCallback != null) webFileCallback.onReceiveValue(null);
+                webFileCallback = callback;
+                Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
+                intent.setType("*/*");
+                intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/*", "video/*"});
+                intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+                try {
+                    startActivityForResult(Intent.createChooser(intent, "Choose photos and videos"), REQ_WEB_FILE);
+                } catch (Exception e) {
+                    webFileCallback = null;
+                    toast("No gallery app found on this phone.");
+                    return false;
+                }
+                return true;
+            }
+        });
+        wrap.addView(webEditor, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        root.addView(wrap, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        String userJson = user != null ? user.toString() : "{}";
+        String url = IMAGE_BASE + "/admin?app=android&tab=products"
+                + (productId > 0 ? "&edit=" + productId : "")
+                + "#a1token=" + Uri.encode(token)
+                + "&a1user=" + Uri.encode(userJson);
+        webEditor.loadUrl(url);
+    }
+
+    private void closeWebEditor() {
+        inWebEditor = false;
+        if (webFileCallback != null) { webFileCallback.onReceiveValue(null); webFileCallback = null; }
+        if (webEditor != null) { webEditor.stopLoading(); webEditor.destroy(); webEditor = null; }
+        showMain("products");
+    }
+
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode != REQ_PICK_PHOTO || resultCode != RESULT_OK
-                || data == null || data.getData() == null) return;
-        final Uri uri = data.getData();
-        setLoading(true, "Preparing photo...");
+        if (requestCode == REQ_WEB_FILE) {
+            Uri[] result = null;
+            if (resultCode == RESULT_OK && data != null) {
+                if (data.getClipData() != null) {
+                    result = new Uri[data.getClipData().getItemCount()];
+                    for (int i = 0; i < result.length; i++)
+                        result[i] = data.getClipData().getItemAt(i).getUri();
+                } else if (data.getData() != null) {
+                    result = new Uri[]{data.getData()};
+                }
+            }
+            if (webFileCallback != null) webFileCallback.onReceiveValue(result);
+            webFileCallback = null;
+            return;
+        }
+        if (requestCode != REQ_PICK_PHOTO || resultCode != RESULT_OK || data == null) return;
+        final java.util.List<Uri> uris = new ArrayList<>();
+        if (data.getClipData() != null) {
+            for (int i = 0; i < data.getClipData().getItemCount(); i++) uris.add(data.getClipData().getItemAt(i).getUri());
+        } else if (data.getData() != null) uris.add(data.getData());
+        if (uris.isEmpty()) return;
+        setLoading(true, "Preparing photos and videos...");
         io.execute(new Runnable() {
             @Override public void run() {
                 String dataUri = null;
                 String error = null;
+                int added = 0;
+                for (Uri uri : uris) {
+                if (editorMedia.length() >= 10) { error = "Maximum 10 photos and videos per product."; break; }
                 try {
+                    String mime = getContentResolver().getType(uri);
+                    if (mime != null && mime.startsWith("video/")) {
+                        InputStream vis = getContentResolver().openInputStream(uri);
+                        ByteArrayOutputStream vbos = new ByteArrayOutputStream();
+                        byte[] vbuf = new byte[16384]; int vn;
+                        long videoBytes = 0;
+                        // Count up to the 100 MB picker limit without holding a
+                        // huge video in memory: only keep bytes while the video
+                        // is still small enough to store as-is (6 MB).
+                        while ((vn = vis.read(vbuf)) > 0) {
+                            videoBytes += vn;
+                            if (videoBytes <= 6 * 1024 * 1024) vbos.write(vbuf, 0, vn);
+                            if (videoBytes > 100L * 1024 * 1024) break;
+                        }
+                        vis.close();
+                        if (videoBytes > 100L * 1024 * 1024) { error = "A video was over 100 MB. Maximum video size is 100 MB."; continue; }
+                        // Large videos compress in the Full Editor (WebView,
+                        // same engine as web/laptop):
+                        // videos over the storable size compress automatically in
+                        // the web/laptop admin instead of failing silently here.
+                        if (videoBytes > 6 * 1024 * 1024) { error = "This video is over 6 MB. Tap Open Full Editor above - videos up to 100 MB compress automatically there."; continue; }
+                        String vUri = "data:" + mime + ";base64," + Base64.encodeToString(vbos.toByteArray(), Base64.NO_WRAP);
+                        editorMedia.put(new JSONObject().put("type", "video").put("src", vUri));
+                        added++;
+                        continue;
+                    }
                     InputStream is = getContentResolver().openInputStream(uri);
                     ByteArrayOutputStream bos = new ByteArrayOutputStream();
                     byte[] buf = new byte[8192];
@@ -4463,24 +4884,22 @@ public class MainActivity extends Activity {
                     } while (jpeg.length > 430000 && quality >= 34);
                     dataUri = "data:image/jpeg;base64,"
                             + Base64.encodeToString(jpeg, Base64.NO_WRAP);
+                    editorMedia.put(new JSONObject().put("type", "image").put("src", dataUri));
+                    added++;
                 } catch (Exception e) {
-                    error = "Could not read that photo. Please choose another one.";
+                    error = "Could not read a photo or video. Please choose another one.";
                 }
-                final String result = dataUri;
+                }
+                final String result = added > 0 ? "added" : null;
                 final String err = error;
+                final int addedCount = added;
                 main.post(new Runnable() {
                     @Override public void run() {
                         setLoading(false, "");
-                        if (result != null) {
-                            editorImageData = result;
-                            if (editorPreview != null) {
-                                loadImage(editorPreview, result);
-                                popIn(editorPreview);
-                            }
-                            toast("Photo added.");
-                        } else {
-                            toast(err);
-                        }
+                        refreshEditorMediaPreview();
+                        if (editorPreview != null) popIn(editorPreview);
+                        if (result != null) toast(addedCount + " photo/video added." + (err == null ? "" : " " + err));
+                        else toast(err == null ? "Could not add media." : err);
                     }
                 });
             }
@@ -4506,9 +4925,16 @@ public class MainActivity extends Activity {
             return;
         }
         backOverlay = null;
+        // 1b) Web full-editor: web history first (draft dialog lives there),
+        //     then back to the native app.
+        if (inWebEditor) {
+            if (webEditor != null && webEditor.canGoBack()) webEditor.goBack();
+            else closeWebEditor();
+            return;
+        }
         // 2) Editor returns to the product list.
         if (inEditor) {
-            showMain("products");
+            leaveEditorWithDraftCheck();
             return;
         }
         // 3) Splash / login: back exits normally.

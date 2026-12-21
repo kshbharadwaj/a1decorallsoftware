@@ -370,7 +370,7 @@ button.setting-row{width:100%;text-align:left;font:inherit;color:inherit}
 body.dark .section-choice button{background:#3a1a2c;color:#ffb9d9;border-color:#6b3350}
 body.dark .section-choice button.active{background:linear-gradient(135deg,#f43397,#c91872);color:#fff}
 .month-toggle{display:flex;gap:8px;margin:4px 0 14px}.month-heading{font-size:26px;font-weight:900;letter-spacing:-.02em;line-height:1.15;color:var(--pink-dark,#b8126e);margin:2px 0 12px}body.dark .month-heading{color:#ff9ccb}.month-chip{flex:1;padding:11px 14px;border-radius:999px;border:1px solid var(--border,#f8c8de);background:var(--pink-soft,#ffe0ee);color:var(--pink-dark,#c2185b);font-weight:700;cursor:pointer}.month-chip.active{background:linear-gradient(135deg,#f43397,#c2185b);color:#fff;border-color:transparent}
-.mobile-nav button{font-size:10px!important;padding:7px 0 6px!important;gap:2px!important;min-width:0!important}.mobile-nav button span{font-size:10px!important;line-height:1.05!important;white-space:nowrap!important}.mobile-nav button .icon{width:20px!important;height:20px!important}.mobile-nav{gap:1px!important;padding:6px!important;left:8px!important;right:8px!important}
+.mobile-nav button{font-size:9px!important;padding:7px 0 6px!important;gap:2px!important;min-width:0!important;overflow:hidden!important}.mobile-nav button span{display:block!important;width:100%!important;max-width:100%!important;font-size:9px!important;letter-spacing:-.02em!important;line-height:1.05!important;white-space:nowrap!important;text-align:center!important}.mobile-nav button .icon{width:20px!important;height:20px!important}.mobile-nav{gap:1px!important;padding:6px!important;left:8px!important;right:8px!important}@media (max-width:340px){.mobile-nav button,.mobile-nav button span{font-size:8.5px!important}}
 .account-details{display:grid!important;gap:12px!important}.detail-row{margin:0!important}.detail-row b{overflow-wrap:anywhere!important;text-align:right}.website-row b{font-size:14px!important}
 .order-actions{display:grid!important;grid-template-columns:1fr 1fr!important;gap:8px!important}.order-actions .btn{width:100%!important;min-height:44px!important;display:flex!important;align-items:center!important;justify-content:center!important;text-align:center!important;font-size:13px!important;padding:10px 8px!important;box-sizing:border-box!important}.order-actions [data-delete-order]{grid-column:1/-1!important;background:#ffe3ee!important;color:#c2185b!important;border:1px solid #f8bbd0!important;font-weight:800!important}
 .folder-body b{font-size:15px!important;overflow-wrap:normal!important;word-break:normal!important;hyphens:none!important;line-height:1.25!important}.folder-body{min-height:82px!important;align-items:flex-start!important}
@@ -387,6 +387,33 @@ input::placeholder{font-size:14px}
 *{box-sizing:border-box!important}.btn{overflow:visible!important}.folder-delete{display:flex!important;align-items:center!important;justify-content:center!important;gap:6px!important;padding:10px 6px!important;font-size:13px!important}.folder-delete .icon{flex:0 0 auto!important}
 .detail-row:last-child{padding:13px 15px!important;border:1px solid #f7dbe9!important}.account-details{overflow:hidden!important}
 @keyframes spinRefresh{to{transform:rotate(360deg)}}.refreshing{animation:spinRefresh .8s linear infinite!important;pointer-events:none!important;opacity:.75!important}
+
+.media-status{margin-top:12px;background:#fff0f7;border:1.5px solid #f3c9dd;border-radius:16px;padding:12px 14px;font-size:13.5px;font-weight:700;color:#8f0f56}.media-status .bar{height:8px;border-radius:999px;background:#ffd7ea;overflow:hidden;margin-top:8px}.media-status .bar i{display:block;height:100%;width:0;border-radius:999px;background:linear-gradient(90deg,#ff5fa8,#c2185b);transition:width .25s ease}.media-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:10px;margin-top:12px}
+.media-item{position:relative;border:1.5px solid #f3c9dd;border-radius:18px;overflow:hidden;background:#fff5fa;aspect-ratio:1}
+.media-item img,.media-item video{width:100%;height:100%;object-fit:cover;display:block}
+.media-item .media-badge{position:absolute;left:7px;top:7px;background:rgba(194,24,91,.94);color:#fff;font-size:10.5px;font-weight:900;padding:4px 8px;border-radius:999px}
+.media-item .media-actions{position:absolute;left:6px;right:6px;bottom:6px;display:flex;gap:6px}
+.media-item .media-actions button{flex:1;border:0;border-radius:999px;padding:7px 4px;font-size:11.5px;font-weight:800;cursor:pointer;background:rgba(255,255,255,.96);color:#8f0f56;min-height:32px}
+.media-item .media-actions .media-remove{background:#c2185b;color:#fff}
+.draft-row{display:flex;align-items:center;gap:12px;padding:13px 15px;border:1px solid #f7dbe9;border-radius:20px;background:#fff8fb;margin-bottom:10px;flex-wrap:wrap}
+.draft-row .draft-main{flex:1;min-width:160px}.draft-row img,.draft-row video{width:54px;height:54px;object-fit:cover;border-radius:14px}
+.monthly-big-btn{display:flex;width:100%;align-items:center;justify-content:space-between;gap:14px;text-align:left;border:0;cursor:pointer;border-radius:28px;padding:24px 26px;margin-bottom:16px;color:#fff;background:linear-gradient(135deg,#f43397,#c2185b);box-shadow:0 16px 36px rgba(194,24,91,.28);font:inherit}
+.monthly-big-btn b{font-size:23px;display:block}.monthly-big-btn span{opacity:.92;font-size:14.5px}
+.monthly-big-btn .monthly-arrow{font-size:30px;font-weight:900}
+.monthly-page .card{padding:28px}.monthly-page h2{font-size:28px}
+#monthlyLogins .monthly-row{padding:18px 20px;border:1px solid #f7dbe9;border-radius:22px;background:#fff8fb}
+.draft-dialog-actions{display:grid;gap:10px;margin-top:18px}.draft-dialog-actions .btn{width:100%;min-height:52px;font-size:16px}
+body.dark .media-item,body.dark .draft-row,body.dark #monthlyLogins .monthly-row{background:#21101d;border-color:#4a2940}
+
+@keyframes a1FadeUp{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@keyframes a1Pop{from{opacity:0;transform:scale(.94) translateY(10px)}to{opacity:1;transform:none}}
+.subpage-enter{animation:a1FadeUp .38s cubic-bezier(.2,.85,.25,1) both}
+#draftDialog:not(.hidden) .confirm-card{animation:a1Pop .3s cubic-bezier(.2,.9,.3,1.25) both}
+.media-item{animation:a1Pop .3s ease both}
+.change-password-btn{display:flex;width:100%;align-items:center;justify-content:space-between;gap:12px;border:1.5px solid #f3c9dd;background:linear-gradient(135deg,#fff0f7,#ffe0ef);color:#8f0f56;border-radius:22px;padding:18px 20px;font:inherit;font-weight:900;font-size:16.5px;cursor:pointer;margin-top:14px;min-height:60px;text-align:left}
+.change-password-btn small{display:block;font-weight:600;color:#9b4a73;font-size:13px;margin-top:2px}
+body.dark .change-password-btn{background:#33182a;border-color:#8f3a67;color:#ffb7d9}
+@media(prefers-reduced-motion:reduce){.subpage-enter,#draftDialog .confirm-card,.media-item{animation:none}}
 </style>
 <style id="premium-v2">
 /* A1 Admin Premium v2 — visual upgrade layer, functionality untouched */
@@ -773,20 +800,21 @@ img{max-width:100%;height:auto}
 <div class="grid2"><div class="field"><label for="stock">Stock Quantity</label><input id="stock" type="number" min="0" step="1" value="100"></div><div class="field"><label for="status">Store Status</label><select id="status"><option value="active">Active — visible on store</option><option value="inactive">Inactive — hidden from store</option></select></div></div>
 <div class="field"><label for="description">Description</label><textarea id="description" rows="5" placeholder="Write a clear product description in English. Include unit and MOQ details if required."></textarea></div>
 </div>
-<div><div class="field"><label for="imageFile">Product Photo</label></div><div class="upload-box"><div class="preview" id="imagePreview"></div><input id="imageFile" type="file" accept="image/*"><div class="muted" style="margin-top:11px">Choose a clear product photo. It will be compressed automatically before saving.</div></div>
-<div class="help-list"><div><span data-icon="check"></span><span>Existing catalogue photos stay safe when editing unless you choose a new photo.</span></div><div><span data-icon="eye"></span><span>Active products are visible to customers on the live store.</span></div></div></div>
+<div><div class="field"><label for="imageFile">Product Photos &amp; Videos</label></div><div class="upload-box"><div class="preview" id="imagePreview"></div><div class="media-grid" id="mediaGrid"></div><input id="imageFile" type="file" accept="image/*,video/*" multiple style="margin-top:12px"><div class="media-status hidden" id="mediaStatus" role="status" aria-live="polite"><span id="mediaStatusText"></span><div class="bar"><i id="mediaStatusBar"></i></div></div><div class="muted" style="margin-top:11px">Add multiple photos and videos together. First photo is the main photo shown on the store. Photos are compressed automatically. Videos up to 100 MB each are accepted and compressed automatically before saving. Large videos can take a little time to compress - please keep this page open (maximum 10 photos/videos).</div></div>
+<div class="help-list"><div><span data-icon="check"></span><span>Existing photos and videos stay safe when editing. Tap Make Main to change the main photo.</span></div><div><span data-icon="eye"></span><span>Active products are visible to customers on the live store.</span></div></div></div>
 </div><div class="error" id="formError"></div><div class="form-actions"><button class="btn btn-primary" id="saveBtn">Add Product to Live Store</button><button type="button" class="btn btn-light hidden" id="cancelEdit">Cancel Edit</button></div></form></div>
 
+<div class="card hidden" id="draftsCard"><div class="card-head"><div><div class="section-kicker">Saved on this device</div><h2>Product Drafts</h2><div class="muted">Continue an unfinished product, or delete a draft you no longer need.</div></div></div><div id="draftList"></div></div>
 <div class="card"><div class="card-head"><div><div class="section-kicker">Catalogue</div><h2 id="productListTitle">All Products</h2><div class="muted" id="productListSub">Products from every category folder.</div></div><button class="btn btn-light small" id="showAllProductsBtn">Show All</button></div>
 <div class="toolbar"><div class="search-wrap"><span data-icon="search"></span><input id="productSearch" placeholder="Search name, category or Order ID"></div><select id="productSectionFilter" aria-label="Filter by section"><option value="all">All Sections</option><option value="product">Products Only</option><option value="decoration">Decoration Only</option></select><select id="productStatusFilter" aria-label="Filter by status"><option value="all">All Status</option><option value="active">Active Only</option><option value="inactive">Inactive Only</option></select><select id="productSort" aria-label="Sort products"><option value="name">Sort: Name A–Z</option><option value="price-low">Price: Low to High</option><option value="price-high">Price: High to Low</option><option value="stock-low">Stock: Low First</option></select></div>
 <div class="result-line"><span id="productResultText">Loading products…</span><span>Tap Edit to update</span></div><div class="products" id="productList"></div></div>
 </section>
 
-<section data-panel="customers" class="hidden"><div class="card">
+<section data-panel="customers" class="hidden"><div id="customersMain"><button type="button" class="monthly-big-btn" id="openMonthlyBtn"><span><b>Monthly Logins</b><span>See this month and previous month customer sign-ins</span></span><span class="monthly-arrow">&rsaquo;</span></button><div class="card">
 <div class="card-head"><div><div class="section-kicker">Customer Accounts</div><h2>Customers</h2><div class="muted">Registered storefront customers with direct WhatsApp contact.</div></div></div>
 <div class="toolbar single"><div class="search-wrap"><span data-icon="search"></span><input id="customerSearch" placeholder="Search customer"></div></div>
 <div class="result-line"><span id="customerResultText">Loading customers…</span><span>WhatsApp ready</span></div><div id="customerList"></div>
-</div><div class="card" id="monthlyLoginsCard" style="margin-top:16px"><div class="card-head"><div><div class="section-kicker">Sign-in History</div><h2>Monthly Logins</h2><p>Website customer sign-ins and new registrations for the selected month.</p></div></div><div class="month-toggle"><button type="button" class="month-chip active" data-month-period="this">This Month</button><button type="button" class="month-chip" data-month-period="previous">Previous Month</button></div><div class="month-heading" id="monthlyLoginsMonth"></div><div id="monthlyLogins"><div class="muted">Loading monthly logins…</div></div></div></section>
+</div></div><div id="monthlyPage" class="monthly-page hidden"><button type="button" class="btn btn-light" id="backToCustomersBtn" style="margin-bottom:14px;min-height:50px;padding:12px 22px;font-size:16px">&larr; Back to Customers</button><div class="card" id="monthlyLoginsCard"><div class="card-head"><div><div class="section-kicker">Sign-in History</div><h2>Monthly Logins</h2><p>Website customer sign-ins and new registrations for the selected month.</p></div></div><div class="month-toggle"><button type="button" class="month-chip active" data-month-period="this">This Month</button><button type="button" class="month-chip" data-month-period="previous">Previous Month</button></div><div class="month-heading" id="monthlyLoginsMonth"></div><div id="monthlyLogins"><div class="muted">Loading monthly logins…</div></div></div></div></section>
 
 
 <section data-panel="orders" class="hidden"><div class="card">
@@ -801,7 +829,7 @@ img{max-width:100%;height:auto}
 <button type="button" class="setting-row" role="switch" aria-checked="false" data-setting="dark"><span class="setting-icon" data-icon="eye"></span><span class="setting-copy"><b>Dark Mode</b><span>Use a deep plum theme across the admin panel.</span></span><span class="switch"></span></button>
 <button type="button" class="setting-row" role="switch" aria-checked="false" data-setting="compact"><span class="setting-icon" data-icon="grid"></span><span class="setting-copy"><b>Compact Cards</b><span>Show category cards in a shorter, denser layout.</span></span><span class="switch"></span></button>
 <button type="button" class="setting-row" role="switch" aria-checked="false" data-setting="reduceMotion"><span class="setting-icon" data-icon="settings"></span><span class="setting-copy"><b>Reduce Animations</b><span>Turn off movement for a calmer, faster panel.</span></span><span class="switch"></span></button>
-</div><div class="setting-actions"><a class="btn secondary" href="https://aonegiftsanddecor.pages.dev/" target="_blank" rel="noopener">Open Live Store</a><button type="button" class="btn secondary" id="refreshDataBtn">Refresh Data</button><button type="button" class="btn danger" id="settingsSignOutBtn">Sign Out</button></div></div><div class="card" id="securityCard"><div class="card-head"><div><div class="section-kicker">Security</div><h2>Change Password</h2><div class="muted">Use a strong password before final handover.</div></div></div>
+</div><div class="setting-actions"><a class="btn secondary" href="https://aonegiftsanddecor.pages.dev/" target="_blank" rel="noopener">Open Live Store</a><button type="button" class="btn secondary" id="refreshDataBtn">Refresh Data</button><button type="button" class="btn danger" id="settingsSignOutBtn">Sign Out</button></div><button type="button" class="change-password-btn" id="openChangePasswordBtn"><span>Change Password<small>Update your admin account password securely</small></span><span aria-hidden="true">&rsaquo;</span></button></div><div class="card hidden" id="securityCard"><button type="button" class="btn btn-light small" id="closeChangePasswordBtn" style="margin-bottom:14px">&larr; Back to Settings</button><div class="muted hidden" id="passwordLockedMsg" style="margin-bottom:12px">Developer password is locked for safety and cannot be changed from this panel. The Shop Owner can change the owner password from the owner account.</div><div class="card-head"><div><div class="section-kicker">Security</div><h2>Change Password</h2><div class="muted">Use a strong password before final handover.</div></div></div>
 <form class="form" id="passwordForm"><div class="field"><label for="currentPassword">Current Password</label><div class="password-wrap"><input id="currentPassword" type="password" autocomplete="current-password" required><button type="button" class="password-toggle" data-password-toggle="currentPassword" aria-label="Show current password"></button></div></div><div class="field"><label for="newPassword">New Password</label><div class="password-wrap"><input id="newPassword" type="password" autocomplete="new-password" minlength="6" required><button type="button" class="password-toggle" data-password-toggle="newPassword" aria-label="Show new password"></button></div></div><div class="error" id="passwordError"></div><div class="success" id="passwordSuccess"></div><button class="btn btn-primary">Update Password</button></form></div>
 </div></section>
 </main>
@@ -826,10 +854,13 @@ lock:'<rect x="4" y="10" width="16" height="11" rx="3"/><path d="M8 10V7a4 4 0 0
 logout:'<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5M21 12H9"/>',
 trash:'<path d="M4 7h16"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/><path d="M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13"/><path d="M10 11v6M14 11v6"/>',image:'<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="m4 18 5-5 3 3 3-3 5 5"/>',eyeOff:'<path d="m3 3 18 18"/><path d="M10.6 5.2A9.8 9.8 0 0 1 12 5c6 0 9.5 7 9.5 7a17.6 17.6 0 0 1-2.7 3.4M6.6 6.9A16.9 16.9 0 0 0 2.5 12S6 19 12 19c1.5 0 2.9-.4 4.1-1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>'};
 function icon(name){return '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">'+(ICONS[name]||ICONS.box)+'</svg>'}
-const NAV={dashboard:{label:"Dashboard",icon:"dashboard",title:"Dashboard",subtitle:"A clear view of your live store."},folders:{label:"Folders",icon:"folder",title:"Category Folders",subtitle:"Open a folder and manage its products."},products:{label:"Products",icon:"box",title:"Products",subtitle:"Add, edit and organise live store products."},customers:{label:"Customers",icon:"users",title:"Customers",subtitle:"Registered customers and WhatsApp contact."},orders:{label:"Orders",icon:"box",title:"Orders",subtitle:"Website orders with product photos."},settings:{label:"Settings",icon:"settings",title:"Settings",subtitle:"Account security and access details."}};
-document.querySelectorAll("[data-tab]").forEach(b=>{const item=NAV[b.dataset.tab];b.innerHTML=icon(item.icon)+"<span>"+item.label+"</span>";b.onclick=()=>switchTab(b.dataset.tab)});
+const NAV={dashboard:{label:"Dashboard",short:"Home",icon:"dashboard",title:"Dashboard",subtitle:"A clear view of your live store."},folders:{label:"Folders",short:"Folders",icon:"folder",title:"Category Folders",subtitle:"Open a folder and manage its products."},products:{label:"Products",short:"Products",icon:"box",title:"Products",subtitle:"Add, edit and organise live store products."},customers:{label:"Customers",short:"Users",icon:"users",title:"Customers",subtitle:"Registered customers and WhatsApp contact."},orders:{label:"Orders",short:"Orders",icon:"box",title:"Orders",subtitle:"Website orders with product photos."},settings:{label:"Settings",short:"Settings",icon:"settings",title:"Settings",subtitle:"Account security and access details."}};
+document.querySelectorAll("[data-tab]").forEach(b=>{const item=NAV[b.dataset.tab];const label=b.closest(".mobile-nav")?item.short:item.label;b.innerHTML=icon(item.icon)+"<span>"+label+"</span>";b.setAttribute("aria-label",item.label);b.onclick=()=>switchTab(b.dataset.tab)});
 document.querySelectorAll("[data-icon]").forEach(el=>{el.innerHTML=icon(el.dataset.icon)});$("mobileLogoutBtn").innerHTML=icon("logout");
 document.querySelectorAll("[data-password-toggle]").forEach(btn=>{const input=$(btn.dataset.passwordToggle);btn.innerHTML=icon("eye");btn.onclick=()=>{const show=input.type==="password";input.type=show?"text":"password";btn.innerHTML=icon(show?"eyeOff":"eye");btn.setAttribute("aria-label",show?"Hide password":"Show password");input.focus()}});
+/* Android app WebView editor passes the existing admin session in the
+   URL fragment (never sent to the server); import it, then clean the URL. */
+try{const _hp=new URLSearchParams(location.hash.slice(1));const _at=_hp.get("a1token");if(_at){localStorage.setItem("a1_admin_token",_at);const _au=_hp.get("a1user");if(_au)localStorage.setItem("a1_admin_user",_au);history.replaceState(null,"",location.pathname+location.search)}}catch(e){}
 let token=localStorage.getItem("a1_admin_token")||"",adminUser=null;
 try{adminUser=token?JSON.parse(localStorage.getItem("a1_admin_user")||"null"):null}catch(e){adminUser=null}
 function saveAdminSession(){try{if(token){localStorage.setItem("a1_admin_token",token);if(adminUser)localStorage.setItem("a1_admin_user",JSON.stringify(adminUser))}else{localStorage.removeItem("a1_admin_token");localStorage.removeItem("a1_admin_user")}}catch(e){}}
@@ -840,7 +871,7 @@ function orderId(p){if(p.sku)return p.sku;const m=String(p.description||"").matc
 function descriptionWithoutOrderId(text){return String(text||"").replace(/^Order ID:\s*[^.]+\.\s*/i,"")}
 const seenPanels=new Set();function switchTab(tab){document.querySelectorAll("[data-panel]").forEach(p=>{const active=p.dataset.panel===tab;p.classList.toggle("hidden",!active);if(active&&!seenPanels.has(tab)){seenPanels.add(tab);p.classList.add("panel-enter");p.addEventListener("animationend",()=>p.classList.remove("panel-enter"),{once:true})}});document.querySelectorAll("[data-tab]").forEach(b=>b.classList.toggle("active",b.dataset.tab===tab));$("pageTitle").textContent=NAV[tab].title;$("pageSubtitle").textContent=NAV[tab].subtitle;window.scrollTo({top:0,behavior:"smooth"})}
 function initials(name){return String(name||"A").trim().split(/\s+/).slice(0,2).map(x=>x[0]).join("").toUpperCase()||"A"}
-function showAdmin(){$("loginView").classList.add("hidden");$("adminView").classList.remove("hidden");if(adminUser){const isDev=!!adminUser.is_developer,name=isDev?"A1 Gifts & Decor":(adminUser.name||"A1 Gifts & Decor Owner"),username=adminUser.username||"admin",type=isDev?"Developer":"Owner",avatar=isDev?"A1":initials(name);$("adminName").textContent=name;$("adminUsername").textContent="@"+username;$("adminAccountType").textContent=type;$("adminAvatar").textContent=avatar;$("mobileAvatar").textContent=avatar;$("settingsAvatar").textContent=avatar;$("settingsName").textContent=name;$("settingsUsername").textContent="@"+username;$("settingsAccountType").textContent=type;$("settingsAccess").textContent=isDev?"Developer Access":"Owner Access";$("securityCard").classList.toggle("hidden",isDev);$("settingsGrid").classList.remove("single")}loadAll()}
+function showAdmin(){$("loginView").classList.add("hidden");$("adminView").classList.remove("hidden");if(adminUser){const isDev=!!adminUser.is_developer,name=isDev?"A1 Gifts & Decor":(adminUser.name||"A1 Gifts & Decor Owner"),username=adminUser.username||"admin",type=isDev?"Developer":"Owner",avatar=isDev?"A1":initials(name);$("adminName").textContent=name;$("adminUsername").textContent="@"+username;$("adminAccountType").textContent=type;$("adminAvatar").textContent=avatar;$("mobileAvatar").textContent=avatar;$("settingsAvatar").textContent=avatar;$("settingsName").textContent=name;$("settingsUsername").textContent="@"+username;$("settingsAccountType").textContent=type;$("settingsAccess").textContent=isDev?"Developer Access":"Owner Access";window.__a1IsDeveloper=isDev;$("securityCard").classList.add("hidden");$("passwordForm").classList.toggle("hidden",isDev);$("passwordLockedMsg").classList.toggle("hidden",!isDev);$("settingsGrid").classList.remove("single")}loadAll()}
 function showLogin(){$("adminView").classList.add("hidden");$("loginView").classList.remove("hidden")}
 async function checkSession(){if(!token){showLogin();return}try{const d=await api("/api/auth/me");if(d.user.role!=="admin")throw Object.assign(new Error("Admin access is required."),{status:403});adminUser=d.user;saveAdminSession();showAdmin()}catch(e){if(e.status===401||e.status===403){token="";adminUser=null;saveAdminSession();showLogin()}else if(adminUser){showAdmin();toast("Could not reach the store. Your sign-in is saved.")}else showLogin()}}
 $("loginForm").onsubmit=async e=>{e.preventDefault();$("loginError").textContent="";$("loginBtn").disabled=true;$("loginBtn").textContent="Opening Dashboard…";try{const d=await api("/api/auth/login",{method:"POST",body:JSON.stringify({identifier:$("username").value.trim(),password:$("password").value})});if(d.user.role!=="admin")throw new Error("This account does not have admin access.");token=d.token;adminUser=d.user;saveAdminSession();showAdmin();toast("Welcome back to A1 Gifts & Decor.")}catch(err){$("loginError").textContent=err.message}finally{$("loginBtn").disabled=false;$("loginBtn").textContent="Sign In to Dashboard"}};
@@ -895,7 +926,7 @@ document.querySelectorAll("[data-action]").forEach(b=>b.onclick=()=>{if(b.datase
 function editProduct(id){const p=products.find(x=>x.id===id);if(!p)return;switchTab("products");$("productId").value=p.id;$("name").value=p.name;$("orderId").value=orderId(p);setCategoryValue(p.category);$("price").value=p.price>0?p.price:"";$("mrp").value=p.mrp>0?p.mrp:"";$("stock").value=p.stock;$("status").value=p.status;setSectionChoice(p.section==="decoration"?"decoration":"product");$("description").value=descriptionWithoutOrderId(p.description||"");setPreview(p.image_data||"");$("formTitle").textContent="Edit Product";$("saveBtn").textContent="Save Product Changes";$("cancelEdit").classList.remove("hidden");window.scrollTo({top:0,behavior:"smooth"})}
 async function deleteProduct(id){const p=products.find(x=>x.id===id);if(!confirm("Delete this product: "+(p?p.name:id)+"?"))return;try{await api("/api/admin/products/"+id,{method:"DELETE"});toast("The product has been deleted.");resetForm();await loadAll()}catch(e){alert(e.message)}}
 $("imageFile").onchange=e=>{const file=e.target.files&&e.target.files[0];if(!file)return;const reader=new FileReader();reader.onload=()=>{const img=new Image();img.onload=()=>{const max=900,scale=Math.min(1,max/Math.max(img.width,img.height)),canvas=document.createElement("canvas");canvas.width=Math.round(img.width*scale);canvas.height=Math.round(img.height*scale);canvas.getContext("2d").drawImage(img,0,0,canvas.width,canvas.height);setPreview(canvas.toDataURL("image/jpeg",0.82))};img.src=reader.result};reader.readAsDataURL(file)};
-$("productForm").onsubmit=async e=>{e.preventDefault();$("formError").textContent="";$("saveBtn").disabled=true;$("saveBtn").textContent="Saving to Live Store…";const id=$("productId").value,oid=$("orderId").value.trim(),desc=$("description").value.trim();const payload={name:$("name").value,category:$("category").value,price:$("price").value===""?0:Number($("price").value),mrp:$("mrp").value===""?0:Number($("mrp").value),stock:Number($("stock").value||0),status:$("status").value,section:$("section").value,description:(oid?"Order ID: "+oid+". ":"")+desc,image_data:imageData};try{await api(id?"/api/admin/products/"+id:"/api/admin/products",{method:id?"PUT":"POST",body:JSON.stringify(payload)});toast(id?"Product updated on the live store.":"Product added to the live store.");resetForm();await loadAll()}catch(err){$("formError").textContent=err.message}finally{$("saveBtn").disabled=false;$("saveBtn").textContent=$("productId").value?"Save Product Changes":"Add Product to Live Store"}};
+$("productForm").onsubmit=async e=>{e.preventDefault();$("formError").textContent="";$("saveBtn").disabled=true;$("saveBtn").textContent="Saving to Live Store…";const id=$("productId").value,oid=$("orderId").value.trim(),desc=$("description").value.trim();const payload={name:$("name").value,category:$("category").value,price:$("price").value===""?0:Number($("price").value),mrp:$("mrp").value===""?0:Number($("mrp").value),stock:Number($("stock").value||0),status:$("status").value,section:$("section").value,description:(oid?"Order ID: "+oid+". ":"")+desc,image_data:imageData,media:mediaItems};try{await api(id?"/api/admin/products/"+id:"/api/admin/products",{method:id?"PUT":"POST",body:JSON.stringify(payload)});toast(id?"Product updated on the live store.":"Product added to the live store.");if(currentDraftId){storeDrafts(loadDrafts().filter(x=>x.id!==currentDraftId));currentDraftId=null}resetForm();await loadAll()}catch(err){$("formError").textContent=err.message}finally{$("saveBtn").disabled=false;$("saveBtn").textContent=$("productId").value?"Save Product Changes":"Add Product to Live Store"}};
 function renderCustomers(){const q=$("customerSearch").value.trim().toLowerCase(),arr=customers.filter(c=>!q||c.name.toLowerCase().includes(q)||String(c.mobile).includes(q));$("customerResultText").textContent=arr.length+" customer"+(arr.length===1?"":"s")+" shown";if(!arr.length){$("customerList").innerHTML=emptyState(customers.length?"No customer found":"No customers yet",customers.length?"Try another name or mobile number.":"Registered storefront customers will appear here.");return}$("customerList").innerHTML='<div class="customers">'+arr.map((c,i)=>{const date=String(c.created_at||"").replace("T"," ").slice(0,16);return '<article class="customer"><span class="avatar">'+esc(initials(c.name))+'</span><div class="customer-main"><b>'+esc(c.name)+'</b><span>+91 '+esc(c.mobile)+'</span><span>Registered: '+esc(date||"—")+'</span></div><a class="btn btn-green tiny" target="_blank" rel="noopener" href="https://wa.me/91'+esc(c.mobile)+'">WhatsApp</a></article>'}).join("")+'</div>'}
 $("customerSearch").oninput=renderCustomers;
 $("passwordForm").onsubmit=async e=>{e.preventDefault();$("passwordError").textContent="";$("passwordSuccess").textContent="";try{const d=await api("/api/auth/change-password",{method:"POST",body:JSON.stringify({current_password:$("currentPassword").value,new_password:$("newPassword").value})});token=d.token;if(d.user)adminUser=d.user;saveAdminSession();$("passwordForm").reset();$("passwordSuccess").textContent="Password updated successfully.";toast("Password updated successfully.")}catch(err){$("passwordError").textContent=err.message}};
@@ -910,5 +941,162 @@ setPreview("");checkSession();
 </script><script>
 /* UI only: reuse the panda logo image for account avatars (no initials logo). */
 (function(){try{var logo=document.querySelector(".logo-bg");if(!logo)return;var bg=getComputedStyle(logo).backgroundImage;["adminAvatar","settingsAvatar"].forEach(function(id){var el=document.getElementById(id);if(el&&bg&&bg!=="none"){el.style.backgroundImage=bg;el.setAttribute("role","img");el.setAttribute("aria-label","A1 Gifts & Decor panda logo")}});}catch(e){}})();
+
+/* ===== Multi-media, drafts, monthly page, change password ===== */
+let mediaItems=[],formDirty=false,formSnapshot="",pendingTab=null,pendingAction=null,currentDraftId=null,allowLeave=false;
+function mediaOfProduct(p){if(p&&Array.isArray(p.media)&&p.media.length)return p.media.filter(m=>m&&m.src);return p&&p.image_data?[{type:"image",src:p.image_data}]:[]}
+function formState(){return JSON.stringify({id:$("productId").value,name:$("name").value,oid:$("orderId").value,cat:$("category").value,price:$("price").value,mrp:$("mrp").value,stock:$("stock").value,status:$("status").value,section:$("section").value,desc:$("description").value,media:mediaItems.map(m=>m.type+":"+m.src.length+":"+m.src.slice(0,40))})}
+function markClean(){formSnapshot=formState();formDirty=false}
+function checkDirty(){formDirty=formState()!==formSnapshot;return formDirty}
+function renderMedia(){
+  const firstImg=mediaItems.find(m=>m.type==="image");
+  imageData=firstImg?firstImg.src:"";
+  $("imagePreview").innerHTML=firstImg?'<img loading="eager" decoding="async" src="'+esc(imageSrc(firstImg.src))+'" alt="Main product photo">':'<div class="preview-placeholder">'+icon("image")+'<div><b>No photo selected</b><div class="muted">Add photos and videos below. First photo becomes the main photo.</div></div></div>';
+  $("mediaGrid").innerHTML=mediaItems.map((m,i)=>'<div class="media-item">'+(m.type==="video"?'<video src="'+esc(m.src)+'" muted playsinline preload="metadata"></video><span class="media-badge">VIDEO</span>':'<img src="'+esc(imageSrc(m.src))+'" alt="Product photo '+(i+1)+'">'+(m===firstImg?'<span class="media-badge">MAIN</span>':""))+'<div class="media-actions">'+(m.type==="image"&&m!==firstImg?'<button type="button" data-media-main="'+i+'">Make Main</button>':"")+'<button type="button" class="media-remove" data-media-remove="'+i+'">Remove</button></div></div>').join("");
+  $("mediaGrid").querySelectorAll("[data-media-remove]").forEach(b=>b.onclick=()=>{mediaItems.splice(Number(b.dataset.mediaRemove),1);renderMedia();checkDirty()});
+  $("mediaGrid").querySelectorAll("[data-media-main]").forEach(b=>b.onclick=()=>{const it=mediaItems.splice(Number(b.dataset.mediaMain),1)[0];mediaItems.unshift(it);renderMedia();checkDirty();toast("Main photo updated.")});
+}
+const _origSetPreview=setPreview;
+setPreview=function(src){mediaItems=src?[{type:"image",src:src}]:[];renderMedia()};
+function compressImageFile(file){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onerror=reject;reader.onload=()=>{const img=new Image();img.onerror=reject;img.onload=()=>{const max=900,scale=Math.min(1,max/Math.max(img.width,img.height)),canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));canvas.getContext("2d").drawImage(img,0,0,canvas.width,canvas.height);resolve(canvas.toDataURL("image/jpeg",0.82))};img.src=reader.result};reader.readAsDataURL(file)})}
+function readFileDataUrl(file){return new Promise((resolve,reject)=>{const r=new FileReader();r.onerror=reject;r.onload=()=>resolve(r.result);r.readAsDataURL(file)})}
+const VIDEO_MAX_INPUT=100*1024*1024,VIDEO_KEEP_AS_IS=4.5*1024*1024,VIDEO_TARGET=5.2*1024*1024;
+function fmtMB(n){return (n/1048576).toFixed(1)+" MB"}
+function setMediaStatus(text,pct){const box=$("mediaStatus");if(!box)return;if(text==null){box.classList.add("hidden");return}box.classList.remove("hidden");$("mediaStatusText").textContent=text;$("mediaStatusBar").style.width=Math.max(0,Math.min(100,pct||0))+"%"}
+function blobToDataUrl(blob,mime){return new Promise((resolve,reject)=>{const r=new FileReader();r.onerror=reject;r.onload=()=>{const s=String(r.result);resolve("data:"+mime+";base64,"+s.slice(s.indexOf(",")+1))};r.readAsDataURL(blob)})}
+function pickRecorderMime(){if(typeof MediaRecorder==="undefined")return "";const types=["video/mp4;codecs=avc1.42E01E,mp4a.40.2","video/mp4","video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm"];for(const t of types){try{if(MediaRecorder.isTypeSupported(t))return t}catch(e){}}return ""}
+async function compressVideoOnce(file,maxDim,bitrate,onProgress){
+  const url=URL.createObjectURL(file);
+  try{
+    const video=document.createElement("video");
+    video.muted=true;video.playsInline=true;video.preload="auto";video.src=url;
+    await new Promise((res,rej)=>{video.onloadedmetadata=res;video.onerror=()=>rej(new Error("Could not read this video."))});
+    const duration=isFinite(video.duration)&&video.duration>0?video.duration:0;
+    const scale=Math.min(1,maxDim/Math.max(video.videoWidth||maxDim,video.videoHeight||maxDim));
+    const canvas=document.createElement("canvas");
+    canvas.width=Math.max(2,Math.round((video.videoWidth||640)*scale/2)*2);
+    canvas.height=Math.max(2,Math.round((video.videoHeight||360)*scale/2)*2);
+    const ctx=canvas.getContext("2d");
+    let stream=null;
+    if(canvas.captureStream){stream=canvas.captureStream(30)}
+    else if(video.captureStream){stream=video.captureStream()}
+    else if(video.mozCaptureStream){stream=video.mozCaptureStream()}
+    if(!stream)throw new Error("unsupported");
+    try{const srcStream=video.captureStream?video.captureStream():(video.mozCaptureStream?video.mozCaptureStream():null);
+      if(srcStream)srcStream.getAudioTracks().forEach(t=>stream.addTrack(t));}catch(e){}
+    const mime=pickRecorderMime();if(!mime)throw new Error("unsupported");
+    const rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:bitrate,audioBitsPerSecond:64000});
+    const chunks=[];rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
+    const stopped=new Promise(res=>{rec.onstop=res});
+    let raf=0;
+    const draw=()=>{ctx.drawImage(video,0,0,canvas.width,canvas.height);
+      if(onProgress&&duration)onProgress(Math.min(99,Math.round(video.currentTime/duration*100)));
+      if(!video.ended)raf=requestAnimationFrame(draw)};
+    rec.start(500);
+    await video.play();
+    draw();
+    await new Promise((res,rej)=>{video.onended=res;video.onerror=()=>rej(new Error("Video stopped while compressing."))});
+    cancelAnimationFrame(raf);
+    ctx.drawImage(video,0,0,canvas.width,canvas.height);
+    rec.stop();await stopped;
+    if(onProgress)onProgress(100);
+    const blob=new Blob(chunks,{type:mime.split(";")[0]});
+    return {blob,mime:mime.split(";")[0],duration};
+  }finally{URL.revokeObjectURL(url)}
+}
+async function prepareVideo(file){
+  if(file.size>VIDEO_MAX_INPUT)throw new Error("Video too large: "+file.name+" ("+fmtMB(file.size)+"). Maximum video size is 100 MB.");
+  if(file.size<=VIDEO_KEEP_AS_IS)return await readFileDataUrl(file);
+  const _canCompress=typeof MediaRecorder!=="undefined"&&(document.createElement("canvas").captureStream||document.createElement("video").captureStream);
+  if(!_canCompress)
+    throw new Error("This browser is too old to compress a "+fmtMB(file.size)+" video. Please update Safari/iOS, or use a video under 5 MB here.");
+  setMediaStatus("Compressing video "+file.name+" ("+fmtMB(file.size)+")... please keep this page open.",1);
+  /* Probe duration first so a large/long video compresses to the storable
+     size in one pass instead of two real-time passes. */
+  let probeDuration=0;
+  try{probeDuration=await new Promise((res,rej)=>{const u=URL.createObjectURL(file);const v=document.createElement("video");v.preload="metadata";v.onloadedmetadata=()=>{const d=isFinite(v.duration)?v.duration:0;URL.revokeObjectURL(u);res(d)};v.onerror=()=>{URL.revokeObjectURL(u);rej(new Error("meta"))};v.src=u})}catch(e){}
+  const firstBps=probeDuration>0?Math.max(250000,Math.min(1200000,Math.floor(VIDEO_TARGET*8/probeDuration)-64000)):1200000;
+  const firstDim=firstBps<500000?854:1280;
+  let out;
+  try{out=await compressVideoOnce(file,firstDim,firstBps,p=>setMediaStatus("Compressing video "+file.name+" ("+fmtMB(file.size)+")... "+p+"%",p))}
+  catch(e){setMediaStatus(null);throw new Error("Could not compress "+file.name+" in this browser. Please use a shorter video, or add it from Chrome or the laptop admin.")}
+  if(out.blob.size>VIDEO_TARGET&&out.duration>0){
+    const bps=Math.max(200000,Math.min(1000000,Math.floor(VIDEO_TARGET*8/out.duration)-64000));
+    setMediaStatus("Compressing video "+file.name+" a little more...",1);
+    try{const out2=await compressVideoOnce(file,854,bps,p=>setMediaStatus("Compressing video "+file.name+" a little more... "+p+"%",p));
+      if(out2.blob.size<out.blob.size)out=out2;}catch(e){}
+  }
+  setMediaStatus(null);
+  if(out.blob.size>6*1024*1024)throw new Error("This video is too long to compress enough ("+fmtMB(file.size)+"). Please use a shorter video.");
+  toast("Video compressed: "+fmtMB(file.size)+" to "+fmtMB(out.blob.size)+".");
+  return await blobToDataUrl(out.blob,out.mime);
+}
+$("imageFile").onchange=async e=>{
+  const files=[...(e.target.files||[])];e.target.value="";if(!files.length)return;
+  for(const file of files){
+    if(mediaItems.length>=10){toast("Maximum 10 photos and videos per product.");break}
+    try{
+      if(file.type.startsWith("image/")){mediaItems.push({type:"image",src:await compressImageFile(file)})}
+      else if(file.type.startsWith("video/")){
+        mediaItems.push({type:"video",src:await prepareVideo(file)});
+      } else toast("Only photos and videos are allowed.");
+    }catch(err){setMediaStatus(null);toast(err&&err.message?err.message:"Could not read "+file.name)}
+    renderMedia();checkDirty();
+  }
+};
+/* Drafts */
+function loadDrafts(){try{return JSON.parse(localStorage.getItem("a1_product_drafts")||"[]")}catch(e){return[]}}
+function storeDrafts(d){try{localStorage.setItem("a1_product_drafts",JSON.stringify(d))}catch(e){toast("Draft could not be saved: storage is full. Try smaller photos or video.")}}
+function collectDraft(){return{id:currentDraftId||("draft-"+Date.now()),savedAt:new Date().toISOString(),productId:$("productId").value,name:$("name").value,orderId:$("orderId").value,category:$("category").value,price:$("price").value,mrp:$("mrp").value,stock:$("stock").value,status:$("status").value,section:$("section").value,description:$("description").value,media:mediaItems}}
+function saveCurrentDraft(){const d=collectDraft();const all=loadDrafts().filter(x=>x.id!==d.id);all.unshift(d);storeDrafts(all);currentDraftId=d.id;renderDrafts();return d}
+function renderDrafts(){
+  const drafts=loadDrafts();$("draftsCard").classList.toggle("hidden",!drafts.length);
+  $("draftList").innerHTML=drafts.map(d=>{const img=(d.media||[]).find(m=>m.type==="image");const vid=(d.media||[]).find(m=>m.type==="video");
+    return '<div class="draft-row">'+(img?'<img src="'+esc(imageSrc(img.src))+'" alt="">':vid?'<video src="'+esc(vid.src)+'" muted playsinline preload="metadata"></video>':"")+'<div class="draft-main"><b>'+esc(d.name||"Untitled product")+'</b><div class="muted">'+esc(d.category||"No category")+' &bull; '+(d.media||[]).length+' photo/video &bull; Saved '+esc(new Date(d.savedAt).toLocaleString("en-IN"))+'</div></div><button type="button" class="btn btn-primary small" data-draft-resume="'+esc(d.id)+'">Continue</button><button type="button" class="btn btn-red small" data-draft-delete="'+esc(d.id)+'">Delete</button></div>'}).join("");
+  $("draftList").querySelectorAll("[data-draft-resume]").forEach(b=>b.onclick=()=>resumeDraft(b.dataset.draftResume));
+  $("draftList").querySelectorAll("[data-draft-delete]").forEach(b=>b.onclick=()=>{if(!confirm("Delete this draft?"))return;storeDrafts(loadDrafts().filter(x=>x.id!==b.dataset.draftDelete));if(currentDraftId===b.dataset.draftDelete)currentDraftId=null;renderDrafts();toast("Draft deleted.")});
+}
+function resumeDraft(id){const d=loadDrafts().find(x=>x.id===id);if(!d)return;currentDraftId=d.id;$("productId").value=d.productId||"";$("name").value=d.name||"";$("orderId").value=d.orderId||"";setCategoryValue(d.category||"");$("price").value=d.price||"";$("mrp").value=d.mrp||"";$("stock").value=d.stock||100;$("status").value=d.status||"active";setSectionChoice(d.section==="decoration"?"decoration":"product");$("description").value=d.description||"";mediaItems=Array.isArray(d.media)?d.media:[];renderMedia();$("formTitle").textContent=d.productId?"Edit Product (Draft)":"Add Product (Draft)";$("saveBtn").textContent=d.productId?"Save Product Changes":"Add Product to Live Store";$("cancelEdit").classList.remove("hidden");markClean();formDirty=true;window.scrollTo({top:0,behavior:"smooth"});toast("Draft opened. Save it to publish on the live store.")}
+function showDraftDialog(action){pendingAction=action;$("draftDialog").classList.remove("hidden");$("draftSaveBtn").focus()}
+function hideDraftDialog(){$("draftDialog").classList.add("hidden")}
+function proceedPending(){const a=pendingAction;pendingAction=null;allowLeave=true;try{if(a)a()}finally{allowLeave=false}}
+$("draftContinueBtn").onclick=()=>{hideDraftDialog();pendingAction=null};
+$("draftDiscardBtn").onclick=()=>{hideDraftDialog();currentDraftId=null;resetForm();proceedPending()};
+$("draftSaveBtn").onclick=()=>{saveCurrentDraft();hideDraftDialog();toast("Draft saved on this device.");resetForm();proceedPending()};
+/* Guard tab switching / cancel while editing */
+const _origSwitchTab=switchTab;
+switchTab=function(tab){
+  const current=document.querySelector("[data-panel]:not(.hidden)");
+  if(!allowLeave&&current&&current.dataset.panel==="products"&&tab!=="products"&&checkDirty()){showDraftDialog(()=>_origSwitchTab(tab));return}
+  _origSwitchTab(tab);
+};
+document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>switchTab(b.dataset.tab));
+$("cancelEdit").onclick=()=>{if(checkDirty())showDraftDialog(null);else resetForm()};
+window.addEventListener("beforeunload",e=>{if(checkDirty()){e.preventDefault();e.returnValue=""}});
+$("productForm").addEventListener("input",checkDirty);
+$("productForm").addEventListener("change",checkDirty);
+/* Wrap reset/edit/start to keep media + dirty state correct */
+const _origResetForm=resetForm;
+resetForm=function(){_origResetForm();mediaItems=[];renderMedia();currentDraftId=null;$("cancelEdit").textContent="Cancel";$("cancelEdit").classList.remove("hidden");markClean();renderDrafts()};
+const _origEditProduct=editProduct;
+editProduct=function(id){if(checkDirty()&&String($("productId").value)!==String(id)){showDraftDialog(()=>editProduct(id));return}const p=products.find(x=>x.id===id);_origEditProduct(id);if(p){mediaItems=mediaOfProduct(p);renderMedia()}currentDraftId=null;markClean()};
+const _origStartAdd=startAddProduct;
+startAddProduct=function(){if(checkDirty()&&document.querySelector('[data-panel="products"]:not(.hidden)')){showDraftDialog(()=>_origStartAdd());return}_origStartAdd()};
+$("topAddBtn").onclick=startAddProduct;
+document.querySelectorAll('[data-action="add-product"]').forEach(b=>b.onclick=startAddProduct);
+/* Monthly Logins page */
+function openMonthlyPage(){$("customersMain").classList.add("hidden");const pg=$("monthlyPage");pg.classList.remove("hidden");pg.classList.remove("subpage-enter");void pg.offsetWidth;pg.classList.add("subpage-enter");renderMonthlyLogins();window.scrollTo({top:0,behavior:"smooth"})}
+function closeMonthlyPage(){$("monthlyPage").classList.add("hidden");const m=$("customersMain");m.classList.remove("hidden");m.classList.remove("subpage-enter");void m.offsetWidth;m.classList.add("subpage-enter");window.scrollTo({top:0,behavior:"smooth"})}
+$("openMonthlyBtn").onclick=openMonthlyPage;
+$("backToCustomersBtn").onclick=closeMonthlyPage;
+/* Change Password panel */
+$("openChangePasswordBtn").onclick=()=>{const c=$("securityCard");c.classList.remove("hidden");c.classList.remove("subpage-enter");void c.offsetWidth;c.classList.add("subpage-enter");c.scrollIntoView({behavior:"smooth",block:"start"});const f=$("currentPassword");if(f&&!window.__a1IsDeveloper)setTimeout(()=>f.focus(),250)};
+$("closeChangePasswordBtn").onclick=()=>{$("securityCard").classList.add("hidden");$("openChangePasswordBtn").scrollIntoView({behavior:"smooth",block:"center"})};
+renderMedia();renderDrafts();$("cancelEdit").textContent="Cancel";$("cancelEdit").classList.remove("hidden");markClean();
+
+/* Deep link from Android app / laptop: ?tab=products&edit=ID opens editor */
+(function(){try{const q=new URLSearchParams(location.search);const tab=q.get("tab");if(tab&&NAV[tab])setTimeout(()=>switchTab(tab),50);const eid=q.get("edit");if(eid){let tries=0;const iv=setInterval(()=>{tries++;if(products&&products.length){clearInterval(iv);editProduct(Number(eid))}else if(tries>40)clearInterval(iv)},250)}}catch(e){}})();
+
 </script>
+<div class="confirm-backdrop hidden" id="draftDialog" role="dialog" aria-modal="true" aria-labelledby="draftDialogTitle"><div class="confirm-card"><h2 id="draftDialogTitle">Save this product as a draft?</h2><p>You have unsaved changes. Save them as a draft on this device, discard them, or continue editing.</p><div class="draft-dialog-actions"><button type="button" class="btn btn-primary" id="draftSaveBtn">Save Draft</button><button type="button" class="btn danger" id="draftDiscardBtn">Discard</button><button type="button" class="btn btn-light" id="draftContinueBtn">Continue Editing</button></div></div></div>
 </body></html>
