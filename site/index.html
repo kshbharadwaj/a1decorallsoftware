@@ -312,7 +312,39 @@ body{min-height:100dvh;padding-bottom:env(safe-area-inset-bottom)}
 input,select,textarea{font-size:16px!important}
 button,a{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 </style>
-<style id="liquid-glass-ios">@supports (-webkit-touch-callout:none){.mobile-nav,nav,header,.card,.folder,.product,.order-card{backdrop-filter:blur(22px) saturate(180%)!important;-webkit-backdrop-filter:blur(22px) saturate(180%)!important;background:rgba(255,255,255,.62)!important;border:1px solid rgba(255,255,255,.65)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.8),0 18px 40px rgba(168,15,93,.18)!important}.mobile-nav{border-radius:32px!important}}</style></head>
+<style id="liquid-glass-ios">@supports (-webkit-touch-callout:none){.mobile-nav,nav,header{backdrop-filter:blur(22px) saturate(180%)!important;-webkit-backdrop-filter:blur(22px) saturate(180%)!important;background:rgba(255,255,255,.62)!important;border:1px solid rgba(255,255,255,.65)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.8),0 18px 40px rgba(168,15,93,.18)!important}.mobile-nav{border-radius:32px!important}}</style>
+<style id="perf-product-page">
+header{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:#fff8fb!important}
+.card,.folder{animation:none!important;content-visibility:auto;contain-intrinsic-size:320px}
+.hero:before,.hero:after,.utility,.cartcount,.btn-gold:after,.btn-maroon:after{animation:none!important}
+.pimg img{width:100%;height:100%;object-fit:cover}
+#productPage{position:fixed;inset:0;z-index:70;background:#fff8fb;overflow-y:auto;display:none;-webkit-overflow-scrolling:touch}
+#productPage.open{display:block}
+.pp-top{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:12px;padding:12px 16px;background:#fff;border-bottom:1px solid var(--line)}
+.pp-back{border:1px solid var(--pink-border);background:#fff;border-radius:999px;padding:9px 16px;font-weight:700;cursor:pointer}
+.pp-share{margin-left:auto;border:1px solid var(--pink-border);background:#fff;border-radius:999px;padding:9px 16px;font-weight:700;cursor:pointer}
+.pp-wrap{max-width:1180px;margin:0 auto;padding:18px 16px 110px;display:grid;grid-template-columns:1.1fr 1fr;gap:28px}
+.pp-gallery{position:sticky;top:74px;align-self:start}
+.pp-main{position:relative;background:#fff;border:1px solid var(--line);border-radius:24px;overflow:hidden;aspect-ratio:1/1;display:grid;place-items:center}
+.pp-main img,.pp-main video{width:100%;height:100%;object-fit:contain;background:#fff}
+.pp-thumbs{display:flex;gap:10px;overflow-x:auto;padding:12px 2px}
+.pp-thumb{flex:0 0 76px;height:76px;border-radius:14px;overflow:hidden;border:2px solid transparent;background:#fff;cursor:pointer;position:relative;padding:0}
+.pp-thumb.active{border-color:var(--pink)}
+.pp-thumb img,.pp-thumb video{width:100%;height:100%;object-fit:cover}
+.pp-info h1{font-size:clamp(22px,3.4vw,34px);line-height:1.2;margin:6px 0 10px}
+.pp-price{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:14px 0}
+.pp-price b{font-size:34px}.pp-price s{color:var(--muted);font-size:19px}.pp-off{color:#0a7d42;font-weight:800;font-size:18px}
+.pp-qty{display:flex;align-items:center;gap:14px;margin:18px 0}
+.pp-qty button{width:42px;height:42px;border-radius:50%;border:1px solid var(--pink-border);background:#fff;font-size:20px;cursor:pointer}
+.pp-qty b{font-size:19px;min-width:28px;text-align:center}
+.pp-actions{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:18px 0}
+.pp-actions .btn{padding:16px 10px;font-size:16px;text-align:center}
+.pp-desc{background:#fff;border:1px solid var(--line);border-radius:18px;padding:18px;line-height:1.65}
+.pp-related{max-width:1180px;margin:0 auto;padding:0 16px 60px}
+.pp-related .grid{margin-top:14px}
+.load-sentinel{height:8px}
+@media(max-width:820px){.pp-wrap{grid-template-columns:1fr;gap:14px;padding-top:10px}.pp-gallery{position:static}.pp-main{aspect-ratio:4/3.4;border-radius:18px}.pp-actions{position:fixed;left:0;right:0;bottom:0;z-index:6;background:#fff;padding:10px 12px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--line);margin:0}}
+</style></head>
 <body>
 <div class="utility">A1 Gifts &amp; Decor, Khatima &bull; Open 10:00 AM&ndash;5:00 PM &bull; Call / WhatsApp 63961 23180</div>
 <header><div class="nav">
@@ -387,6 +419,7 @@ button,a{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
   <div id="orderShareBody" style="margin-top:16px"></div>
 </div></div>
 
+<div id="productPage" role="dialog" aria-label="Product page"></div>
 <div class="toast" id="toast"></div>
 <script>
 const WA="916396123180";
@@ -398,7 +431,7 @@ const money=n=>"₹"+Number(n||0).toLocaleString("en-IN");
 let token=localStorage.getItem("a1_token")||"",user=null,pendingCartProductId=null,pendingWhatsAppOrder=null;
 try{user=token?JSON.parse(localStorage.getItem("a1_user")||"null"):null}catch(e){user=null}
 function saveSession(){try{if(token){localStorage.setItem("a1_token",token);if(user)localStorage.setItem("a1_user",JSON.stringify(user))}else{localStorage.removeItem("a1_token");localStorage.removeItem("a1_user")}}catch(e){}}
-let products=[],categories=[],activeCategory="All",searchText="",sortMode="new",visibleCount=24,activeSection="product";
+let products=[],allProducts=[],categories=[],activeCategory="All",searchText="",sortMode="new",visibleCount=24,activeSection="product",searchIndex=new Map(),renderedCount=0,currentArr=[];
 let cart=JSON.parse(localStorage.getItem("a1_cart")||"[]");
 function toast(message){const t=$("toast");t.textContent=message;t.classList.add("show");clearTimeout(t._timer);t._timer=setTimeout(()=>t.classList.remove("show"),2800)}
 async function api(path,opts={}){const headers={"content-type":"application/json",...(opts.headers||{})};if(token)headers.authorization="Bearer "+token;const r=await fetch(API_BASE+path,{...opts,headers});const data=await r.json().catch(()=>({ok:false,error:"Server error"}));if(!r.ok){const err=new Error(data.error||"Something went wrong");err.code=data.code||"";err.status=r.status;throw err}return data}
@@ -407,11 +440,11 @@ function cleanDescription(p){return String(p.description||"").replace(/^Order ID
 function imageSrc(p){const src=String((p&&p.image_data)||"").trim();if(!src)return "";if(src.startsWith("/"))return "https://aonegiftsanddecor.pages.dev"+src;if(src.startsWith("products/"))return "https://aonegiftsanddecor.pages.dev/"+src;return src}
 function mediaOf(p){if(p&&Array.isArray(p.media)&&p.media.length)return p.media;return p&&p.image_data?[{type:"image",src:p.image_data}]:[]}
 function firstImageSrc(p){const m=mediaOf(p).find(x=>x.type==="image"&&x.src);if(m)return m.src.startsWith("/")?"https://aonegiftsanddecor.pages.dev"+m.src:m.src;return imageSrc(p)}
-function imgHtml(p){const src=firstImageSrc(p);const badge=(p.media_count>1?'<span class="media-badge-card">'+(p.has_video?"▶ ":"")+p.media_count+' photos/videos</span>':"");return (src?'<img loading="lazy" src="'+esc(src)+'" alt="'+esc(p.name)+'">':'<div class="fallback">A1</div>')+badge}
+function imgHtml(p){const src=firstImageSrc(p);const badge=(p.media_count>1?'<span class="media-badge-card">'+(p.has_video?"▶ ":"")+p.media_count+' photos/videos</span>':"");return (src?'<img loading="lazy" decoding="async" width="400" height="400" src="'+esc(src)+'" alt="'+esc(p.name)+'">':'<div class="fallback">A1</div>')+badge}
 function priceHtml(p){if(!p.price||Number(p.price)<=0)return"";const off=p.mrp>p.price?Math.round((1-p.price/p.mrp)*100):0;return '<div class="price"><b>'+money(p.price)+'</b>'+(off?'<s>'+money(p.mrp)+'</s><span class="off">'+off+'% off</span>':"")+"</div>"}
 function switchSection(section){
   if(section===activeSection)return;
-  activeSection=section;activeCategory="All";visibleCount=24;searchText="";$("searchInput").value="";
+  activeSection=section;activeCategory="All";visibleCount=24;searchText="";allProducts=[];products=[];$("searchInput").value="";
   $("sectionProductBtn").classList.toggle("active",section==="product");
   $("sectionDecorationBtn").classList.toggle("active",section==="decoration");
   $("sectionProductBtn").setAttribute("aria-selected",section==="product"?"true":"false");
@@ -425,14 +458,24 @@ function renderFolders(){
   const folders=[{name:"All",product_count:total,image_data:(categories.find(c=>c.image_data)||{}).image_data},...categories];
   if(!categories.length){$("folderGrid").innerHTML='<div class="section-empty"><h3>'+(activeSection==="decoration"?"Decoration collection coming soon":"No categories yet")+'</h3><p>'+(activeSection==="decoration"?"Our decoration items will appear here very soon. For balloon setups, birthday decor, wedding decoration and custom themes, message us on WhatsApp and we will help you right away.":"Please check back soon or contact the store on WhatsApp.")+'</p><button class="btn btn-wa" onclick="whatsappEnquiry(\'Hello A1 Gifts & Decor, I would like information about decoration items and setups.\')">Ask on WhatsApp</button></div>';return}
   $("folderGrid").innerHTML=folders.map((c,i)=>'<button class="folder '+(c.name===activeCategory?"active":"")+'" style="--delay:'+Math.min(i*45,450)+'ms" data-folder="'+esc(c.name)+'">'+(c.image_data?'<span class="folder-thumb"><img loading="lazy" src="'+esc(imageSrc(c))+'" alt=""></span>':'<span class="folder-icon">A1</span>')+'<b>'+esc(c.name==="All"?(activeSection==="decoration"?"All Decoration":"All Products"):c.name)+'</b><span>'+Number(c.product_count||0)+' item'+(Number(c.product_count)===1?"":"s")+'</span></button>').join("");
-  document.querySelectorAll("[data-folder]").forEach(b=>b.onclick=()=>{activeCategory=b.dataset.folder;visibleCount=24;renderFolders();loadProducts();document.getElementById("shop").scrollIntoView({behavior:"smooth"})});
+  document.querySelectorAll("[data-folder]").forEach(b=>b.onclick=()=>{activeCategory=b.dataset.folder;visibleCount=24;renderFolders();applyFilters();document.getElementById("shop").scrollIntoView({behavior:"smooth"})});
+}
+function buildIndex(){searchIndex=new Map(allProducts.map(p=>[p.id,(p.name+" "+p.category+" "+orderId(p)+" "+(p.description||"")).toLowerCase()]))}
+function applyFilters(){
+  const q=searchText.toLowerCase();
+  products=allProducts.filter(p=>(activeCategory==="All"||p.category===activeCategory)&&(!q||(searchIndex.get(p.id)||"").includes(q)));
+  visibleCount=24;renderProducts();
 }
 async function loadProducts(){
-  $("grid").innerHTML='<div class="loading">Loading live products...</div>';
+  const cacheKey="a1_products_"+activeSection;
+  try{const c=JSON.parse(sessionStorage.getItem(cacheKey)||"null");if(c&&Date.now()-c.t<300000&&c.items&&c.items.length){allProducts=c.items;buildIndex();applyFilters();routeFromHash();}}catch(e){}
+  if(!allProducts.length)$("grid").innerHTML='<div class="loading">Loading live products...</div>';
   try{
-    const qs=new URLSearchParams();qs.set("section",activeSection);if(activeCategory!=="All")qs.set("category",activeCategory);if(searchText)qs.set("search",searchText);
-    const d=await api("/api/products?"+qs.toString());products=d.products||[];renderProducts();
-  }catch(e){$("grid").innerHTML='<div class="empty">We could not load the products. Please refresh the page.<br><br><button class="btn btn-maroon" onclick="loadProducts()">Try Again</button></div>';$("resultText").textContent="Unable to load products"}
+    const d=await api("/api/products?section="+activeSection);
+    allProducts=d.products||[];buildIndex();
+    try{sessionStorage.setItem(cacheKey,JSON.stringify({t:Date.now(),items:allProducts}))}catch(e){}
+    applyFilters();routeFromHash();
+  }catch(e){if(!allProducts.length){$("grid").innerHTML='<div class="empty">We could not load the products. Please refresh the page.<br><br><button class="btn btn-maroon" onclick="loadProducts()">Try Again</button></div>';$("resultText").textContent="Unable to load products"}}
 }
 function sortedProducts(){const arr=[...products];if(sortMode==="name")arr.sort((a,b)=>a.name.localeCompare(b.name));else if(sortMode==="category")arr.sort((a,b)=>a.category.localeCompare(b.category)||a.name.localeCompare(b.name));return arr}
 function renderProducts(){
@@ -440,12 +483,15 @@ function renderProducts(){
   $("productsTitle").textContent=activeCategory==="All"?(activeSection==="decoration"?"All Decoration Items":"All Products"):activeCategory;
   $("resultText").textContent=arr.length+" item"+(arr.length===1?"":"s")+" available in "+(activeSection==="decoration"?"Decoration":"Products");
   if(!arr.length){$("grid").innerHTML=activeSection==="decoration"&&!searchText?'<div class="section-empty"><h3>Decoration collection coming soon</h3><p>Beautiful decoration items and ready setups are on the way. Till then, tell us your occasion on WhatsApp and we will plan your decoration personally.</p><button class="btn btn-wa" onclick="whatsappEnquiry(\'Hello A1 Gifts & Decor, I would like information about decoration items and setups.\')">Ask on WhatsApp</button></div>':'<div class="empty"><h3>No items found</h3><p>Please try another category folder or contact the store on WhatsApp.</p><button class="btn btn-wa" onclick="whatsappEnquiry(\'Hello A1 Gifts & Decor, I would like information about a product.\')">Ask on WhatsApp</button></div>';$("loadMoreBtn").style.display="none";return}
-  const visible=arr.slice(0,visibleCount);
-  $("grid").innerHTML=visible.map((p,i)=>'<article class="card" style="--delay:'+Math.min(i*40,480)+'ms"><div class="pimg" onclick="openProduct('+p.id+')">'+imgHtml(p)+'</div><div class="pbody"><div class="pcat">'+esc(p.category)+'</div><div class="pname">'+esc(p.name)+'</div><div class="orderid">Order ID: '+esc(orderId(p))+'</div><div class="pdesc">'+esc(cleanDescription(p))+'</div>'+priceHtml(p)+'<div class="stock '+(p.stock>0?"in":"out")+'">'+(p.stock>0?"In stock":"Out of stock")+'</div><div class="trust">Order on WhatsApp &bull; Store confirmation</div><div class="card-actions"><button class="smallbtn primary" '+(p.stock>0?"":"disabled")+' onclick="addToCart('+p.id+')">'+(p.stock>0?"Add to Cart":"Sold Out")+'</button><button class="smallbtn wa" '+(p.stock>0?"":"disabled")+' onclick="orderNow('+p.id+')">WhatsApp Order</button></div></div></article>').join("");
+  currentArr=arr;
+  const visible=arr.slice(0,visibleCount);renderedCount=visible.length;
+  $("grid").innerHTML=visible.map((p,i)=>'<article class="card" ><div class="pimg" onclick="openProduct('+p.id+')">'+imgHtml(p)+'</div><div class="pbody"><div class="pcat">'+esc(p.category)+'</div><div class="pname">'+esc(p.name)+'</div><div class="orderid">Order ID: '+esc(orderId(p))+'</div><div class="pdesc">'+esc(cleanDescription(p))+'</div>'+priceHtml(p)+'<div class="stock '+(p.stock>0?"in":"out")+'">'+(p.stock>0?"In stock":"Out of stock")+'</div><div class="trust">Order on WhatsApp &bull; Store confirmation</div><div class="card-actions"><button class="smallbtn primary" '+(p.stock>0?"":"disabled")+' onclick="addToCart('+p.id+')">'+(p.stock>0?"Add to Cart":"Sold Out")+'</button><button class="smallbtn wa" '+(p.stock>0?"":"disabled")+' onclick="orderNow('+p.id+')">WhatsApp Order</button></div></div></article>').join("");
   $("loadMoreBtn").style.display=arr.length>visibleCount?"inline-flex":"none";
   $("loadMoreBtn").textContent="Load More Products ("+(arr.length-visibleCount)+" remaining)";
 }
-function findProduct(id){return products.find(p=>p.id===id)||cart.find(p=>p.id===id)}
+function cardHtml(p){return '<article class="card"><div class="pimg" onclick="openProduct('+p.id+')">'+imgHtml(p)+'</div><div class="pbody"><div class="pcat">'+esc(p.category)+'</div><div class="pname">'+esc(p.name)+'</div><div class="orderid">Order ID: '+esc(orderId(p))+'</div><div class="pdesc">'+esc(cleanDescription(p))+'</div>'+priceHtml(p)+'<div class="stock '+(p.stock>0?"in":"out")+'">'+(p.stock>0?"In stock":"Out of stock")+'</div><div class="trust">Order on WhatsApp &bull; Store confirmation</div><div class="card-actions"><button class="smallbtn primary" '+(p.stock>0?"":"disabled")+' onclick="addToCart('+p.id+')">'+(p.stock>0?"Add to Cart":"Sold Out")+'</button><button class="smallbtn wa" '+(p.stock>0?"":"disabled")+' onclick="orderNow('+p.id+')">'+(p.stock>0?"WhatsApp Order":"Sold Out")+'</button></div></div></article>'}
+function loadMore(){if(renderedCount>=currentArr.length)return;const next=currentArr.slice(renderedCount,renderedCount+24);renderedCount+=next.length;visibleCount=renderedCount;$("grid").insertAdjacentHTML("beforeend",next.map(cardHtml).join(""));$("loadMoreBtn").style.display=currentArr.length>renderedCount?"inline-flex":"none";$("loadMoreBtn").textContent="Load More Products ("+(currentArr.length-renderedCount)+" remaining)"}
+function findProduct(id){return allProducts.find(p=>p.id===id)||products.find(p=>p.id===id)||cart.find(p=>p.id===id)}
 function whatsappOrderMessage(items,orderCode){
   const lines=items.map((x,i)=>{
     let line=(i+1)+". "+x.name+"\n   Order ID: "+orderId(x)+"\n   Category: "+x.category+"\n   Quantity: "+x.qty;
@@ -521,7 +567,7 @@ function galleryHtml(p){
   return '<div class="gallery" id="productGallery"><div class="gallery-main" id="galleryMain"></div>'
     +(galleryMedia.length>1?'<button type="button" class="gallery-arrow gallery-prev" onclick="galleryMove(-1)" aria-label="Previous photo">&#8249;</button><button type="button" class="gallery-arrow gallery-next" onclick="galleryMove(1)" aria-label="Next photo">&#8250;</button><span class="gallery-count" id="galleryCount"></span>':"")
     +'</div>'
-    +(galleryMedia.length>1?'<div class="gallery-thumbs" id="galleryThumbs">'+galleryMedia.map((m,i)=>'<button type="button" class="gallery-thumb" data-gallery-thumb="'+i+'" onclick="galleryGo('+i+')" aria-label="View '+(m.type==="video"?"video":"photo")+' '+(i+1)+'">'+(m.type==="video"?'<video src="'+esc(m.src)+'" muted playsinline preload="metadata"></video><span class="play-badge">&#9654;</span>':'<img loading="lazy" src="'+esc(m.src.startsWith("/")?"https://aonegiftsanddecor.pages.dev"+m.src:m.src)+'" alt="">')+'</button>').join("")+'</div>':"");
+    +(galleryMedia.length>1?'<div class="gallery-thumbs" id="galleryThumbs">'+galleryMedia.map((m,i)=>'<button type="button" class="gallery-thumb" data-gallery-thumb="'+i+'" onclick="galleryGo('+i+')" aria-label="View '+(m.type==="video"?"video":"photo")+' '+(i+1)+'">'+(m.type==="video"?'<video src="'+esc(m.src)+'" muted playsinline preload="metadata"></video><span class="play-badge">&#9654;</span>':'<img loading="lazy" decoding="async" width="400" height="400" src="'+esc(m.src.startsWith("/")?"https://aonegiftsanddecor.pages.dev"+m.src:m.src)+'" alt="">')+'</button>').join("")+'</div>':"");
 }
 function renderGallery(){
   const main=document.getElementById("galleryMain");if(!main||!galleryMedia.length)return;
@@ -537,14 +583,50 @@ function renderGallery(){
 }
 function galleryGo(i){galleryIndex=Math.max(0,Math.min(i,galleryMedia.length-1));renderGallery()}
 function galleryMove(d){if(!galleryMedia.length)return;galleryIndex=(galleryIndex+d+galleryMedia.length)%galleryMedia.length;renderGallery()}
-async function openProduct(id){
-  let p=findProduct(id);if(!p)return;
-  $("productModal").classList.add("open");
-  const render=prod=>{$("productDetail").innerHTML='<div class="product-modal"><div>'+galleryHtml(prod)+'</div><div><div class="pcat">'+esc(prod.category)+'</div><h2>'+esc(prod.name)+'</h2><div class="orderid">Order ID: '+esc(orderId(prod))+'</div><p class="sub">'+esc(cleanDescription(prod))+'</p>'+priceHtml(prod)+'<p class="stock '+(prod.stock>0?"in":"out")+'">'+(prod.stock>0?"In stock":"Out of stock")+'</p><div class="form detail-actions"><button class="btn btn-maroon" '+(prod.stock>0?"":"disabled")+' onclick="addToCart('+prod.id+')">Add to Cart</button><button class="btn btn-wa" '+(prod.stock>0?"":"disabled")+' onclick="orderNow('+prod.id+')">Order on WhatsApp</button><a class="btn btn-light" target="_blank" rel="noopener" href="'+INSTAGRAM_URL+'">View on Instagram</a></div></div></div>';renderGallery()};
-  render(p);
-  try{const d=await api("/api/products/"+id);if(d.product){const i=products.findIndex(x=>x.id===id);if(i>=0)products[i]={...products[i],...d.product};render(d.product)}}catch(e){/* list media already shown */}
+let ppQty=1,ppId=null;
+function ppGallery(p){
+  galleryMedia=mediaOf(p).filter(m=>m.src);galleryIndex=0;galleryProduct=p;
+  if(!galleryMedia.length)return '<div class="pp-main"><div class="fallback">A1</div></div>';
+  return '<div class="pp-main" id="galleryMain"></div>'
+    +(galleryMedia.length>1?'<div class="pp-thumbs">'+galleryMedia.map((m,i)=>'<button type="button" class="pp-thumb" data-gallery-thumb="'+i+'" onclick="galleryGo('+i+')" aria-label="View '+(m.type==="video"?"video":"photo")+' '+(i+1)+'">'+(m.type==="video"?'<video src="'+esc(m.src)+'" muted playsinline preload="none"></video><span class="play-badge">&#9654;</span>':'<img loading="lazy" decoding="async" src="'+esc(m.src.startsWith("/")?"https://aonegiftsanddecor.pages.dev"+m.src:m.src)+'" alt="">')+'</button>').join("")+'</div>':"");
 }
-function closeProduct(){document.querySelectorAll("#productDetail video").forEach(v=>v.pause());$("productModal").classList.remove("open")}
+function renderProductPage(prod){
+  ppId=prod.id;
+  const off=prod.mrp>prod.price&&prod.price>0?Math.round((1-prod.price/prod.mrp)*100):0;
+  const related=allProducts.filter(x=>x.category===prod.category&&x.id!==prod.id).slice(0,8);
+  $("productPage").innerHTML=
+   '<div class="pp-top"><button class="pp-back" onclick="closeProduct()">&#8592; Back</button><b>A1 Gifts &amp; Decor</b><button class="pp-share" onclick="shareProduct()">Share</button></div>'
+  +'<div class="pp-wrap"><div class="pp-gallery">'+ppGallery(prod)+'</div>'
+  +'<div class="pp-info"><div class="pcat">'+esc(prod.category)+'</div><h1>'+esc(prod.name)+'</h1>'
+  +'<div class="orderid">Order ID: '+esc(orderId(prod))+'</div>'
+  +(prod.price>0?'<div class="pp-price"><b>'+money(prod.price)+'</b>'+(off?'<s>'+money(prod.mrp)+'</s><span class="pp-off">'+off+'% off</span>':"")+'</div>':"")
+  +'<p class="stock '+(prod.stock>0?"in":"out")+'">'+(prod.stock>0?"In stock":"Out of stock")+'</p>'
+  +'<div class="pp-qty"><span><b>Quantity</b></span><button onclick="ppQtyChange(-1)" aria-label="Decrease quantity">−</button><b id="ppQtyVal">'+ppQty+'</b><button onclick="ppQtyChange(1)" aria-label="Increase quantity">+</button></div>'
+  +'<div class="pp-actions"><button class="btn btn-maroon" '+(prod.stock>0?"":"disabled")+' onclick="addToCartQty('+prod.id+')">'+(prod.stock>0?"Add to Cart":"Sold Out")+'</button><button class="btn btn-wa" '+(prod.stock>0?"":"disabled")+' onclick="orderNowQty('+prod.id+')">'+(prod.stock>0?"Order on WhatsApp":"Sold Out")+'</button></div>'
+  +'<div class="pp-desc"><h3>Product Details</h3><p>'+esc(cleanDescription(prod))+'</p><p class="sub">Order on WhatsApp and the store will confirm availability and delivery or pickup details.</p></div>'
+  +'</div></div>'
+  +(related.length?'<div class="pp-related"><h2>Related Products</h2><div class="grid">'+related.map(cardHtml).join("")+'</div></div>':"");
+  renderGallery();
+}
+function ppQtyChange(d){const p=findProduct(ppId);const max=p?Math.max(1,p.stock||1):99;ppQty=Math.max(1,Math.min(max,ppQty+d));const el=$("ppQtyVal");if(el)el.textContent=ppQty}
+function addToCartQty(id){const p=findProduct(id);if(!p||p.stock<=0)return;if(!user){pendingCartProductId=id;openAuth("mobile","Please sign in to add <b>"+esc(p.name)+"</b> to your cart.");return}for(let i=0;i<ppQty;i++)addToCartInternal(id);toast(p.name+" x"+ppQty+" added to your cart.")}
+function orderNowQty(id){const p=findProduct(id);if(!p||p.stock<=0)return;if(!user){requireSignInForWhatsApp({type:"product",id:id},"Please sign in to order <b>"+esc(p.name)+"</b> on WhatsApp.");return}openOrderShare([{...p,qty:ppQty}])}
+function shareProduct(){const p=findProduct(ppId);const url=location.origin+location.pathname+"#/product/"+ppId;if(navigator.share)navigator.share({title:p?p.name:"A1 Gifts & Decor",url:url}).catch(()=>{});else if(navigator.clipboard)navigator.clipboard.writeText(url).then(()=>toast("Product link copied."))}
+async function openProduct(id,fromHash){
+  let p=findProduct(id);if(!p)return;
+  ppQty=1;
+  if(!fromHash&&location.hash!=="#/product/"+id)history.pushState(null,"","#/product/"+id);
+  $("productPage").classList.add("open");$("productPage").scrollTop=0;document.body.style.overflow="hidden";
+  renderProductPage(p);
+  try{const d=await api("/api/products/"+id);if(d.product&&ppId===id){const i=allProducts.findIndex(x=>x.id===id);if(i>=0)allProducts[i]={...allProducts[i],...d.product};renderProductPage(d.product)}}catch(e){}
+}
+function closeProduct(){
+  document.querySelectorAll("#productPage video").forEach(v=>v.pause());
+  $("productPage").classList.remove("open");document.body.style.overflow="";ppId=null;
+  if(location.hash.startsWith("#/product/"))history.pushState(null,"",location.pathname);
+}
+function routeFromHash(){const m=location.hash.match(/^#\/product\/(\d+)$/);if(m)openProduct(Number(m[1]),true);else if(ppId)closeProduct()}
+window.addEventListener("hashchange",routeFromHash);
 function saveCart(){localStorage.setItem("a1_cart",JSON.stringify(cart));renderCart()}
 function addToCartInternal(id){
   const p=findProduct(id);if(!p||p.stock<=0)return false;
@@ -629,9 +711,12 @@ function renderChangePassword(){
     catch(err){$("authError").textContent=err.message}};
 }
 function closeAuth(){$("authModal").classList.remove("open");document.body.classList.remove("auth-open")}
-$("searchForm").onsubmit=e=>{e.preventDefault();searchText=$("searchInput").value.trim();visibleCount=24;loadProducts();document.getElementById("shop").scrollIntoView({behavior:"smooth"})};
+$("searchForm").onsubmit=e=>{e.preventDefault();searchText=$("searchInput").value.trim();applyFilters();document.getElementById("shop").scrollIntoView({behavior:"smooth"})};
+let searchTimer=null;
+$("searchInput").addEventListener("input",e=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>{searchText=e.target.value.trim();applyFilters()},150)});
 $("sortSelect").onchange=e=>{sortMode=e.target.value;renderProducts()};
-$("loadMoreBtn").onclick=()=>{visibleCount+=24;renderProducts()};
+$("loadMoreBtn").onclick=loadMore;
+if("IntersectionObserver" in window){const io=new IntersectionObserver(es=>{if(es[0].isIntersecting)loadMore()},{rootMargin:"600px"});io.observe($("loadMoreBtn"))}
 $("cartBtn").onclick=openCart;$("mobileCart").onclick=openCart;$("accountBtn").onclick=()=>openAuth("mobile");$("mobileAccount").onclick=()=>openAuth("mobile");
 document.querySelectorAll("[data-close-cart]").forEach(el=>el.onclick=closeCart);
 document.querySelectorAll("[data-close-product]").forEach(el=>el.onclick=closeProduct);

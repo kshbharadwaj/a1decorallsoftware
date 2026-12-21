@@ -3,8 +3,10 @@ const ADMIN_HTML = __ADMIN_HTML_JSON__;
 const INSTAGRAM_URL = "https://www.instagram.com/a_one_decoration_khatima?evlk=MWF4NzVyZXE2dWo5dQ==";
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
 
-function json(data, status = 200) {
-  return new Response(JSON.stringify(data), { status, headers: { ...JSON_HEADERS, "access-control-allow-origin": "*", "access-control-allow-headers": "content-type, authorization", "access-control-allow-methods": "GET,POST,PUT,DELETE,OPTIONS" } });
+function json(data, status = 200, cacheSeconds = 0) {
+  const headers = { ...JSON_HEADERS, "access-control-allow-origin": "*", "access-control-allow-headers": "content-type, authorization", "access-control-allow-methods": "GET,POST,PUT,DELETE,OPTIONS" };
+  if (cacheSeconds > 0) headers["cache-control"] = `public, max-age=${cacheSeconds}, s-maxage=${cacheSeconds * 5}, stale-while-revalidate=600`;
+  return new Response(JSON.stringify(data), { status, headers });
 }
 function html(body, extraHeaders = {}) {
   return new Response(body, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache", "x-content-type-options": "nosniff", "referrer-policy": "strict-origin-when-cross-origin", ...extraHeaders } });
@@ -90,6 +92,18 @@ function parseMedia(r) {
   try { const v = JSON.parse(r.media_json || "[]"); if (Array.isArray(v)) media = v.filter(m => m && m.src && (m.type === "image" || m.type === "video")); } catch (e) {}
   if (!media.length && r.image_data) media = [{ type:"image", src:r.image_data }];
   return media;
+}
+function productListRow(r) {
+  // Light list row: never ship media_json / big base64 for every card.
+  const skuMatch = String(r.description || "").match(/Order ID:\s*([^.\n]+)/i);
+  let image = r.image_data || "";
+  if (image.length > 900000) image = "";
+  return { id:r.id, sku: skuMatch ? skuMatch[1].trim() : "", name:r.name, category:r.category,
+    section:(r.section === "decoration" ? "decoration" : "product"), price:r.price, mrp:r.mrp,
+    stock:r.stock, status:r.status, description:r.description, image_data:image,
+    media: image ? [{type:"image",src:image}] : [],
+    media_count: Number(r.media_count || (image ? 1 : 0)), has_video: !!r.has_video,
+    is_sample: !!r.is_sample, created_at:r.created_at, updated_at:r.updated_at };
 }
 function productRow(r, admin=false, full=false) {
   const skuMatch = String(r.description || "").match(/Order ID:\s*([^.\n]+)/i);
@@ -195,7 +209,7 @@ async function folderList(env) {
   const { results } = await env.DB.prepare(`SELECT c.id,c.name,COALESCE(c.section,'product') AS section,c.sort_order,
     COUNT(p.id) AS total_count,
     SUM(CASE WHEN p.status='active' THEN 1 ELSE 0 END) AS product_count,
-    (SELECT p2.image_data FROM products p2 WHERE p2.category=c.name AND p2.status='active'
+    (SELECT CASE WHEN length(p2.image_data)>900000 THEN '' ELSE p2.image_data END FROM products p2 WHERE p2.category=c.name AND p2.status='active'
       AND p2.image_data IS NOT NULL AND p2.image_data<>'' ORDER BY p2.id LIMIT 1) AS image_data
     FROM categories c LEFT JOIN products p ON p.category=c.name
     GROUP BY c.id ORDER BY COALESCE(c.section,'product'),c.sort_order,c.name`).all();
@@ -259,14 +273,14 @@ async function handleApi(request, env, url) {
     // Storefront (section given): only folders of that section that have
     // live products. Admin (no section): every folder, even empty ones.
     const results = section ? all.filter(c => c.section === section && c.product_count > 0) : all;
-    return json({ ok:true, section: section || "all", categories: results });
+    return json({ ok:true, section: section || "all", categories: results }, 200, 60);
   }
   const publicProductMatch = path.match(/^\/api\/products\/(\d+)$/);
   if (publicProductMatch && request.method === "GET") {
     await ensureMediaSchema(env);
     const row = await env.DB.prepare("SELECT * FROM products WHERE id=? AND status='active'").bind(Number(publicProductMatch[1])).first();
     if (!row) return json({ok:false,error:"Product not found"},404);
-    return json({ok:true,product:productRow(row,false,true)});
+    return json({ok:true,product:productRow(row,false,true)},200,30);
   }
   if (path === "/api/products" && request.method === "GET") {
     await ensureMediaSchema(env);
@@ -274,14 +288,19 @@ async function handleApi(request, env, url) {
     const category = cleanText(url.searchParams.get("category") || "", 60);
     const sectionParam = cleanText(url.searchParams.get("section") || "", 20).toLowerCase();
     const section = sectionParam === "decoration" ? "decoration" : (sectionParam === "product" ? "product" : "");
-    let sql = "SELECT * FROM products WHERE status='active'";
+    let sql = `SELECT id,name,category,section,price,mrp,stock,status,description,
+      CASE WHEN length(image_data)>900000 THEN '' ELSE image_data END AS image_data,
+      COALESCE(json_array_length(CASE WHEN json_valid(media_json) THEN media_json ELSE '[]' END),0) AS media_count,
+      CASE WHEN instr(COALESCE(media_json,''),'"video"')>0 THEN 1 ELSE 0 END AS has_video,
+      is_sample,created_at,updated_at
+      FROM products WHERE status='active'`;
     const binds = [];
     if (section) { sql += " AND COALESCE(section,'product')=?"; binds.push(section); }
     if (category && category !== "All") { sql += " AND category=?"; binds.push(category); }
     if (q) { sql += " AND (name LIKE ? OR category LIKE ? OR description LIKE ?)"; const like = `%${q}%`; binds.push(like,like,like); }
     sql += " ORDER BY category ASC, name ASC LIMIT 500";
     const { results } = await env.DB.prepare(sql).bind(...binds).all();
-    return json({ ok:true, products: results.map(r => productRow(r)) });
+    return json({ ok:true, products: results.map(r => productListRow(r)) }, 200, 60);
   }
   if (path === "/api/auth/mobile-check" && request.method === "POST") {
     const body = await readJson(request); if (!body) return json({ok:false,error:"Invalid request"},400);
@@ -560,7 +579,7 @@ async function handleApi(request, env, url) {
           if (m.src.length > 850000) return json({ok:false,error:"A photo is too large after compression. Please choose a smaller photo."},413);
         } else {
           if (!(/^(data:video\/(mp4|webm|quicktime);base64,[A-Za-z0-9+/=]+|https:\/\/[A-Za-z0-9._~:\/?#\[\]@!$&'()*+,;=%-]+\.(mp4|webm|mov)(\?[^\s]*)?)$/i.test(m.src))) return json({ok:false,error:"Only MP4, WebM or MOV product videos are allowed"},400);
-          if (m.src.length > 8500000) return json({ok:false,error:"Video is too large after compression. Videos up to 100 MB are accepted in the admin and compressed automatically - please add it again from the admin, or use a shorter video."},413);
+          if (m.src.length > 8500000) return json({ok:false,error:"Video is too large after compression. Videos up to any size are accepted in the admin and compressed automatically - please add it again from the admin, or use a shorter video."},413);
         }
       }
       if (mediaTotal > 14000000) return json({ok:false,error:"Photos and videos together are too large. Remove one item or use a shorter video."},413);
