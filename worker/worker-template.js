@@ -105,16 +105,132 @@ function productListRow(r) {
     media_count: Number(r.media_count || (image ? 1 : 0)), has_video: !!r.has_video,
     is_sample: !!r.is_sample, created_at:r.created_at, updated_at:r.updated_at };
 }
+function mediaVersion(src) {
+  // Cheap deterministic token from length + sampled chars, so a changed
+  // photo/video gets a new URL and the old one can be cached forever.
+  const str = String(src || "");
+  let h = 2166136261 >>> 0;
+  const sample = str.length + ":" + str.slice(0, 256) + str.slice(Math.max(0, (str.length >> 1) - 128), (str.length >> 1) + 128) + str.slice(-256);
+  for (let i = 0; i < sample.length; i++) { h ^= sample.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+  return h.toString(36) + str.length.toString(36);
+}
+function mediaStreamUrl(productId, index, src) {
+  return "/api/products/" + productId + "/media/" + index + "?v=" + mediaVersion(src);
+}
 function productRow(r, admin=false, full=false) {
   const skuMatch = String(r.description || "").match(/Order ID:\s*([^.\n]+)/i);
   const allMedia = parseMedia(r);
-  const firstImage = (allMedia.find(m => m.type === "image") || {}).src || r.image_data || "";
-  // List responses stay light: video data is only sent on the single-product
-  // detail endpoint (and to admin), never for every card in a 500-item list.
-  const media = (admin || full) ? allMedia : allMedia.map(m => m.type === "video" ? { type:"video", src:"" } : m);
-  const p = { id:r.id, sku: skuMatch ? skuMatch[1].trim() : "", name:r.name, category:r.category, section:(r.section === "decoration" ? "decoration" : "product"), price:r.price, mrp:r.mrp, stock:r.stock, status:r.status, description:r.description, image_data:firstImage, media, media_count:allMedia.length, has_video:allMedia.some(m=>m.type==="video"), is_sample:!!r.is_sample, created_at:r.created_at, updated_at:r.updated_at };
-  if (!admin && p.image_data && p.image_data.length > 900000) p.image_data = "";
+  const firstImageIndex = allMedia.findIndex(m => m.type === "image");
+  const firstImage = firstImageIndex >= 0 ? allMedia[firstImageIndex].src : (r.image_data || "");
+  // Admin/editor still receives the stored data URLs (it edits them).
+  // Public detail must NOT inline multi-MB base64 videos/photos in JSON:
+  // that blocked the product page for minutes on slow networks. Public
+  // media points at the streaming endpoint (Range + long cache) instead;
+  // the URL is still directly playable/displayable by older storefronts.
+  // List responses stay light as before.
+  const media = admin ? allMedia
+    : full ? allMedia.map((m, i) => ({ type:m.type, src: m.src.startsWith("data:") ? mediaStreamUrl(r.id, i, m.src) : m.src }))
+    : allMedia.map(m => m.type === "video" ? { type:"video", src:"" } : m);
+  const publicImage = (!admin && full && firstImage.startsWith("data:") && firstImageIndex >= 0)
+    ? mediaStreamUrl(r.id, firstImageIndex, firstImage) : firstImage;
+  const p = { id:r.id, sku: skuMatch ? skuMatch[1].trim() : "", name:r.name, category:r.category, section:(r.section === "decoration" ? "decoration" : "product"), price:r.price, mrp:r.mrp, stock:r.stock, status:r.status, description:r.description, image_data: admin ? firstImage : publicImage, media, media_count:allMedia.length, has_video:allMedia.some(m=>m.type==="video"), is_sample:!!r.is_sample, created_at:r.created_at, updated_at:r.updated_at };
+  if (!admin && !full && p.image_data && p.image_data.length > 900000) p.image_data = "";
   return p;
+}
+// --- Binary media streaming -------------------------------------------------
+// Media is stored as base64 data URLs in D1. Serving it as binary with
+// HTTP Range lets the browser start playing after the first chunk and
+// seek without downloading the whole file (fast-start), instead of
+// waiting for a multi-MB JSON payload to arrive and parse.
+function parseDataUrl(src) {
+  const m = String(src || "").match(/^data:([^;,]+)?(;base64)?,([\s\S]*)$/);
+  if (!m) return null;
+  return { mime: (m[1] || "application/octet-stream").toLowerCase(), base64: !!m[2], data: m[3] || "" };
+}
+function base64ByteLength(b64) {
+  const len = b64.length;
+  if (!len) return 0;
+  const pad = b64.endsWith("==") ? 2 : (b64.endsWith("=") ? 1 : 0);
+  return Math.floor(len / 4) * 3 - pad;
+}
+function decodeBase64Range(b64, start, end) {
+  // Decode only the base64 groups covering [start,end] (4 chars = 3 bytes),
+  // so a small range request never materialises the whole video.
+  const charStart = Math.floor(start / 3) * 4;
+  const charEnd = Math.min(b64.length, Math.ceil((end + 1) / 3) * 4);
+  const bytes = unb64(b64.slice(charStart, charEnd));
+  const offset = start - (charStart / 4) * 3;
+  return bytes.subarray(offset, offset + (end - start + 1));
+}
+async function serveProductMedia(request, env, url, productId, index) {
+  await ensureMediaSchema(env);
+  // Fetch only the requested item via json_extract, not the whole
+  // media_json blob; image_data is the legacy single-photo fallback.
+  const row = await env.DB.prepare(`SELECT updated_at,
+      COALESCE(json_array_length(CASE WHEN json_valid(media_json) THEN media_json ELSE '[]' END),0) AS media_len,
+      json_extract(CASE WHEN json_valid(media_json) THEN media_json ELSE '[]' END, '$[' || ? || '].type') AS m_type,
+      json_extract(CASE WHEN json_valid(media_json) THEN media_json ELSE '[]' END, '$[' || ? || '].src') AS m_src,
+      CASE WHEN COALESCE(json_array_length(CASE WHEN json_valid(media_json) THEN media_json ELSE '[]' END),0)=0
+           THEN COALESCE(image_data,'') ELSE '' END AS fallback_image
+    FROM products WHERE id=? AND status='active'`).bind(index, index, productId).first();
+  if (!row) return json({ok:false,error:"Product not found"},404);
+  let type = row.m_type, src = row.m_src;
+  if ((!src || (type !== "image" && type !== "video")) && index === 0 && row.fallback_image) {
+    type = "image"; src = row.fallback_image;
+  }
+  if (!src || (type !== "image" && type !== "video")) return json({ok:false,error:"Media not found"},404);
+  // External / static-file media: let the origin serve (and range) it.
+  if (/^https:\/\//i.test(src)) return new Response(null, { status:302, headers:{ location:src, "cache-control":"public, max-age=3600" } });
+  if (src.startsWith("/")) return new Response(null, { status:302, headers:{ location:"https://aonegiftsanddecor.pages.dev" + src, "cache-control":"public, max-age=3600" } });
+  const parsed = parseDataUrl(src);
+  if (!parsed || !parsed.base64) return json({ok:false,error:"Media not found"},404);
+  const mime = parsed.mime === "image/jpg" ? "image/jpeg" : parsed.mime;
+  const total = base64ByteLength(parsed.data);
+  if (!total) return json({ok:false,error:"Media not found"},404);
+  const versioned = url.searchParams.has("v");
+  const etag = '"' + mediaVersion(src) + '"';
+  const ext = ({ "video/mp4":"mp4", "video/webm":"webm", "video/quicktime":"mov",
+    "image/jpeg":"jpg", "image/png":"png", "image/webp":"webp", "image/svg+xml":"svg" })[mime] || "bin";
+  const headers = {
+    "content-type": mime,
+    "accept-ranges": "bytes",
+    "etag": etag,
+    // Versioned URLs change whenever the media changes, so cache hard;
+    // unversioned requests get a short cache instead.
+    "cache-control": versioned ? "public, max-age=31536000, immutable" : "public, max-age=3600, stale-while-revalidate=86400",
+    "content-disposition": 'inline; filename="product-' + productId + "-" + index + "." + ext + '"',
+    "x-content-type-options": "nosniff",
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "content-range, accept-ranges, content-length, etag"
+  };
+  const ifNoneMatch = request.headers.get("if-none-match") || "";
+  if (ifNoneMatch === etag || ifNoneMatch === "W/" + etag) {
+    return new Response(null, { status:304, headers });
+  }
+  let start = 0, end = total - 1, partial = false;
+  const range = request.headers.get("range") || "";
+  const rangeMatch = range.match(/^bytes=(\d*)-(\d*)$/);
+  if (rangeMatch && (rangeMatch[1] !== "" || rangeMatch[2] !== "")) {
+    if (rangeMatch[1] === "") {
+      const suffix = Number(rangeMatch[2]);
+      if (!suffix) return new Response(null, { status:416, headers:{ ...headers, "content-range":"bytes */" + total } });
+      start = Math.max(0, total - suffix);
+    } else {
+      start = Number(rangeMatch[1]);
+      end = rangeMatch[2] === "" ? total - 1 : Math.min(Number(rangeMatch[2]), total - 1);
+    }
+    if (start > end || start >= total) {
+      return new Response(null, { status:416, headers:{ ...headers, "content-range":"bytes */" + total } });
+    }
+    partial = !(start === 0 && end === total - 1);
+  }
+  headers["content-length"] = String(end - start + 1);
+  if (partial) headers["content-range"] = "bytes " + start + "-" + end + "/" + total;
+  if (request.method === "HEAD") return new Response(null, { status: partial ? 206 : 200, headers });
+  let body;
+  try { body = decodeBase64Range(parsed.data, start, end); }
+  catch (e) { return json({ok:false,error:"Media is damaged"},500); }
+  return new Response(body, { status: partial ? 206 : 200, headers });
 }
 async function checkLoginRate(env, key) {
   const now = Math.floor(Date.now()/1000);
@@ -274,6 +390,10 @@ async function handleApi(request, env, url) {
     // live products. Admin (no section): every folder, even empty ones.
     const results = section ? all.filter(c => c.section === section && c.product_count > 0) : all;
     return json({ ok:true, section: section || "all", categories: results }, 200, 60);
+  }
+  const mediaMatch = path.match(/^\/api\/products\/(\d+)\/media\/(\d+)$/);
+  if (mediaMatch && (request.method === "GET" || request.method === "HEAD")) {
+    return serveProductMedia(request, env, url, Number(mediaMatch[1]), Number(mediaMatch[2]));
   }
   const publicProductMatch = path.match(/^\/api\/products\/(\d+)$/);
   if (publicProductMatch && request.method === "GET") {
