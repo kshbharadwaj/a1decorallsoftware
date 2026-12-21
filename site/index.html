@@ -488,7 +488,7 @@ html{overflow-x:clip}body{overflow-x:clip}
   <div class="actions">
     <a class="iconbtn insta-btn" target="_blank" rel="noopener" href="https://www.instagram.com/a_one_decoration_khatima?evlk=MWF4NzVyZXE2dWo5dQ==">Instagram</a>
     <button class="iconbtn" id="langBtn" type="button" aria-pressed="false" aria-label="Switch language to Hindi">हिंदी</button>
-    <button class="iconbtn" id="accountBtn">Sign In</button>
+    <button class="iconbtn" id="accountBtn">Sign In</button><script>/* No Sign In flash for signed-in customers: label from saved session pre-paint. */try{if(localStorage.getItem("a1_token")){var _u=JSON.parse(localStorage.getItem("a1_user")||"null");document.getElementById("accountBtn").textContent="Hi, "+String((_u&&_u.name)||"Account").split(" ")[0]}}catch(e){}</script>
     <button class="iconbtn" id="cartBtn">Cart <span class="cartcount" id="cartCount">0</span></button>
   </div>
 </div></header>
