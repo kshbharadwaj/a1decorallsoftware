@@ -145,7 +145,7 @@ a:focus-visible,button:focus-visible{outline:3px solid rgba(224,33,138,.5);outli
     <p id="headCustomerMeta">Product photos and order details sent from the website.</p>
     <span class="code" id="orderCode" hidden></span>
   </header>
-  <main id="content"><section class="card state"><b>Loading order...</b>Please wait a moment.</section></main>
+  <main id="content" aria-busy="true"><section class="card state"><b>Loading order...</b>Please wait a moment.</section></main>
   <div class="actions">
     <a class="btn btn-wa" href="https://wa.me/916396123180" target="_blank" rel="noopener">WhatsApp A1 Gifts &amp; Decor</a>
     <a class="btn btn-light" href="tel:+916396123180">Call: 63961 23180</a>
@@ -296,5 +296,176 @@ async function loadOrder(){
 }
 loadOrder();
 </script>
+
+
+<script>
+/* UI polish round 5: aria-busy follows the loading state only. */
+(function(){
+  var el=document.getElementById("content");if(!el)return;
+  function sync(){el.setAttribute("aria-busy",/Loading order/.test(el.textContent)?"true":"false")}
+  sync();
+  if(window.MutationObserver)new MutationObserver(sync).observe(el,{childList:true,subtree:true});
+})();
+</script>
+<!-- iphone-photo-speed-fix-2026-12-21 START: iPhone photo loading + smooth scroll/speed. Separate from ui-polish blocks; keep this block when publishing image/speed fix only. -->
+<style id="iphone-photo-speed-fix-2026-12-21">
+/* Safari: content-visibility:auto + loading=lazy can leave card photos
+   blank forever on iPhone. Cards are paged (24) already, so render normally. */
+.card,.folder,.product,.rail .card{content-visibility:visible!important;contain-intrinsic-size:none!important}
+.folders,.rail,.gallery-thumbs,.pp-thumbs{overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
+.a1-offscreen,.a1-offscreen *{animation-play-state:paused!important}
+@media (hover:hover) and (pointer:fine){.card:hover,.folder:hover{will-change:transform}}
+@media (max-width:860px),(hover:none){
+  html{scroll-behavior:auto!important}
+  /* Blur is the biggest iPhone scroll cost: keep a light nav blur only. */
+  header,nav,.mobile-nav,.topbar,.sidebar{-webkit-backdrop-filter:blur(10px) saturate(140%)!important;backdrop-filter:blur(10px) saturate(140%)!important}
+  .modal,.drawer,.sheet,.card,.folder,.product,.stat,.stat-card,.login-card,.confirm-card,.folder-count,.eyebrow{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+  /* Animate transform/opacity only; shadow/filter transitions repaint. */
+  .card,.folder,.product,.btn,.smallbtn,.iconbtn{transition:transform .18s ease,opacity .18s ease!important}
+  .pimg img,.folder-thumb img,.folder-photo img,.product img{transition:none!important}
+  html.a1-scrolling header,html.a1-scrolling nav,html.a1-scrolling .mobile-nav,html.a1-scrolling .topbar{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+  html.a1-scrolling .card,html.a1-scrolling .folder,html.a1-scrolling .product{transition:none!important}
+}
+</style>
+<script id="iphone-photo-speed-fix-2026-12-21-js">
+(function(){
+"use strict";
+try{
+  ["https://a1-decoration-store.bharadwajrudraksh22-f35.workers.dev","https://aonegiftsanddecor.pages.dev"].forEach(function(h){
+    var l=document.createElement("link");l.rel="preconnect";l.href=h;l.crossOrigin="anonymous";document.head.appendChild(l);
+  });
+  var webpOk=null;
+  function jpgTwin(src){
+    var m=String(src||"").match(/\/products\/[^?#]*\/([^/?#]+)-p(\d+)\.webp(?:[?#].*)?$/i);
+    if(!m)return "";
+    var n=("000"+m[2]).slice(-3);
+    return "https://aonegiftsanddecor.pages.dev/catalog-items/p"+n+"-"+m[1].toUpperCase()+".jpg";
+  }
+  function swapToJpg(img){
+    var j=jpgTwin(img.getAttribute("src")||img.src);
+    if(j&&img.src!==j){img.dataset.a1Fallback="jpg";img.loading="eager";img.src=j;return true}
+    return false;
+  }
+  function retry(img){
+    var src=img.getAttribute("src")||"";
+    if(!src||src.indexOf("data:")===0)return false;
+    var n=Number(img.dataset.a1Retry||0);
+    if(n>=1)return false;
+    img.dataset.a1Retry=String(n+1);img.loading="eager";
+    img.src=src+(src.indexOf("?")>=0?"&":"?")+"a1retry="+Date.now();
+    return true;
+  }
+  /* Capture phase: runs before inline onerror (admin) that deletes the
+     photo permanently, so a transient iPhone failure gets retried. */
+  document.addEventListener("error",function(e){
+    var img=e.target;
+    if(!img||img.tagName!=="IMG")return;
+    if(retry(img)){e.stopPropagation();return}
+    if(swapToJpg(img)){e.stopPropagation();return}
+    /* final failure: let existing inline fallback run */
+  },true);
+  var nearIO=("IntersectionObserver" in window)?new IntersectionObserver(function(es){
+    es.forEach(function(en){
+      var img=en.target;
+      if(en.isIntersecting){
+        nearIO.unobserve(img);
+        if(img.loading==="lazy")img.loading="eager"; /* force Safari lazy queue */
+        if(img.complete&&img.naturalWidth===0&&(img.getAttribute("src")||"")){
+          if(!retry(img))swapToJpg(img);
+        }
+      }
+    });
+  },{rootMargin:"900px 200px"}):null;
+  var animIO=("IntersectionObserver" in window)?new IntersectionObserver(function(es){
+    es.forEach(function(en){en.target.classList.toggle("a1-offscreen",!en.isIntersecting)});
+  },{rootMargin:"120px"}):null;
+  var scanned=new WeakSet(),animSeen=new WeakSet();
+  function scan(){
+    var imgs=document.querySelectorAll("img");
+    for(var i=0;i<imgs.length;i++){
+      var img=imgs[i];
+      if(!img.decoding)img.decoding="async";
+      if(webpOk===false)swapToJpg(img);
+      if(scanned.has(img))continue;
+      scanned.add(img);
+      if(i<6&&img.loading==="lazy"){img.loading="eager";try{img.fetchPriority="high"}catch(e){}}
+      else if(nearIO&&img.loading==="lazy"&&!img.complete)nearIO.observe(img);
+      else if(img.complete&&img.naturalWidth===0&&(img.getAttribute("src")||"")&&img.dataset.a1Retry){
+        if(!swapToJpg(img))retry(img);
+      }
+    }
+    if(animIO){
+      var els=document.querySelectorAll(".card,.folder,.product");
+      for(var j=0;j<els.length;j++)if(!animSeen.has(els[j])){animSeen.add(els[j]);animIO.observe(els[j])}
+    }
+  }
+  var queued=false;
+  function queueScan(){
+    if(queued)return;queued=true;
+    (window.requestAnimationFrame||setTimeout)(function(){queued=false;scan()});
+  }
+  if(window.MutationObserver)new MutationObserver(queueScan).observe(document.documentElement,{childList:true,subtree:true});
+  /* WebP decode test (old iOS <14 has none): swap catalogue WebP to the
+     matching JPEG twin that already ships in catalog-items/. */
+  var probe=new Image();
+  probe.onload=function(){webpOk=probe.width>0;if(!webpOk)scan()};
+  probe.onerror=function(){webpOk=false;scan()};
+  probe.src="data:image/webp;base64,UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA";
+  /* Smooth scroll: drop blur/transitions only while actually scrolling. */
+  var scrollTimer=null;
+  function onScroll(){
+    document.documentElement.classList.add("a1-scrolling");
+    if(scrollTimer)clearTimeout(scrollTimer);
+    scrollTimer=setTimeout(function(){document.documentElement.classList.remove("a1-scrolling")},140);
+  }
+  window.addEventListener("scroll",onScroll,{passive:true});
+  window.addEventListener("touchmove",onScroll,{passive:true});
+  /* HEIC/HEIF upload: decode via createImageBitmap/blob URL (iOS native)
+     and always store JPEG, so every phone can display the photo. */
+  function fileToJpeg(file,max,q){
+    return new Promise(function(resolve,reject){
+      function draw(src,w,h,cleanup){
+        try{
+          var scale=Math.min(1,(max||900)/Math.max(w,h));
+          var c=document.createElement("canvas");
+          c.width=Math.max(1,Math.round(w*scale));c.height=Math.max(1,Math.round(h*scale));
+          var ctx=c.getContext("2d");ctx.fillStyle="#fff";ctx.fillRect(0,0,c.width,c.height);
+          ctx.drawImage(src,0,0,c.width,c.height);
+          if(cleanup)cleanup();
+          resolve(c.toDataURL("image/jpeg",q||0.82));
+        }catch(e){if(cleanup)cleanup();reject(e)}
+      }
+      function viaImg(){
+        var url=URL.createObjectURL(file),img=new Image();
+        img.onload=function(){draw(img,img.naturalWidth,img.naturalHeight,function(){URL.revokeObjectURL(url)})};
+        img.onerror=function(){URL.revokeObjectURL(url);reject(new Error("Could not read this photo. If it is HEIC, please update iOS or choose 'Most Compatible' in iPhone Camera settings, then add it again."))};
+        img.src=url;
+      }
+      if(window.createImageBitmap){
+        createImageBitmap(file,{imageOrientation:"from-image"}).then(function(b){
+          draw(b,b.width,b.height,function(){if(b.close)b.close()});
+        }).catch(function(){createImageBitmap(file).then(function(b){
+          draw(b,b.width,b.height,function(){if(b.close)b.close()});
+        }).catch(viaImg)});
+      }else viaImg();
+    });
+  }
+  if(typeof window.compressImageFile==="function"){
+    var origCompress=window.compressImageFile;
+    window.compressImageFile=function(file){
+      return fileToJpeg(file,900,0.82).catch(function(){return origCompress(file)});
+    };
+  }
+  if(typeof window.compressImage==="function"){
+    var origPdfCompress=window.compressImage;
+    window.compressImage=function(file,maxSize,quality){
+      return fileToJpeg(file,maxSize||1200,quality||0.85).catch(function(){return origPdfCompress(file,maxSize,quality)});
+    };
+  }
+  scan();
+}catch(e){/* photo/speed fix must never break the page */}
+})();
+</script>
+<!-- iphone-photo-speed-fix-2026-12-21 END -->
 </body>
 </html>

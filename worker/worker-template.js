@@ -213,6 +213,9 @@ function productListRow(r) {
   // through an edit); clients cannot load that, stream it instead.
   // Editor keeps the main photo first, so media/0 is that photo.
   if (image.startsWith("chunk:")) image = "/api/products/" + r.id + "/media/0";
+  /* iphone-photo-speed-fix-2026-12-21: never inline base64 photos in the
+     list JSON (slow + uncacheable on iPhone); stream versioned media. */
+  if (image.startsWith("data:image/")) image = "/api/products/" + r.id + "/media/0?v=" + mediaVersion(image);
   return { id:r.id, sku: skuMatch ? skuMatch[1].trim() : "", name:r.name, category:r.category,
     section:(r.section === "decoration" ? "decoration" : "product"), price:r.price, mrp:r.mrp,
     stock:r.stock, status:r.status, description:r.description, image_data:image,
@@ -243,11 +246,13 @@ function productRow(r, admin=false, full=false) {
   // media points at the streaming endpoint (Range + long cache) instead;
   // the URL is still directly playable/displayable by older storefronts.
   // List responses stay light as before.
-  const media = admin ? allMedia.map((m, i) => (m.src.startsWith("chunk:") || (m.type === "video" && m.src.startsWith("data:"))) ? { type:m.type, src: mediaStreamUrl(r.id, i, m.src) } : m)
+  /* iphone-photo-speed-fix-2026-12-21: admin also streams data: photos
+     (save path resolves /api/.../media/N back to stored media). */
+  const media = admin ? allMedia.map((m, i) => (m.src.startsWith("chunk:") || m.src.startsWith("data:")) ? { type:m.type, src: mediaStreamUrl(r.id, i, m.src) } : m)
     : full ? allMedia.map((m, i) => ({ type:m.type, src: (m.src.startsWith("data:") || m.src.startsWith("chunk:")) ? mediaStreamUrl(r.id, i, m.src) : m.src }))
     : allMedia.map(m => m.type === "video" ? { type:"video", src:"" } : m);
   const publicImage = (firstImageIndex >= 0 && (firstImage.startsWith("chunk:") ||
-      (!admin && full && firstImage.startsWith("data:"))))
+      firstImage.startsWith("data:")))
     ? mediaStreamUrl(r.id, firstImageIndex, firstImage) : firstImage;
   const p = { id:r.id, sku: skuMatch ? skuMatch[1].trim() : "", name:r.name, category:r.category, section:(r.section === "decoration" ? "decoration" : "product"), price:r.price, mrp:r.mrp, stock:r.stock, status:r.status, description:r.description, image_data: publicImage, media, media_count:allMedia.length, has_video:allMedia.some(m=>m.type==="video"), is_sample:!!r.is_sample, created_at:r.created_at, updated_at:r.updated_at };
   if (!admin && !full && p.image_data && p.image_data.length > 900000) p.image_data = "";
@@ -471,7 +476,8 @@ async function folderList(env) {
     FROM categories c LEFT JOIN products p ON p.category=c.name
     GROUP BY c.id ORDER BY COALESCE(c.section,'product'),c.sort_order,c.name`).all();
   return results.map(r => ({ ...r,
-    image_data: String(r.image_data || "").startsWith("chunk:")
+    /* iphone-photo-speed-fix-2026-12-21: stream data: folder photos too */
+    image_data: (String(r.image_data || "").startsWith("chunk:") || String(r.image_data || "").startsWith("data:image/"))
       ? "/api/products/" + r.image_product_id + "/media/0" : (r.image_data || ""),
     total_count: r.total_count || 0, product_count: r.product_count || 0 }));
 }
