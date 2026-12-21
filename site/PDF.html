@@ -222,7 +222,72 @@ button,a{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 @media(max-width:380px){.delete-actions{grid-template-columns:1fr}}
 button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid rgba(233,30,99,.45);outline-offset:2px}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
-</style><style id="safari-compat">/* Safari/iOS/macOS compatibility (local, unpublished) */html{-webkit-text-size-adjust:100%;text-size-adjust:100%}body{-webkit-tap-highlight-color:transparent}input,select,textarea{font-size:16px!important}input[type="search"]{-webkit-appearance:none;appearance:none;border-radius:999px}input[type="search"]::-webkit-search-decoration,input[type="search"]::-webkit-search-cancel-button{-webkit-appearance:none;appearance:none}input[type="date"],input[type="time"],input[type="datetime-local"]{-webkit-appearance:none;appearance:none;min-height:52px;text-align:left}input[type="date"]::-webkit-date-and-time-value{text-align:left}input[type="file"]{max-width:100%;font-size:16px}input[type="file"]::-webkit-file-upload-button{-webkit-appearance:none;appearance:none;border:0;border-radius:999px;padding:10px 16px;margin-right:10px;background:#e0218a;color:#fff;font:inherit;font-weight:700;cursor:pointer}select{-webkit-appearance:none;appearance:none;min-height:52px}select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23c91872' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center;background-size:16px;padding-right:42px}button,a,input,select,textarea,label{-webkit-tap-highlight-color:transparent;touch-action:manipulation}video{max-width:100%}@supports (-webkit-touch-callout:none){input,select,textarea{font-size:16px!important}}header{-webkit-backdrop-filter:blur(10px)}.action-bar{-webkit-backdrop-filter:blur(10px)}header,.action-bar{-webkit-backdrop-filter:blur(18px) saturate(180%)}header{position:-webkit-sticky;position:sticky}@supports not (height:100dvh){body{min-height:100vh;min-height:100vh}.delete-card{max-height:calc(100vh - 48px)}}@supports not (aspect-ratio:1/1){.preview,.media-item,.folder-photo,.pimg,.gallery-main,.pp-main,.card .media,.thumb-preview img,.product-modal img{min-height:180px}.pp-main,.gallery-main{min-height:300px}.media-item{min-height:120px}}@supports not (gap:1px){.btn>*+*{margin-left:8px}}</style><script>/* Safari polyfills: Promise.allSettled (Safari<13), Element.replaceChildren fallback not needed */if(window.Promise&&!Promise.allSettled){Promise.allSettled=function(ps){return Promise.all(ps.map(function(p){return Promise.resolve(p).then(function(v){return{status:"fulfilled",value:v}},function(r){return{status:"rejected",reason:r}})}))}}if(!window.AbortController){window.AbortController=function(){this.signal={aborted:false};this.abort=function(){this.signal.aborted=true}}}</script>
+</style><style id="safari-compat">/* Safari/iOS/macOS compatibility (local, unpublished) */html{-webkit-text-size-adjust:100%;text-size-adjust:100%}body{-webkit-tap-highlight-color:transparent}input,select,textarea{font-size:16px!important}input[type="search"]{-webkit-appearance:none;appearance:none;border-radius:999px}input[type="search"]::-webkit-search-decoration,input[type="search"]::-webkit-search-cancel-button{-webkit-appearance:none;appearance:none}input[type="date"],input[type="time"],input[type="datetime-local"]{-webkit-appearance:none;appearance:none;min-height:52px;text-align:left}input[type="date"]::-webkit-date-and-time-value{text-align:left}input[type="file"]{max-width:100%;font-size:16px}input[type="file"]::-webkit-file-upload-button{-webkit-appearance:none;appearance:none;border:0;border-radius:999px;padding:10px 16px;margin-right:10px;background:#e0218a;color:#fff;font:inherit;font-weight:700;cursor:pointer}select{-webkit-appearance:none;appearance:none;min-height:52px}select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23c91872' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center;background-size:16px;padding-right:42px}button,a,input,select,textarea,label{-webkit-tap-highlight-color:transparent;touch-action:manipulation}video{max-width:100%}@supports (-webkit-touch-callout:none){input,select,textarea{font-size:16px!important}}header{-webkit-backdrop-filter:blur(10px)}.action-bar{-webkit-backdrop-filter:blur(10px)}header,.action-bar{-webkit-backdrop-filter:blur(18px) saturate(180%)}header{position:-webkit-sticky;position:sticky}@supports not (height:100dvh){body{min-height:100vh;min-height:100vh}.delete-card{max-height:calc(100vh - 48px)}}@supports not (aspect-ratio:1/1){.preview,.media-item,.folder-photo,.pimg,.gallery-main,.pp-main,.card .media,.thumb-preview img,.product-modal img{min-height:180px}.pp-main,.gallery-main{min-height:300px}.media-item{min-height:120px}}@supports not (gap:1px){.btn>*+*{margin-left:8px}}</style><script>/* Safari polyfills: Promise.allSettled (Safari<13), Element.replaceChildren fallback not needed */if(window.Promise&&!Promise.allSettled){Promise.allSettled=function(ps){return Promise.all(ps.map(function(p){return Promise.resolve(p).then(function(v){return{status:"fulfilled",value:v}},function(r){return{status:"rejected",reason:r}})}))}}if(!window.AbortController){window.AbortController=function(){this.signal={aborted:false};this.abort=function(){this.signal.aborted=true}}}</script><style id="ui-polish-2026-12-21">
+/* UI polish 2026-12-21 (local only): readability, tap targets, equal actions,
+   overflow guards and calmer states. Catalogue/PDF logic is unchanged. */
+:root{--muted:#6b4a5c;--focus:#8f0f56;--focus-ring:0 0 0 4px rgba(233,30,99,.22)}
+html{scroll-padding-top:92px;scroll-padding-bottom:124px}
+body{line-height:1.5;text-rendering:optimizeLegibility;overflow-x:hidden;overflow-x:clip}
+h1,h2,h3,p,label,button,a,span,b,small{overflow-wrap:break-word}
+h1,h2,h3{line-height:1.2;text-wrap:balance}
+p{line-height:1.6}
+img,video,svg{max-width:100%}
+button,a,input,select,textarea,label{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,[tabindex]:focus-visible{outline:3px solid var(--focus)!important;outline-offset:3px;box-shadow:var(--focus-ring)}
+input:focus,textarea:focus,select:focus{border-color:#c2187a!important;box-shadow:var(--focus-ring)}
+::placeholder{color:#7d5d6e;opacity:1}
+input,select,textarea{caret-color:#c2187a}
+.hint,.sub,.count{color:#6b4a5c;line-height:1.55}
+label{line-height:1.35}
+.btn{min-height:52px;line-height:1.25;white-space:normal;text-align:center;min-width:0}
+.btn:disabled,button:disabled,[aria-disabled="true"]{opacity:.58;cursor:not-allowed!important;transform:none!important;filter:saturate(.65)}
+.toggle button,.step,.chip{min-height:48px;line-height:1.3;white-space:normal;overflow:visible;text-overflow:clip;padding-inline:10px}
+.step{padding:11px 8px}
+.file-btn{min-height:60px;line-height:1.35;overflow-wrap:anywhere}
+.file-btn:focus-within{outline:3px solid var(--focus);outline-offset:3px;box-shadow:var(--focus-ring)}
+.action-bar .inner{align-items:stretch}
+.action-bar .btn{flex:1 1 0;min-width:0;margin-top:0;align-self:stretch}
+.main-actions{align-items:stretch}
+.main-actions>button,.delete-actions>.btn{min-width:0;min-height:52px;align-self:stretch}
+.card-actions button{min-height:48px;line-height:1.3;white-space:normal}
+.move-actions button{min-width:48px;min-height:48px}
+.panel,.card,.card-body,.qp-row,.filter-row,.view-row{min-width:0}
+.filter-row,.view-row{flex-wrap:wrap;gap:10px}
+.filter-row>*,.view-row>*{min-width:0}
+.count{overflow-wrap:anywhere}
+.empty{padding:clamp(34px,7vw,52px) clamp(18px,5vw,34px);max-width:680px;margin-inline:auto;color:#6b4a5c;background:#fff;border:1.5px dashed #f0a8c8;border-radius:24px}
+.empty b{display:block;line-height:1.45}
+.empty br+*{line-height:1.65}
+#importProgress,#pdfProgress{line-height:1.55;overflow-wrap:anywhere}
+#toast{max-width:min(92vw,560px);line-height:1.45;overflow-wrap:anywhere;border-radius:22px}
+.delete-card{max-height:calc(100vh - 48px);max-height:calc(100dvh - 48px - env(safe-area-inset-bottom));overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.delete-card p{overflow-wrap:anywhere}
+.card h3,.details,.order,.price{min-width:0;overflow-wrap:anywhere}
+.qp-row{gap:10px;align-items:stretch}
+.qp-row input{min-height:52px;min-width:0}
+.qp-status{line-height:1.45;overflow-wrap:anywhere}
+@media(max-width:640px){
+  main{padding-inline:12px}
+  .panel{padding:17px 15px}
+  .action-bar{padding-inline:12px}
+  .action-bar .btn{padding-inline:12px;font-size:15.5px}
+  .steps{gap:7px}
+  .step{font-size:13.5px;padding-inline:5px}
+}
+@media(max-width:380px){
+  .delete-actions{grid-template-columns:1fr}
+  .action-bar .inner{gap:8px}
+  .toggle button{font-size:15px;padding-inline:4px}
+}
+@media(prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}
+@media(forced-colors:active){
+  button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid Highlight!important;box-shadow:none}
+  .btn,.panel,.card,.empty{border:1px solid ButtonText}
+}
+</style>
 </head>
 <body>
 <header><div class="head-row">
@@ -843,6 +908,18 @@ async function buildPdf(){
     catch(e){ fn(); }
   }
   function lerp(a,b,t){ return [0,1,2].map(function(i){ return Math.round(a[i]+(b[i]-a[i])*t); }); }
+  /* Wrap text to a width and line limit; overflow ends with "..." inside
+     the panel instead of running over the photo or footer. Font size must
+     be set before calling, so widths are measured correctly. */
+  function fitLines(txt,width,maxLines){
+    const all=doc.splitTextToSize(String(txt),width);
+    if(all.length<=maxLines) return all;
+    const out=all.slice(0,maxLines);
+    let last=String(out[maxLines-1]||"").trimEnd();
+    while(last && doc.getTextWidth(last+"...")>width) last=last.slice(0,-1).trimEnd();
+    out[maxLines-1]=last+"...";
+    return out;
+  }
   function gradientFill(c1,c2){
     const steps=36, sh=H/steps;
     for(let i=0;i<steps;i++){ fill(lerp(c1,c2,i/(steps-1))); doc.rect(0,i*sh,W,sh+0.3,"F"); }
@@ -921,27 +998,41 @@ async function buildPdf(){
     let y=46;
     if(it.category){
       text(deep); doc.setFont("helvetica","bold"); doc.setFontSize(11);
-      doc.splitTextToSize(String(it.category).toUpperCase(),tw).slice(0,2)
+      fitLines(String(it.category).toUpperCase(),tw,2)
         .forEach(function(l){ doc.text(l,tx,y); y+=5.5; });
       y+=3;
     }
     if(name){
-      const fs=name.length<=26?23:(name.length<=52?20:17);
-      doc.setFont("helvetica","bold"); doc.setFontSize(fs); text(ink);
-      const lines=doc.splitTextToSize(name,tw).slice(0,5);
+      /* Shrink long names until they fit in four lines; only a very long
+         name is shortened, with "..." marking the cut. */
+      let fs=23, lines=[];
+      const sizes=[23,20,17,15,13];
+      for(let si=0;si<sizes.length;si++){
+        fs=sizes[si];
+        doc.setFont("helvetica","bold"); doc.setFontSize(fs);
+        lines=doc.splitTextToSize(name,tw);
+        if(lines.length<=4 || si===sizes.length-1) break;
+      }
+      text(ink);
+      lines=fitLines(name,tw,5);
       const lh=fs*0.48;
       lines.forEach(function(l){ doc.text(l,tx,y); y+=lh; });
       y+=4;
     }
     if(it.orderId){
       text(deep); doc.setFont("helvetica","bold"); doc.setFontSize(13);
-      doc.splitTextToSize("Order ID: "+it.orderId,tw).slice(0,2).forEach(function(l){ doc.text(l,tx,y); y+=7.5; });
+      fitLines("Order ID: "+it.orderId,tw,2).forEach(function(l){ doc.text(l,tx,y); y+=7.5; });
       y+=4;
     }
     if(money(it.price)){
       const priceTxt=money(it.price)+"/-";
-      doc.setFont("helvetica","bold"); doc.setFontSize(24);
-      const pw=doc.getTextWidth(priceTxt)+16;
+      /* Shrink a long price so its pill never crosses into the photo. */
+      let pfs=24;
+      doc.setFont("helvetica","bold"); doc.setFontSize(pfs);
+      while(pfs>12 && doc.getTextWidth(priceTxt)+16>tw){
+        pfs-=2; doc.setFontSize(pfs);
+      }
+      const pw=Math.min(tw,doc.getTextWidth(priceTxt)+16);
       fill(pink); doc.roundedRect(tx,y-9,pw,17,8.5,8.5,"F");
       text([255,255,255]); doc.text(priceTxt,tx+8,y+3);
       y+=16;
@@ -949,7 +1040,7 @@ async function buildPdf(){
     if(it.details && y<H-42){
       doc.setFont("helvetica","bold"); doc.setFontSize(12.5);
       const maxLines=Math.max(1,Math.floor((H-36-y)/7.6));
-      const dLines=doc.splitTextToSize(String(it.details),tw-6).slice(0,maxLines);
+      const dLines=fitLines(String(it.details),tw-6,maxLines);
       fill([255,240,246]); doc.roundedRect(tx,y-6,tw,dLines.length*7.6+7,4,4,"F");
       text([92,67,80]);
       dLines.forEach(function(l){ doc.text(l,tx+3,y); y+=7.6; });
@@ -958,10 +1049,10 @@ async function buildPdf(){
     stroke(gold); doc.setLineWidth(0.6); doc.line(tx,H-27,photoX-10,H-27);
     text(ink); doc.setFont("helvetica","bold"); doc.setFontSize(11);
     doc.text("A1 Gifts & Decor · Khatima",tx,H-20);
+    text(deep); doc.setFontSize(10);
+    doc.text("Page "+(idx+2)+" of "+(list.length+1),photoX-10,H-20,{align:"right"});
     text(grey); doc.setFont("helvetica","normal"); doc.setFontSize(10);
     doc.text("Phone / WhatsApp: +91 63961 23180",tx,H-11);
-    text(deep); doc.setFont("helvetica","bold"); doc.setFontSize(10);
-    doc.text("Page "+(idx+2)+" of "+(list.length+1),photoX-10,H-8.5,{align:"right"});
   }
   coverPage();
   const prog=document.getElementById("pdfProgress");
@@ -1049,7 +1140,42 @@ $("shareBtn").addEventListener("click",async function(){
 render();
 manifestPromise=loadManifest();
 </script>
-
+<script id="ui-polish-2026-12-21-js">
+/* UI polish only: announce progress/status text and expose toggle state.
+   This does not read or change catalogue items, prices or PDF generation. */
+(function () {
+  "use strict";
+  try {
+    var live = document.querySelectorAll("#toast, #countLabel, #importProgress, #pdfProgress");
+    for (var i = 0; i < live.length; i++) {
+      live[i].setAttribute("aria-live", "polite");
+      live[i].setAttribute("aria-atomic", "true");
+    }
+    var toggles = document.querySelectorAll(".toggle button");
+    var steps = document.querySelectorAll(".step");
+    function syncToggles() {
+      for (var k = 0; k < toggles.length; k++) {
+        var active = toggles[k].classList.contains("active");
+        toggles[k].setAttribute("aria-pressed", active ? "true" : "false");
+      }
+      for (var n = 0; n < steps.length; n++) {
+        if (steps[n].classList.contains("active")) steps[n].setAttribute("aria-current", "step");
+        else steps[n].removeAttribute("aria-current");
+      }
+    }
+    syncToggles();
+    if (window.MutationObserver) {
+      var observer = new MutationObserver(syncToggles);
+      for (var m = 0; m < toggles.length; m++) {
+        observer.observe(toggles[m], { attributes: true, attributeFilter: ["class"] });
+      }
+      for (var q = 0; q < steps.length; q++) {
+        observer.observe(steps[q], { attributes: true, attributeFilter: ["class"] });
+      }
+    }
+  } catch (e) { /* Visual polish must never block the catalogue maker. */ }
+})();
+</script>
 <!-- iphone-photo-speed-fix-2026-12-21 START: iPhone photo loading + smooth scroll/speed. Separate from ui-polish blocks; keep this block when publishing image/speed fix only. -->
 <style id="iphone-photo-speed-fix-2026-12-21">
 /* Safari: content-visibility:auto + loading=lazy can leave card photos
@@ -1210,5 +1336,69 @@ try{
 })();
 </script>
 <!-- iphone-photo-speed-fix-2026-12-21 END -->
+
+<style id="ui-sweep-final-2026-12-21">
+/* Final UI sweep (local only, not published): alignment, clipped labels,
+   equal buttons, iPhone Safari photos, catalogue text overflow.
+   English only. PDF text fitting is in buildPdf below. */
+.card h3,.cover h2,.cover .cat,.panel h2,.head-row h1{
+  overflow-wrap:break-word;word-break:normal;hyphens:none}
+.details,.order,.cat-chip{overflow-wrap:break-word;word-break:normal}
+.cat-chip{max-width:100%;white-space:normal;line-height:1.35;text-align:center}
+.head-row{min-width:0}
+.head-row>div{min-width:0;flex:1}
+.head-row .sub{overflow-wrap:break-word}
+.badge{flex:0 0 auto}
+@media(max-width:380px){
+  .logo{width:46px;height:46px}
+  h1{font-size:18px}
+  .badge{padding:6px 8px;font-size:10px}
+}
+/* Catalogue / step / filter controls: equal size, labels fully visible */
+.toggle{align-items:stretch}
+.toggle button{flex:1 1 0;min-width:0;height:100%;line-height:1.25;white-space:normal;overflow-wrap:break-word}
+.steps{align-items:stretch}
+.step{height:100%;white-space:normal;overflow-wrap:break-word}
+.filter-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch}
+.filter-row .chip{width:100%;min-height:48px;height:100%;white-space:normal;line-height:1.25;padding-inline:10px}
+#categoryFilter{grid-column:1/-1;width:100%;min-width:0;min-height:52px}
+@media(min-width:641px){
+  .filter-row{grid-template-columns:repeat(3,minmax(0,1fr)) minmax(200px,1.4fr)}
+  #categoryFilter{grid-column:auto;height:100%}
+}
+/* Card body and quick price: input never squeezed by the status label */
+.card-body{min-width:0}
+.qp-row{flex-wrap:wrap;align-items:center}
+.qp-row input{flex:1 1 140px}
+.qp-status{white-space:normal;line-height:1.35;flex:0 1 auto}
+@media(max-width:420px){
+  .card-body{padding:16px 14px 16px 38px}
+  .card h3{font-size:22px}
+  .qp-status{flex:1 1 100%;text-align:right}
+}
+/* Card actions and bottom bar: equal buttons, bottom aligned */
+.card-actions .main-actions,.card-actions .move-actions{align-items:stretch}
+.card-actions button{width:100%;height:100%;min-height:48px;white-space:normal;line-height:1.25;overflow-wrap:break-word}
+.action-bar .inner{align-items:stretch}
+.action-bar .btn{flex:1 1 0;min-width:0;height:100%;white-space:normal;line-height:1.25}
+.delete-actions{align-items:stretch}
+.delete-actions .btn{height:100%;min-height:52px}
+#showMore{width:calc(100% - 28px);min-height:52px;white-space:normal}
+#viewToggle{min-height:48px;white-space:normal;line-height:1.3}
+details.add-new>summary{line-height:1.35;overflow-wrap:break-word}
+.file-btn span{min-width:0;overflow-wrap:break-word}
+.grid2>*{min-width:0}
+@media(max-width:380px){.grid2{grid-template-columns:minmax(0,1fr)}}
+/* iPhone Safari photos: fill the frame, keep proportions, no blank tiles */
+.card .media{overflow:hidden}
+.card .media img{width:100%;height:100%;object-fit:cover;object-position:center}
+.thumb-preview img{width:100%;height:auto;object-fit:contain}
+.cover img,.logo{object-fit:cover}
+@supports not (aspect-ratio:4/3){
+  .card .media{min-height:240px}
+  .thumb-preview img{min-height:200px}
+}
+@media(hover:none){.btn:active{transform:none}}
+</style>
 </body>
 </html>

@@ -769,7 +769,79 @@ html.a1-auth-pending #authSplash{display:grid;place-items:center;position:fixed;
 <script>/* Auth bootstrap (runs before first paint): saved session -> splash, never login.
    No saved session -> nothing changes, sign-in screen shows normally. */
 (function(){try{var t=localStorage.getItem("a1_admin_token");if(!t&&location.hash.indexOf("a1token=")>-1)t="1";if(t){document.documentElement.classList.add("a1-auth-pending");setTimeout(function(){var av=document.getElementById("adminView");if(av&&av.classList.contains("hidden"))document.documentElement.classList.remove("a1-auth-pending")},10000)}}catch(e){}})();</script>
-
+<style id="ui-polish-2026-12-21">
+/* UI polish 2026-12-21 (local only): readability, tap targets, equal actions,
+   overflow guards and calmer states. No data, auth or upload logic is changed. */
+:root{--muted:#65505e;--focus:#8f0f56;--focus-ring:0 0 0 4px rgba(224,33,138,.22)}
+html{scroll-padding-top:96px;scroll-padding-bottom:120px}
+body{line-height:1.5;text-rendering:optimizeLegibility;overflow-x:hidden;overflow-x:clip}
+h1,h2,h3,h4,p,li,label,button,a,span,b,small{overflow-wrap:break-word}
+h1,h2,h3{line-height:1.18;text-wrap:balance}
+p{line-height:1.6}
+img,video,svg{max-width:100%}
+button,a,input,select,textarea,label{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,[tabindex]:focus-visible{outline:3px solid var(--focus)!important;outline-offset:3px;box-shadow:var(--focus-ring)}
+.field input:focus,.field select:focus,.field textarea:focus,.search-wrap input:focus{border-color:#c2187a!important;box-shadow:var(--focus-ring)!important}
+::placeholder{color:#7d6876;opacity:1}
+input,select,textarea{caret-color:#c2187a}
+.field label{line-height:1.35}
+.field-hint,.muted,.card-head p,.topbar p{color:#65505e}
+body.dark .muted,body.dark .card-head p,body.dark .topbar p,body.dark .field-hint{color:#e3c3d5}
+.btn{min-height:48px;padding:12px 20px;line-height:1.25;white-space:normal;text-align:center;min-width:0}
+.btn.small{min-height:44px;padding:10px 16px}
+.btn.tiny{min-height:44px;padding:9px 14px;font-size:13.5px}
+.btn .icon,.btn svg{flex:0 0 auto}
+.btn:disabled,button:disabled,[aria-disabled="true"]{opacity:.58;cursor:not-allowed!important;transform:none!important;filter:saturate(.65)}
+.icon-btn,.password-toggle{min-width:44px;min-height:44px}
+.confirm-actions,.draft-dialog-actions,.form-actions,.order-actions,.hero-actions,.top-actions,.setting-actions,.draft-row{align-items:stretch}
+.confirm-actions>.btn,.draft-dialog-actions>.btn,.form-actions>.btn,.order-actions>.btn,.order-actions>a,.hero-actions>.btn,.top-actions>.btn,.top-actions>a,.setting-actions>.btn{flex:1 1 150px;min-width:0;align-self:stretch}
+.draft-row>.btn{flex:1 1 130px;min-width:0}
+.card-head,.toolbar,.result-line,.order-card-head,.monthly-row{min-width:0}
+.card-head>* ,.toolbar>*,.result-line>*,.order-card-head>*{min-width:0}
+.card-head{flex-wrap:wrap;gap:12px}
+.result-line{gap:8px 14px;line-height:1.45}
+.nav button,.mobile-nav button{min-height:52px;line-height:1.2;white-space:normal;overflow:visible;text-overflow:clip}
+.mobile-nav button{padding:7px 3px;font-size:11.5px}
+.mobile-nav button span,.nav button span{overflow:visible;text-overflow:clip;white-space:normal;line-height:1.2}
+.section-choice button,.month-chip{min-height:48px;line-height:1.3;white-space:normal}
+.field input,.field select,.search-wrap input,.toolbar select{min-height:52px}
+.field textarea{line-height:1.55}
+.empty{padding:clamp(30px,6vw,48px) clamp(18px,5vw,34px);max-width:720px;margin-inline:auto;color:#65505e}
+.empty h3{margin:0 0 8px;color:#8f0f56;font-size:20px}
+.empty p{margin:0 auto;max-width:52ch;line-height:1.65}
+body.dark .empty{color:#e3c3d5}
+body.dark .empty h3{color:#ffb7d9}
+.skeleton{min-height:112px;border:1px solid rgba(224,33,138,.14)}
+.media-status{line-height:1.55;overflow-wrap:anywhere}
+.media-status .bar{overflow:hidden}
+.toast{max-width:min(92vw,560px);line-height:1.45;overflow-wrap:anywhere;border-radius:22px!important}
+.confirm-card{width:min(480px,100%);max-height:calc(100vh - 40px);max-height:calc(100dvh - 40px - env(safe-area-inset-bottom));overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.confirm-card p{line-height:1.65;overflow-wrap:anywhere}
+.order-card,.draft-row,.customer,.product,.folder,.stat{min-width:0}
+.order-item>span,.product-main,.customer>*,.folder-body{min-width:0}
+.monthly-big-btn{min-height:76px;line-height:1.35;text-align:left}
+#monthlyLogins .monthly-row{line-height:1.5}
+@media(max-width:640px){
+  .btn{padding-inline:16px}
+  .confirm-actions,.draft-dialog-actions{grid-template-columns:1fr 1fr}
+  .form-actions>.btn,.order-actions>.btn,.order-actions>a{flex-basis:calc(50% - 6px)}
+  .top-actions>.btn,.top-actions>a,.hero-actions>.btn{flex-basis:100%}
+  .card-head>.btn{flex:1 1 150px}
+  .empty{padding-block:34px}
+}
+@media(max-width:380px){
+  .confirm-actions,.draft-dialog-actions{grid-template-columns:1fr}
+  .mobile-nav button{font-size:11px;padding-inline:1px}
+}
+@media(prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}
+@media(forced-colors:active){
+  button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid Highlight!important;box-shadow:none}
+  .btn,.card,.empty{border:1px solid ButtonText}
+}
+</style>
 </head>
 <body>
 <div id="authSplash" role="status" aria-label="Opening your dashboard"><div class="splash-inner"><span class="logo-bg" role="img" aria-label="A-One Gifts and Decor logo"></span><b>A1 Gifts &amp; Decor</b><div class="splash-spin" aria-hidden="true"></div><span>Opening your dashboard…</span></div></div>
@@ -793,7 +865,7 @@ html.a1-auth-pending #authSplash{display:grid;place-items:center;position:fixed;
 <aside class="sidebar">
 <div class="brand"><span class="logo-bg" role="img" aria-label="A-One Gifts and Decor logo"></span><span><b>Admin Panel</b><span>A1 Gifts &amp; Decor</span></span></div>
 <nav class="nav" aria-label="Admin navigation"><div class="nav-label">Manage Store</div>
-<button data-tab="dashboard" class="active"></button><button data-tab="folders"></button><button data-tab="products"></button><button data-tab="customers"></button><button data-tab="orders"></button><button data-tab="settings"></button></nav>
+<button data-tab="dashboard" class="active" aria-label="Dashboard"></button><button data-tab="folders" aria-label="Folders"></button><button data-tab="products" aria-label="Products"></button><button data-tab="customers" aria-label="Customers"></button><button data-tab="orders" aria-label="Orders"></button><button data-tab="settings" aria-label="Settings"></button></nav>
 <div class="side-account"><div class="account-row"><span class="avatar" id="adminAvatar">A</span><span><b id="adminName">Administrator</b><span id="adminUsername">admin</span><span id="adminAccountType">Shop Admin</span></span></div><button class="btn btn-ghost small" id="logoutBtn">Sign Out</button></div>
 </aside>
 <main class="main">
@@ -860,7 +932,7 @@ html.a1-auth-pending #authSplash{display:grid;place-items:center;position:fixed;
 <form class="form" id="passwordForm"><div class="field"><label for="currentPassword">Current Password</label><div class="password-wrap"><input id="currentPassword" type="password" autocomplete="current-password" required><button type="button" class="password-toggle" data-password-toggle="currentPassword" aria-label="Show current password"></button></div></div><div class="field"><label for="newPassword">New Password</label><div class="password-wrap"><input id="newPassword" type="password" autocomplete="new-password" minlength="6" required placeholder="At least 6 characters"><button type="button" class="password-toggle" data-password-toggle="newPassword" aria-label="Show new password"></button></div></div><div class="field"><label for="confirmPassword">Confirm New Password</label><div class="password-wrap"><input id="confirmPassword" type="password" autocomplete="new-password" minlength="6" required placeholder="Type the new password again"><button type="button" class="password-toggle" data-password-toggle="confirmPassword" aria-label="Show confirmed password"></button></div></div><div class="error" id="passwordError" role="alert"></div><div class="success" id="passwordSuccess" role="status"></div><button class="btn btn-primary" id="updatePasswordBtn">Update Password</button></form></div>
 </div></section>
 </main>
-<nav class="mobile-nav" aria-label="Mobile admin navigation"><button data-tab="dashboard" class="active"></button><button data-tab="folders"></button><button data-tab="products"></button><button data-tab="customers"></button><button data-tab="orders"></button><button data-tab="settings"></button></nav>
+<nav class="mobile-nav" aria-label="Mobile admin navigation"><button data-tab="dashboard" class="active" aria-label="Dashboard"></button><button data-tab="folders" aria-label="Folders"></button><button data-tab="products" aria-label="Products"></button><button data-tab="customers" aria-label="Customers"></button><button data-tab="orders" aria-label="Orders"></button><button data-tab="settings" aria-label="Settings"></button></nav>
 </section>
 <div class="confirm-backdrop hidden" id="signOutConfirm" role="dialog" aria-modal="true" aria-labelledby="signOutTitle"><div class="confirm-card"><div class="confirm-icon" data-icon="logout"></div><h2 id="signOutTitle">Are you sure you want to sign out?</h2><p>You will need to enter your username and password again to access the admin panel.</p><div class="confirm-actions"><button type="button" class="btn secondary" id="cancelSignOut">Cancel</button><button type="button" class="btn danger" id="confirmSignOut">Sign Out</button></div></div></div><div class="confirm-backdrop hidden" id="deleteConfirm" role="alertdialog" aria-modal="true" aria-labelledby="deleteConfirmTitle" aria-describedby="deleteConfirmText"><div class="confirm-card"><div class="confirm-icon" data-icon="trash"></div><h2 id="deleteConfirmTitle">Delete?</h2><p id="deleteConfirmText">This cannot be undone.</p><div class="confirm-actions"><button type="button" class="btn secondary" id="cancelDelete">Cancel</button><button type="button" class="btn danger" id="confirmDelete">Delete</button></div></div></div><div class="toast" id="toast" role="status" aria-live="polite"></div><div class="confirm-backdrop hidden" id="draftDialog" role="dialog" aria-modal="true" aria-labelledby="draftDialogTitle"><div class="confirm-card"><h2 id="draftDialogTitle">Save this product as a draft?</h2><p>You have unsaved changes. Save them as a draft on this device, discard them, or continue editing.</p><div class="draft-dialog-actions"><button type="button" class="btn btn-primary" id="draftSaveBtn">Save Draft</button><button type="button" class="btn danger" id="draftDiscardBtn">Discard</button><button type="button" class="btn btn-light" id="draftContinueBtn">Continue Editing</button></div></div></div><div class="confirm-backdrop hidden" id="folderDialog" role="dialog" aria-modal="true" aria-labelledby="folderDialogTitle"><form class="confirm-card folder-dialog-card" id="folderForm"><h2 id="folderDialogTitle">Add New Folder</h2><p>Create a category folder for the live store.</p><div class="field"><label for="folderNameInput">Folder Name</label><input id="folderNameInput" autocomplete="off" maxlength="60" placeholder="Example: Soft Toys"></div><div class="field"><label for="folderSectionInput">Section</label><select id="folderSectionInput"><option value="product">Products</option><option value="decoration">Decoration</option></select></div><div class="error" id="folderError" role="alert"></div><div class="confirm-actions"><button type="button" class="btn secondary" id="cancelFolderBtn">Cancel</button><button type="submit" class="btn btn-primary" id="createFolderBtn">Create Folder</button></div></form></div>
 <script>
@@ -1209,7 +1281,38 @@ renderMedia();renderDrafts();$("cancelEdit").textContent="Cancel";$("cancelEdit"
 (function(){try{const q=new URLSearchParams(location.search);const tab=q.get("tab");if(tab&&NAV[tab])setTimeout(()=>switchTab(tab),50);const eid=q.get("edit");if(eid){let tries=0;const iv=setInterval(()=>{tries++;if(products&&products.length){clearInterval(iv);editProduct(Number(eid))}else if(tries>40)clearInterval(iv)},250)}}catch(e){}})();
 
 </script>
-
+<script id="ui-polish-2026-12-21-js">
+/* UI polish only: announce result/status text and expose the active tab.
+   This does not read or change sessions, drafts, orders or uploads. */
+(function () {
+  "use strict";
+  try {
+    var live = document.querySelectorAll(".result-line, #toast, #mediaStatus");
+    for (var i = 0; i < live.length; i++) {
+      live[i].setAttribute("aria-live", "polite");
+      live[i].setAttribute("aria-atomic", "true");
+    }
+    var errors = document.querySelectorAll(".error");
+    for (var j = 0; j < errors.length; j++) {
+      if (!errors[j].getAttribute("role")) errors[j].setAttribute("role", "alert");
+    }
+    var tabs = document.querySelectorAll("[data-tab]");
+    function syncTabs() {
+      for (var k = 0; k < tabs.length; k++) {
+        if (tabs[k].classList.contains("active")) tabs[k].setAttribute("aria-current", "page");
+        else tabs[k].removeAttribute("aria-current");
+      }
+    }
+    syncTabs();
+    if (window.MutationObserver) {
+      var observer = new MutationObserver(syncTabs);
+      for (var m = 0; m < tabs.length; m++) {
+        observer.observe(tabs[m], { attributes: true, attributeFilter: ["class"] });
+      }
+    }
+  } catch (e) { /* Visual polish must never block the admin panel. */ }
+})();
+</script>
 <!-- iphone-photo-speed-fix-2026-12-21 START: iPhone photo loading + smooth scroll/speed. Separate from ui-polish blocks; keep this block when publishing image/speed fix only. -->
 <style id="iphone-photo-speed-fix-2026-12-21">
 /* Safari: content-visibility:auto + loading=lazy can leave card photos
@@ -1370,4 +1473,152 @@ try{
 })();
 </script>
 <!-- iphone-photo-speed-fix-2026-12-21 END -->
+
+<style id="ui-sweep-final-2026-12-21">
+/* Final UI sweep (local only, not published): alignment, clipped labels,
+   equal buttons, iPhone Safari photos. English only. No logic changes. */
+/* Names wrap at word boundaries first; only a single very long word breaks. */
+.folder-body b,.product-main h3,.customer b,.draft-main b,.order-item b,
+.section-choice button b,.monthly-name,.card-head h2,.topbar h1{
+  overflow-wrap:break-word;word-break:normal;hyphens:none}
+.order-id b,.detail-row b,.website-row b{overflow-wrap:anywhere}
+.monthly-mobile{white-space:normal;overflow-wrap:anywhere}
+/* Top bar: title and actions never squeeze each other */
+.topbar{flex-wrap:wrap}
+.topbar>div:first-child{min-width:0;flex:1 1 240px}
+.top-actions{margin-left:auto;align-items:stretch}
+.top-actions>.btn{flex:1 1 150px;min-height:48px}
+.card-head>.btn{flex:0 1 170px;min-height:48px;align-self:center}
+/* Five stat cards fill every row evenly at all widths */
+.stats{align-items:stretch}
+.stat{display:flex;flex-direction:column;height:100%}
+@media(min-width:1051px){.stats{grid-template-columns:repeat(5,minmax(0,1fr))}}
+@media(min-width:641px) and (max-width:1050px){
+  .stats{grid-template-columns:repeat(6,minmax(0,1fr))}
+  .stats>.stat{grid-column:span 2}
+  .stats>.stat:nth-child(4),.stats>.stat:nth-child(5){grid-column:span 3}
+}
+@media(max-width:640px){
+  .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .stats>.stat:last-child:nth-child(odd){grid-column:1/-1}
+  .top-actions{flex:1 1 100%;margin-left:0}
+  .top-actions>.btn{flex:1 1 0}
+}
+/* Product toolbar has search + three selects: one even row, then even pairs */
+.toolbar{grid-template-columns:minmax(220px,1fr) repeat(3,minmax(150px,190px))}
+.toolbar.single{grid-template-columns:minmax(0,1fr)}
+.toolbar.toolbar-actions{grid-template-columns:minmax(220px,1fr) minmax(180px,230px)}
+.toolbar.toolbar-actions>.btn{min-height:52px;width:100%}
+@media(max-width:1050px){
+  .toolbar{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .toolbar .search-wrap{grid-column:1/-1}
+  .toolbar.single{grid-template-columns:minmax(0,1fr)}
+  .toolbar.toolbar-actions{grid-template-columns:minmax(0,1fr) minmax(170px,220px)}
+  .toolbar.toolbar-actions .search-wrap{grid-column:auto}
+}
+@media(max-width:560px){
+  .toolbar{grid-template-columns:minmax(0,1fr)}
+  .toolbar.toolbar-actions{grid-template-columns:minmax(0,1fr)}
+  .toolbar select{width:100%}
+}
+/* Folder cards: equal height, count pill never covers the folder icon,
+   Delete Folder is a full-width equal button under the folder */
+.folder{display:flex;flex-direction:column;height:100%}
+.folder-open{display:flex;flex-direction:column;flex:1;width:100%}
+.folder-body{flex:1;align-items:center}
+.folder-copy{flex:1;min-width:0}
+.folder-count{max-width:calc(100% - 86px);white-space:normal;text-align:center;line-height:1.2}
+.folder-delete{width:calc(100% - 24px);margin:0 12px 12px;min-height:48px;flex:0 0 auto}
+@media(max-width:860px){
+  .folder-icon-wrap{width:48px;height:48px;left:10px;bottom:10px}
+  .folder-svg{width:44px!important;height:44px!important}
+  .folder-count{max-width:calc(100% - 74px);right:10px;bottom:10px}
+}
+/* Product rows: photo keeps its square, Edit/Delete equal */
+.product-media{flex:0 0 auto;overflow:hidden;border-radius:19px}
+.product-media img,.product-media .thumb{width:100%;height:100%;object-fit:cover;display:block}
+.product .actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;min-width:230px;align-items:stretch}
+.product .actions .btn{width:100%;min-height:48px}
+@media(max-width:860px){
+  .product .actions{min-width:0}
+  .product-media{border-radius:17px}
+}
+/* Media editor: buttons are readable, 44px, never clipped by the tile */
+.media-grid{grid-template-columns:repeat(auto-fill,minmax(min(150px,100%),1fr))}
+.media-item .media-badge{max-width:calc(100% - 14px);white-space:normal;line-height:1.2;text-align:center}
+.media-item .media-actions{align-items:stretch}
+.media-item .media-actions button{min-height:44px;font-size:12.5px;line-height:1.15;padding:8px 6px;white-space:normal;overflow-wrap:break-word}
+/* Drafts: thumbnail, text and equal Continue/Delete buttons align */
+.draft-row{align-items:center}
+.draft-row>img,.draft-row>video{flex:0 0 auto}
+.draft-main{flex:1 1 180px;min-width:0}
+.draft-main .muted{overflow-wrap:anywhere}
+.draft-row>.btn{flex:1 1 140px;max-width:220px;min-height:48px}
+@media(max-width:640px){
+  .draft-row{display:grid;grid-template-columns:54px minmax(0,1fr) minmax(0,1fr);align-items:center}
+  .draft-row>img,.draft-row>video{grid-row:span 2}
+  .draft-main{grid-column:2/-1}
+  .draft-row>.btn{max-width:none;width:100%}
+  .draft-row:not(:has(>img)):not(:has(>video)){grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .draft-row:not(:has(>img)):not(:has(>video)) .draft-main{grid-column:1/-1}
+}
+/* Monthly logins: month chips and Refresh are equal buttons */
+.month-toggle{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;align-items:stretch}
+.month-toggle .month-chip,.month-toggle .btn{width:100%;min-height:48px;height:100%}
+@media(max-width:520px){
+  .month-toggle{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .month-toggle .btn{grid-column:1/-1}
+}
+.monthly-big-btn>span:first-child{flex:1;min-width:0}
+.monthly-big-btn .monthly-arrow{flex:0 0 auto}
+#monthlyLogins .monthly-row{align-items:center}
+#monthlyLogins .monthly-row b{white-space:normal;text-align:center;line-height:1.3;max-width:46%}
+@media(max-width:560px){#monthlyLogins .monthly-row b{max-width:100%;justify-self:start}}
+.monthly-summary span{display:inline-flex;align-items:center;gap:6px;min-height:40px}
+/* Customers: WhatsApp button full width at the card bottom, equal cards */
+.customer{display:grid;grid-template-columns:54px minmax(0,1fr);align-items:center;height:100%}
+.customer .avatar{width:54px;height:54px}
+.customer .btn{grid-column:1/-1;width:100%;min-height:48px;margin-top:4px}
+/* Orders: equal action buttons, last odd button spans the full row */
+.order-actions{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr))!important;gap:8px!important;align-items:stretch}
+.order-actions>.btn,.order-actions>a{width:100%!important;min-height:48px!important;height:100%}
+.order-view-more{min-height:48px}
+.order-total{white-space:nowrap}
+@media(max-width:640px){
+  .order-actions{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  .order-actions>*:last-child:nth-child(odd){grid-column:1/-1}
+  .order-card-head{flex-wrap:wrap}
+}
+/* Password page: eye button clear of text, no empty-message gaps */
+.password-wrap input{padding-right:64px!important}
+.password-toggle{right:10px;width:44px;height:44px}
+#passwordForm .btn-primary{width:100%;min-height:52px}
+.error:empty,.success:empty{display:none}
+.change-password-btn>span:first-child{flex:1;min-width:0;overflow-wrap:break-word}
+.change-password-btn>span:last-child{flex:0 0 auto}
+#closeChangePasswordBtn,#backToCustomersBtn{min-height:48px}
+/* Settings and section choices: equal heights */
+.setting-actions{align-items:stretch}
+.setting-actions>.btn,.setting-actions>a{height:100%;min-height:48px}
+.section-choice{align-items:stretch}
+.section-choice button{height:100%;min-height:64px}
+.draft-dialog-actions{grid-template-columns:repeat(3,minmax(0,1fr))}
+.draft-dialog-actions .btn{min-height:52px;height:100%}
+@media(max-width:640px){.draft-dialog-actions{grid-template-columns:minmax(0,1fr)}}
+/* iPhone Safari: photos fill their frames, no blank or stretched tiles */
+.folder-photo img,.product-media img,.order-item img,.draft-row img,
+.preview img,.media-item img,.media-item video{
+  width:100%;height:100%;object-fit:cover;object-position:center}
+.folder-photo{overflow:hidden}
+.preview{overflow:hidden}
+img{image-rendering:auto}
+@supports not (aspect-ratio:1/1){
+  .folder-photo{min-height:150px}
+  .media-item{min-height:150px}
+  .preview{min-height:220px}
+}
+@media(hover:none){
+  .folder:hover,.product:hover,.customer:hover,.stat:hover,.btn:hover{transform:none}
+}
+</style>
 </body></html>

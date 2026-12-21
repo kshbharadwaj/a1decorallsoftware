@@ -235,15 +235,15 @@ function renderOrder(o){
   const list='<section class="card"><h2>Items ('+items.length+')</h2>'+
     '<div class="summary"><span>'+items.length+' item'+(items.length===1?"":"s")+'</span><span>Total quantity: '+totalQty+'</span>'+
     (o.total>0?'<span>Total: '+money(o.total)+'</span>':"")+'</div>'+
-    (items.length?items.map(x=>{
+    (items.length?items.map((x,xi)=>{
       const src=imageSrc(x.image_data);
-      return '<article class="item">'+(src?'<img loading="lazy" decoding="async" src="'+esc(src)+'" alt="'+esc(x.name||"Ordered item")+'" onerror="this.outerHTML=\'<span class=&quot;thumb&quot;>A1</span>\'">':'<span class="thumb">A1</span>')+
+      return '<article class="item">'+(src?'<img loading="'+(xi<4?"eager":"lazy")+'" decoding="async" width="104" height="104" src="'+esc(src)+'" alt="'+esc(x.name||"Ordered item")+'" onerror="this.outerHTML=\'<span class=&quot;thumb&quot;>A1</span>\'">':'<span class="thumb">A1</span>')+
         '<div><b class="name">'+esc(x.name)+'</b><div class="meta">Order ID: <b>'+esc(x.sku||"")+'</b>'+
         (x.category?' &bull; '+esc(x.category):"")+'<br>Quantity: '+Number(x.qty||1)+'</div>'+
         (x.price>0?'<div class="price">'+money(x.price)+' each &bull; '+money(x.price*Number(x.qty||1))+'</div>':"")+'</div></article>';
     }).join(""):'<p class="meta">No items are saved with this order.</p>')+
     (o.total>0?'<div class="total"><span>Total</span><b>'+money(o.total)+'</b></div>':"")+'</section>';
-  const tools='<section class="card"><h2>Order Tools</h2><div class="order-tools">'+
+  const tools='<section class="card tools-card"><h2>Order Tools</h2><div class="order-tools">'+
     '<button type="button" class="btn btn-light" id="copySummaryBtn">Copy Order Summary</button>'+
     '<button type="button" class="btn btn-light" id="shareOrderBtn">Share Order Link</button>'+
     '<button type="button" class="btn btn-light wide" id="printOrderBtn">Print / Save as PDF</button>'+
@@ -297,7 +297,50 @@ async function loadOrder(){
 loadOrder();
 </script>
 
-
+<style id="ui-polish-round5">
+/* UI polish round 5 (local, unpublished): contrast, focus, tap targets,
+   alignment and loading/empty states. Order data and links unchanged. */
+:root{--muted:#75455f;--focus:#8f0f56;--wa:#0e7a3e}
+::selection{background:#f7b8d6;color:#2b1220}
+body{line-height:1.55}
+.head h1{line-height:1.18;overflow-wrap:anywhere}
+.head p{opacity:1;color:#ffe9f4}
+.card h2{line-height:1.3;letter-spacing:-.01em}
+a:focus-visible,button:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
+.btn{min-height:54px;line-height:1.3}
+.btn:active{transform:scale(.985)}
+@media(hover:hover) and (pointer:fine){
+  .btn{transition:transform .18s ease,box-shadow .18s ease}
+  .btn:hover{transform:translateY(-2px)}
+}
+.cust-actions .btn,.order-tools .btn{min-height:54px;height:100%}
+.detail .v a{display:inline-flex;align-items:center;min-height:40px;padding:4px 2px;font-variant-numeric:tabular-nums}
+.item{align-items:start}
+.item img,.thumb{aspect-ratio:1/1}
+.price,.total,.summary span{font-variant-numeric:tabular-nums}
+.summary span{line-height:1.35}
+.status-pill{line-height:1.35;text-align:center}
+.avatar{flex:0 0 auto}
+/* Skeleton-style loading state (text kept for screen readers) */
+main[aria-busy="true"] .state{background:linear-gradient(100deg,#fff 40%,#fff0f7 50%,#fff 60%);background-size:220% 100%;
+  animation:a1Skeleton 1.4s ease-in-out infinite}
+@keyframes a1Skeleton{0%{background-position:110% 0}100%{background-position:-110% 0}}
+.state .retry-btn{min-height:54px}
+.foot a{color:var(--pink-dark);font-weight:750}
+@media(max-width:420px){
+  body{padding-left:12px;padding-right:12px}
+  .card{padding:18px 16px;border-radius:24px}
+  .head{padding:22px 18px;border-radius:26px}
+  .customer-head{flex-wrap:wrap}
+  .status-pill{margin-left:72px}
+}
+@media(prefers-reduced-motion:reduce){
+  main[aria-busy="true"] .state{animation:none}
+  .btn{transition:none}
+  .btn:hover,.btn:active{transform:none}
+}
+@media print{main[aria-busy="true"] .state{animation:none;background:#fff}}
+</style>
 <script>
 /* UI polish round 5: aria-busy follows the loading state only. */
 (function(){
@@ -343,16 +386,27 @@ try{
   }
   function swapToJpg(img){
     var j=jpgTwin(img.getAttribute("src")||img.src);
-    if(j&&img.src!==j){img.dataset.a1Fallback="jpg";img.loading="eager";img.src=j;return true}
+    if(j&&img.src!==j){img.dataset.a1Fallback="jpg";img.loading="eager";watchLoad(img);img.style.visibility="hidden";img.src=j;return true}
     return false;
+  }
+  function watchLoad(img){
+    if(img.dataset.a1Watch)return;img.dataset.a1Watch="1";
+    img.addEventListener("load",function(){img.style.visibility=""});
   }
   function retry(img){
     var src=img.getAttribute("src")||"";
     if(!src||src.indexOf("data:")===0)return false;
     var n=Number(img.dataset.a1Retry||0);
-    if(n>=1)return false;
-    img.dataset.a1Retry=String(n+1);img.loading="eager";
-    img.src=src+(src.indexOf("?")>=0?"&":"?")+"a1retry="+Date.now();
+    if(n>=2)return false;
+    img.dataset.a1Retry=String(n+1);img.loading="eager";watchLoad(img);
+    /* Hide the broken-image icon/alt while retrying; layout size is kept
+       by the photo containers, so nothing shifts. Second retry waits a
+       moment so a brief network drop can recover. */
+    img.style.visibility="hidden";
+    var base=src.split("#")[0].replace(/([?&])a1retry=\d+&?/,"$1").replace(/[?&]$/,"");
+    var next=base+(base.indexOf("?")>=0?"&":"?")+"a1retry="+Date.now();
+    if(n===0){img.src=next}
+    else{setTimeout(function(){if(img.isConnected)img.src=next},900)}
     return true;
   }
   /* Capture phase: runs before inline onerror (admin) that deletes the
@@ -360,6 +414,7 @@ try{
   document.addEventListener("error",function(e){
     var img=e.target;
     if(!img||img.tagName!=="IMG")return;
+    if(Number(img.dataset.a1Retry||0)>=1&&swapToJpg(img)){e.stopPropagation();return}
     if(retry(img)){e.stopPropagation();return}
     if(swapToJpg(img)){e.stopPropagation();return}
     /* final failure: let existing inline fallback run */
@@ -379,30 +434,38 @@ try{
   var animIO=("IntersectionObserver" in window)?new IntersectionObserver(function(es){
     es.forEach(function(en){en.target.classList.toggle("a1-offscreen",!en.isIntersecting)});
   },{rootMargin:"120px"}):null;
-  var scanned=new WeakSet(),animSeen=new WeakSet();
-  function scan(){
-    var imgs=document.querySelectorAll("img");
-    for(var i=0;i<imgs.length;i++){
-      var img=imgs[i];
-      if(!img.decoding)img.decoding="async";
-      if(webpOk===false)swapToJpg(img);
-      if(scanned.has(img))continue;
-      scanned.add(img);
-      if(i<6&&img.loading==="lazy"){img.loading="eager";try{img.fetchPriority="high"}catch(e){}}
-      else if(nearIO&&img.loading==="lazy"&&!img.complete)nearIO.observe(img);
-      else if(img.complete&&img.naturalWidth===0&&(img.getAttribute("src")||"")&&img.dataset.a1Retry){
-        if(!swapToJpg(img))retry(img);
-      }
-    }
-    if(animIO){
-      var els=document.querySelectorAll(".card,.folder,.product");
-      for(var j=0;j<els.length;j++)if(!animSeen.has(els[j])){animSeen.add(els[j]);animIO.observe(els[j])}
+  var scanned=new WeakSet(),animSeen=new WeakSet(),firstScan=true;
+  function scanImg(img,eager){
+    if(!img.decoding)img.decoding="async";
+    if(webpOk===false)swapToJpg(img);
+    if(scanned.has(img))return;
+    scanned.add(img);watchLoad(img);
+    if(eager&&img.loading==="lazy"){img.loading="eager";try{img.fetchPriority="high"}catch(e){}}
+    else if(nearIO&&img.loading==="lazy"&&!img.complete)nearIO.observe(img);
+    else if(img.complete&&img.naturalWidth===0&&(img.getAttribute("src")||"")&&img.dataset.a1Retry){
+      if(!swapToJpg(img))retry(img);
     }
   }
-  var queued=false;
-  function queueScan(){
+  function scan(root){
+    var imgs=(root&&root.querySelectorAll)?root.querySelectorAll("img"):document.querySelectorAll("img");
+    for(var i=0;i<imgs.length;i++)scanImg(imgs[i],firstScan&&i<6);
+    if(root&&root.tagName==="IMG")scanImg(root,false);
+    firstScan=false;
+    if(animIO){
+      var els=(root&&root.querySelectorAll)?root.querySelectorAll(".card,.folder,.product"):document.querySelectorAll(".card,.folder,.product");
+      for(var j=0;j<els.length;j++)if(!animSeen.has(els[j])){animSeen.add(els[j]);animIO.observe(els[j])}
+      if(root&&root.classList&&(root.classList.contains("card")||root.classList.contains("folder"))&&!animSeen.has(root)){animSeen.add(root);animIO.observe(root)}
+    }
+  }
+  var pendingRoots=[],queued=false;
+  function queueScan(muts){
+    if(muts)muts.forEach(function(mu){mu.addedNodes&&mu.addedNodes.forEach(function(n){if(n.nodeType===1)pendingRoots.push(n)})});
     if(queued)return;queued=true;
-    (window.requestAnimationFrame||setTimeout)(function(){queued=false;scan()});
+    (window.requestAnimationFrame||setTimeout)(function(){
+      queued=false;var roots=pendingRoots;pendingRoots=[];
+      if(!roots.length){scan();return}
+      roots.forEach(function(r){if(r.isConnected)scan(r)});
+    });
   }
   if(window.MutationObserver)new MutationObserver(queueScan).observe(document.documentElement,{childList:true,subtree:true});
   /* WebP decode test (old iOS <14 has none): swap catalogue WebP to the
@@ -467,5 +530,50 @@ try{
 })();
 </script>
 <!-- iphone-photo-speed-fix-2026-12-21 END -->
+
+<style id="ui-sweep-continue">
+/* UI sweep continue (local, unpublished): alignment, clipping, wasted
+   space, 320px/iPhone/desktop/print. */
+.wrap{max-width:760px}
+.btn{white-space:normal;line-height:1.3;text-align:center}
+.code{max-width:100%;overflow-wrap:anywhere;text-align:center}
+.customer-head{flex-wrap:wrap}
+.customer-head .who{flex:1 1 150px}
+.status-pill{margin-left:auto}
+.summary span{flex:1 1 auto;text-align:center}
+.detail .v{min-width:0}
+#toast{border-radius:22px;line-height:1.4;visibility:hidden;transition:transform .25s,opacity .25s,visibility .25s}
+#toast.show{visibility:visible}
+@media(min-width:700px){
+  .actions{grid-template-columns:repeat(3,1fr)}
+  .actions .btn{font-size:14.5px;padding:14px 10px;height:100%}
+}
+@media(min-width:900px){
+  body{padding-top:30px}
+  .item{grid-template-columns:120px minmax(0,1fr)}
+  .item img,.thumb{width:120px;height:120px}
+}
+@media(max-width:420px){
+  /* Keep Call/WhatsApp and the order tools side by side with equal
+     heights; stacking all of them wasted most of the screen. */
+  .cust-actions,.order-tools{grid-template-columns:1fr 1fr}
+  .cust-actions .btn,.order-tools .btn{font-size:14px;padding:12px 8px}
+  .status-pill{margin-left:auto}
+}
+@media(max-width:380px){
+  .item{grid-template-columns:76px minmax(0,1fr);gap:12px}
+  .item img,.thumb{width:76px;height:76px;border-radius:17px}
+  .item b.name{font-size:15.5px}
+  .card{padding:17px 15px}
+}
+@media(max-width:340px){
+  .cust-actions,.order-tools{grid-template-columns:1fr}
+}
+@media print{
+  .tools-card{display:none!important}
+  .head,.card,.item{break-inside:avoid}
+  .item img{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+}
+</style>
 </body>
 </html>

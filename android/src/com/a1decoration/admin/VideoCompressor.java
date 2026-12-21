@@ -120,11 +120,14 @@ final class VideoCompressor {
             int max = 320;
             if (Math.max(b.getWidth(), b.getHeight()) > max) {
                 float s = (float) max / Math.max(b.getWidth(), b.getHeight());
-                b = Bitmap.createScaledBitmap(b, Math.round(b.getWidth() * s),
+                Bitmap scaled = Bitmap.createScaledBitmap(b, Math.round(b.getWidth() * s),
                         Math.round(b.getHeight() * s), true);
+                if (scaled != b) b.recycle();
+                b = scaled;
             }
             ByteArrayOutputStream o = new ByteArrayOutputStream();
             b.compress(Bitmap.CompressFormat.JPEG, 70, o);
+            b.recycle();
             return "data:image/jpeg;base64," + Base64.encodeToString(o.toByteArray(), Base64.NO_WRAP);
         } catch (Exception e) { return ""; }
         finally { try { r.release(); } catch (Exception ignored) { } }
@@ -135,7 +138,11 @@ final class VideoCompressor {
         double secs = durationUs / 1_000_000.0;
         long bps = (long) ((TARGET * 8.0 / secs) * 0.90) - 48_000;
         bps = (long) (bps * scale);
-        if (bps < 120_000) bps = 120_000;
+        // Floor drops with the retry scale too: a fixed 120 kbps floor
+        // made every attempt of a long video produce the same too-big
+        // file, so it failed after 3 full transcodes instead of fitting.
+        long floor = Math.max(60_000L, (long) (120_000 * scale));
+        if (bps < floor) bps = floor;
         if (bps > 1_800_000) bps = 1_800_000;
         return (int) bps;
     }
@@ -174,6 +181,7 @@ final class VideoCompressor {
         MediaMuxer muxer = new MediaMuxer(output.getAbsolutePath(), MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
         if (rotation == 90 || rotation == 180 || rotation == 270) muxer.setOrientationHint(rotation);
         int muxTrack = -1; boolean muxStarted = false;
+        int framesWritten = 0;
         try {
             decoder.configure(inFormat, null, null, 0);
             encoder.configure(encFormat, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
@@ -218,10 +226,9 @@ final class VideoCompressor {
                 if (!decoderDone) {
                     int idx = decoder.dequeueOutputBuffer(info, 10_000);
                     if (idx >= 0) {
-                        if ((info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
-                            encoderEosPending = true; // queued above, retried
-                            decoderDone = true;
-                        } else if (info.size > 0) {
+                        boolean decoderEos =
+                                (info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0;
+                        if (info.size > 0) {
                             Image img = decoder.getOutputImage(idx);
                             if (img == null) {
                                 decoder.releaseOutputBuffer(idx, false);
@@ -245,6 +252,10 @@ final class VideoCompressor {
                                 progress.onProgress(pct);
                             }
                         }
+                        if (decoderEos) {
+                            encoderEosPending = true; // queued above, retried
+                            decoderDone = true;
+                        }
                         decoder.releaseOutputBuffer(idx, false);
                     }
                 }
@@ -258,11 +269,15 @@ final class VideoCompressor {
                             && (info.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0) {
                         b.position(info.offset); b.limit(info.offset + info.size);
                         muxer.writeSampleData(muxTrack, b, info);
+                        framesWritten++;
                     }
                     encoder.releaseOutputBuffer(eidx, false);
                     if ((info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) encoderDone = true;
                 }
             }
+            if (!muxStarted || framesWritten == 0 || output.length() == 0)
+                throw new Exception("This video could not be converted on this "
+                        + "phone. Please try another video.");
             if (progress != null) progress.onProgress(100);
         } finally {
             try { decoder.stop(); } catch (Exception ignored) { }
@@ -281,10 +296,13 @@ final class VideoCompressor {
         for (int plane = 0; plane < 3; plane++) {
             int pw = plane == 0 ? outW : outW / 2;
             int ph = plane == 0 ? outH : outH / 2;
-            int sw = plane == 0 ? srcW : srcW / 2;
-            int sh = plane == 0 ? srcH : srcH / 2;
+            int sw = plane == 0 ? srcW : (srcW + 1) / 2;
+            int sh = plane == 0 ? srcH : (srcH + 1) / 2;
             int cropX = plane == 0 ? crop.left : crop.left / 2;
             int cropY = plane == 0 ? crop.top : crop.top / 2;
+            android.graphics.Rect dstCrop = dst.getCropRect();
+            int dstX = plane == 0 ? dstCrop.left : dstCrop.left / 2;
+            int dstY = plane == 0 ? dstCrop.top : dstCrop.top / 2;
             ByteBuffer sb = sp[plane].getBuffer(), db = dp[plane].getBuffer();
             int sRow = sp[plane].getRowStride(), sPix = sp[plane].getPixelStride();
             int dRow = dp[plane].getRowStride(), dPix = dp[plane].getPixelStride();
@@ -292,7 +310,7 @@ final class VideoCompressor {
                 int sy = Math.min(sh - 1, y * sh / ph);
                 for (int x = 0; x < pw; x++) {
                     int sx = Math.min(sw - 1, x * sw / pw);
-                    db.put((cropY * 0) + y * dRow + x * dPix,
+                    db.put((dstY + y) * dRow + (dstX + x) * dPix,
                             sb.get((cropY + sy) * sRow + (cropX + sx) * sPix));
                 }
             }
@@ -304,6 +322,7 @@ final class VideoCompressor {
                                   boolean[] audioDropped) {
         MediaExtractor aEx = new MediaExtractor(), vEx = new MediaExtractor();
         MediaMuxer muxer = null;
+        File partial = null;
         try {
             aEx.setDataSource(original.getAbsolutePath());
             int aTrack = -1; MediaFormat aFormat = null;
@@ -323,6 +342,7 @@ final class VideoCompressor {
             if (vTrack < 0) return null;
             aEx.selectTrack(aTrack); vEx.selectTrack(vTrack);
             File out = new File(dir, "final_" + System.currentTimeMillis() + ".mp4");
+            partial = out;
             muxer = new MediaMuxer(out.getAbsolutePath(), MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
             if (rotation == 90 || rotation == 180 || rotation == 270) muxer.setOrientationHint(rotation);
             int mv = muxer.addTrack(vFormat), ma = muxer.addTrack(aFormat);
@@ -337,11 +357,15 @@ final class VideoCompressor {
                 if (aPts < 0) aDone = true;
                 if (vDone && aDone) break;
                 if (!vDone && (aDone || vPts <= aPts)) {
+                    if (vEx.getSampleSize() > buf.capacity())
+                        buf = ByteBuffer.allocate((int) vEx.getSampleSize());
                     int size = vEx.readSampleData(buf, 0);
                     if (size < 0) { vDone = true; continue; }
                     info.set(0, size, vPts, vEx.getSampleFlags());
                     muxer.writeSampleData(mv, buf, info); vEx.advance();
                 } else {
+                    if (aEx.getSampleSize() > buf.capacity())
+                        buf = ByteBuffer.allocate((int) aEx.getSampleSize());
                     int size = aEx.readSampleData(buf, 0);
                     if (size < 0) { aDone = true; continue; }
                     info.set(0, size, aPts, aEx.getSampleFlags());
@@ -349,11 +373,13 @@ final class VideoCompressor {
                 }
             }
             muxer.stop(); muxer.release(); muxer = null;
-            return out.length() > 0 ? out : null;
+            if (out.length() == 0) { out.delete(); if (audioDropped != null) audioDropped[0] = true; return null; }
+            return out;
         } catch (Exception e) {
             // Audio existed but could not be muxed (e.g. Opus/Vorbis in
             // MP4): caller warns instead of silently uploading mute video.
             if (audioDropped != null) audioDropped[0] = true;
+            if (partial != null) partial.delete();
             return null;
         } finally {
             try { aEx.release(); } catch (Exception ignored) { }
