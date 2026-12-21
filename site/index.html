@@ -315,7 +315,11 @@ button,a{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 <style id="liquid-glass-ios">@supports (-webkit-touch-callout:none){.mobile-nav,nav,header{backdrop-filter:blur(22px) saturate(180%)!important;-webkit-backdrop-filter:blur(22px) saturate(180%)!important;background:rgba(255,255,255,.62)!important;border:1px solid rgba(255,255,255,.65)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.8),0 18px 40px rgba(168,15,93,.18)!important}.mobile-nav{border-radius:32px!important}}</style>
 <style id="perf-product-page">
 header{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:#fff8fb!important}
-.card,.folder{animation:none!important;content-visibility:auto;contain-intrinsic-size:320px}
+.card{animation:none!important;content-visibility:auto;contain-intrinsic-size:auto 320px}
+.folder{animation:none!important;content-visibility:visible;contain-intrinsic-size:none;height:auto;align-self:flex-start}
+.folders{align-items:flex-start}
+.folder-thumb,.folder-icon{height:86px;flex:none}
+@media(max-width:700px){.folder-thumb,.folder-icon{height:76px}.folder{min-width:118px;padding:10px}}
 .hero:before,.hero:after,.utility,.cartcount,.btn-gold:after,.btn-maroon:after{animation:none!important}
 .pimg img{width:100%;height:100%;object-fit:cover}
 #productPage{position:fixed;inset:0;z-index:70;background:#fff8fb;overflow-y:auto;display:none;-webkit-overflow-scrolling:touch}
