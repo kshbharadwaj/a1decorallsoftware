@@ -166,15 +166,12 @@ async function serveProductMedia(request, env, url, productId, index) {
   await ensureMediaSchema(env);
   // Fetch only the requested item via json_extract, not the whole
   // media_json blob; image_data is the legacy single-photo fallback.
-  const row = await env.DB.prepare(`SELECT updated_at,
-      COALESCE(json_array_length(CASE WHEN json_valid(media_json) THEN media_json ELSE '[]' END),0) AS media_len,
-      json_extract(CASE WHEN json_valid(media_json) THEN media_json ELSE '[]' END, '$[' || ? || '].type') AS m_type,
-      json_extract(CASE WHEN json_valid(media_json) THEN media_json ELSE '[]' END, '$[' || ? || '].src') AS m_src,
-      CASE WHEN COALESCE(json_array_length(CASE WHEN json_valid(media_json) THEN media_json ELSE '[]' END),0)=0
-           THEN COALESCE(image_data,'') ELSE '' END AS fallback_image
-    FROM products WHERE id=? AND status='active'`).bind(index, index, productId).first();
+  const row = await env.DB.prepare("SELECT updated_at, media_json, image_data FROM products WHERE id=? AND status='active'").bind(productId).first();
   if (!row) return json({ok:false,error:"Product not found"},404);
-  let type = row.m_type, src = row.m_src;
+  let mediaArr=[]; try{const v=JSON.parse(row.media_json||"[]"); if(Array.isArray(v)) mediaArr=v;}catch(e){}
+  const item=mediaArr[index]||{};
+  let type=item.type, src=item.src;
+  row.fallback_image = mediaArr.length ? "" : (row.image_data||"");
   if ((!src || (type !== "image" && type !== "video")) && index === 0 && row.fallback_image) {
     type = "image"; src = row.fallback_image;
   }
