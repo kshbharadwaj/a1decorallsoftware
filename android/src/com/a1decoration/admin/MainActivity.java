@@ -81,6 +81,8 @@ import java.util.TimeZone;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -103,8 +105,8 @@ public class MainActivity extends Activity {
     private static final int REQ_PICK_PHOTO = 41;
     private static final int REQ_WEB_FILE = 42;
     // Embedded app version: keep in sync with AndroidManifest.xml.
-    private static final String APP_VERSION = "8.0";
-    private static final int APP_VERSION_CODE = 80;
+    private static final String APP_VERSION = "8.2";
+    private static final int APP_VERSION_CODE = 82;
     // The GitHub release tag stays "v4.0"; the release NAME carries the
     // real version, e.g. "A1 Gifts & Decor v5.8".
     private static final String UPDATE_API_URL =
@@ -178,6 +180,8 @@ public class MainActivity extends Activity {
     private String categoryFilter = null;
     private String productSearch = "";
     private String customerSearch = "";
+    private String orderSearch = "";
+    private final Set<String> expandedOrders = new HashSet<>();
     private String sectionFilter = "all";
     private String stockFilter = null; // null | "low" | "out"
     private String sortMode = "newest";
@@ -3193,12 +3197,54 @@ public class MainActivity extends Activity {
     private void renderOrders() {
         contentBox.addView(heading("Orders"));
         contentBox.addView(subHeading(orders.size() + " website orders, newest first."));
+        LinearLayout searchRow = row();
+        FrameLayout searchIconWrap = new FrameLayout(this);
+        searchIconWrap.setBackground(rounded(cSoft, 20));
+        squircleClip(searchIconWrap, 20);
+        IconView searchIcon = new IconView(this, IconView.SEARCH,
+                dark ? Color.parseColor("#FF9CCB") : cPrimaryDark);
+        searchIconWrap.addView(searchIcon,
+                new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER));
+        searchRow.addView(searchIconWrap, lp(dp(50), dp(50)));
+        final EditText search = input("Search customer name, mobile or order code",
+                InputType.TYPE_CLASS_TEXT);
+        search.setText(orderSearch);
+        search.setSelection(orderSearch.length());
+        LinearLayout.LayoutParams searchP = lp(0, ViewGroup.LayoutParams.WRAP_CONTENT);
+        searchP.weight = 1;
+        searchP.setMargins(dp(10), 0, 0, 0);
+        searchRow.addView(search, searchP);
+        contentBox.addView(searchRow, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 0, 12));
+        final LinearLayout listBox = column();
+        contentBox.addView(listBox, lp(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+        fillOrderList(listBox);
+        search.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) {
+                orderSearch = s.toString();
+                fillOrderList(listBox);
+            }
+            @Override public void afterTextChanged(Editable s) { }
+        });
+    }
+
+    private void fillOrderList(final LinearLayout listBox) {
+        listBox.removeAllViews();
         if (orders.isEmpty()) {
-            contentBox.addView(emptyCard("No website orders yet. When a customer places an order from the website, it will appear here."));
+            listBox.addView(emptyCard("No website orders yet. When a customer places an order from the website, it will appear here."));
             return;
         }
+        String q = orderSearch.trim().toLowerCase();
+        int shown = 0;
         for (final JSONObject o : orders) {
             if (o == null) continue;
+            String hay = (o.optString("customer_name", "") + " "
+                    + o.optString("customer_mobile", "") + " "
+                    + o.optString("code", "")).toLowerCase();
+            if (!q.isEmpty() && !hay.contains(q)) continue;
+            shown++;
             LinearLayout card = column();
             card.setBackground(cardBg());
             elevate(card, 3);
@@ -3206,8 +3252,10 @@ public class MainActivity extends Activity {
             card.addView(text(o.optString("customer_name", "Customer"), 17, cText, true));
             card.addView(text(o.optString("code", "") + "  -  " + o.optString("created_at", ""), 12, cMuted, false));
             JSONArray items = o.optJSONArray("items");
+            final boolean expanded = expandedOrders.contains(o.optString("code", ""));
             if (items != null) {
-                for (int i = 0; i < items.length(); i++) {
+                int limit = expanded ? items.length() : Math.min(5, items.length());
+                for (int i = 0; i < limit; i++) {
                     JSONObject it = items.optJSONObject(i);
                     if (it == null) continue;
                     LinearLayout rowItem = row();
@@ -3225,6 +3273,20 @@ public class MainActivity extends Activity {
                     rowItem.addView(info);
                     card.addView(rowItem);
                 }
+            }
+            if (items != null && items.length() > 5) {
+                Button viewMore = softButton(expanded ? "View Less"
+                        : "View More (" + (items.length() - 5) + " more items)");
+                viewMore.setOnClickListener(new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        String code = o.optString("code", "");
+                        if (expandedOrders.contains(code)) expandedOrders.remove(code);
+                        else expandedOrders.add(code);
+                        fillOrderList(listBox);
+                    }
+                });
+                card.addView(viewMore, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT, 0, 10, 0, 0));
             }
             card.addView(text("Total: " + money(o.optInt("total", 0)), 16, cPrimaryDark, true),
                     lpMargins(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0, 10, 0, 0));
@@ -3250,6 +3312,17 @@ public class MainActivity extends Activity {
             actions.addView(wa, wp);
             card.addView(actions, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT, 0, 12, 0, 0));
+            Button viewFull = softButton("View Full");
+            viewFull.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    try { startActivity(new Intent(Intent.ACTION_VIEW,
+                            Uri.parse("https://aonegiftsanddecor.pages.dev/order?code="
+                                    + o.optString("code", "")))); }
+                    catch (Exception e) { toast("Browser is not available."); }
+                }
+            });
+            card.addView(viewFull, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 0, 10, 0, 0));
             Button deleteOrder = softButton("Delete Order");
             deleteOrder.setTextColor(cRed);
             deleteOrder.setOnClickListener(new View.OnClickListener() {
@@ -3271,8 +3344,11 @@ public class MainActivity extends Activity {
             });
             card.addView(deleteOrder, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT, 0, 10, 0, 0));
-            contentBox.addView(card, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
+            listBox.addView(card, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 0, 14));
+        }
+        if (shown == 0) {
+            listBox.addView(emptyCard("No orders found. Try another customer name, mobile number or order code."));
         }
     }
 
