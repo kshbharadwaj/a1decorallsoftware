@@ -227,7 +227,7 @@ footer p,footer a{color:#ffe6f2}
 .gallery-thumbs{display:flex;gap:9px;margin-top:10px;overflow-x:auto;padding:2px 2px 6px;scrollbar-width:thin}
 .gallery-thumb{position:relative;flex:0 0 68px;width:68px;height:68px;border-radius:15px;overflow:hidden;border:2.5px solid transparent;background:#fff5fa;cursor:pointer;padding:0}
 .gallery-thumb.active{border-color:#c2185b}
-.gallery-thumb img,.gallery-thumb video{width:100%;height:100%;object-fit:cover;display:block}
+.gallery-thumb img,.gallery-thumb video{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none;background:#111}
 .gallery-thumb .play-badge{position:absolute;inset:0;display:grid;place-items:center;color:#fff;font-size:22px;text-shadow:0 2px 8px rgba(0,0,0,.6)}
 .media-badge-card{position:absolute;left:9px;bottom:9px;background:rgba(43,18,32,.78);color:#fff;padding:4px 9px;border-radius:999px;font-size:11.5px;font-weight:800;z-index:2}
 @keyframes galleryIn{from{opacity:.35;transform:scale(.985)}to{opacity:1;transform:none}}
@@ -341,7 +341,7 @@ header{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;bac
 .pp-thumbs{display:flex;gap:10px;overflow-x:auto;padding:12px 2px}
 .pp-thumb{flex:0 0 76px;height:76px;border-radius:14px;overflow:hidden;border:2px solid transparent;background:#fff;cursor:pointer;position:relative;padding:0}
 .pp-thumb.active{border-color:var(--pink)}
-.pp-thumb img,.pp-thumb video{width:100%;height:100%;object-fit:cover}
+.pp-thumb img,.pp-thumb video{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none;background:#111}
 .pp-info h1{font-size:clamp(22px,3.4vw,34px);line-height:1.2;margin:6px 0 10px}
 .pp-price{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:14px 0}
 .pp-price b{font-size:34px}.pp-price s{color:var(--muted);font-size:19px}.pp-off{color:#0a7d42;font-weight:800;font-size:18px}
@@ -497,12 +497,20 @@ function mediaSrc(m){const src=String((m&&m.src)||"");if(!src)return "";if(src.s
 function firstImageSrc(p){const m=mediaOf(p).find(x=>x.type==="image"&&x.src);if(m)return mediaSrc(m);return imageSrc(p)}
 function posterSrc(p){return firstImageSrc(p)||""}
 function thumbHtml(p,m){
-  // Video thumbnails use the product photo as poster. A <video> thumb
-  // forces the browser to download video metadata for every thumbnail,
-  // which is what made the gallery feel stuck on slow networks.
-  const poster=posterSrc(p);
-  if(m.type==="video")return (poster?'<img loading="lazy" decoding="async" src="'+esc(poster)+'" alt="">':'<span class="fallback">A1</span>')+'<span class="play-badge">&#9654;</span>';
+  // Video thumbnail shows a real frame from the video itself (seeked to
+  // 0.1s), never the product photo / blank pink. preload="metadata" +
+  // range streaming means only the first chunk is fetched for the frame.
+  if(m.type==="video")return '<video muted playsinline webkit-playsinline preload="metadata" src="'+esc(mediaSrc(m))+'#t=0.1" aria-hidden="true" tabindex="-1"></video><span class="play-badge">&#9654;</span>';
   return '<img loading="lazy" decoding="async" src="'+esc(mediaSrc(m))+'" alt="">';
+}
+function hydrateVideoThumbs(root){
+  (root||document).querySelectorAll(".gallery-thumb video,.pp-thumb video").forEach(v=>{
+    if(v.dataset.hydrated)return;v.dataset.hydrated="1";v.muted=true;
+    const seek=()=>{try{if(v.duration&&isFinite(v.duration)&&v.currentTime<0.05)v.currentTime=Math.min(0.1,v.duration/2)}catch(e){}};
+    v.addEventListener("loadedmetadata",seek);
+    v.addEventListener("loadeddata",()=>{seek();try{v.pause()}catch(e){}});
+    if(v.readyState>=1)seek();
+  });
 }
 function attachVideoLoading(video){
   const wrap=video.parentElement;if(!wrap)return;
@@ -660,7 +668,7 @@ function galleryHtml(p){
   return '<div class="gallery" id="productGallery"><div class="gallery-main" id="galleryMain"></div>'
     +(galleryMedia.length>1?'<button type="button" class="gallery-arrow gallery-prev" onclick="galleryMove(-1)" aria-label="Previous photo">&#8249;</button><button type="button" class="gallery-arrow gallery-next" onclick="galleryMove(1)" aria-label="Next photo">&#8250;</button><span class="gallery-count" id="galleryCount"></span>':"")
     +'</div>'
-    +(galleryMedia.length>1?'<div class="gallery-thumbs" id="galleryThumbs">'+galleryMedia.map((m,i)=>'<button type="button" class="gallery-thumb" data-gallery-thumb="'+i+'" onclick="galleryGo('+i+')" aria-label="View '+(m.type==="video"?"video":"photo")+' '+(i+1)+'">'+thumbHtml(p,m)+'</button>').join("")+'</div>':"");
+    +(galleryMedia.length>1?'<div class="gallery-thumbs" id="galleryThumbs">'+galleryMedia.map((m,i)=>'<button type="button" class="gallery-thumb" data-gallery-thumb="'+i+'" onclick="galleryGo('+i+',true)" aria-label="View '+(m.type==="video"?"video":"photo")+' '+(i+1)+'">'+thumbHtml(p,m)+'</button>').join("")+'</div>':"");
 }
 const mediaRatioCache=new Map();
 function applyMediaRatio(main,w,h,src){
@@ -670,32 +678,33 @@ function applyMediaRatio(main,w,h,src){
   main.style.setProperty("--media-ar",ratio+" / 1");
   main.style.setProperty("--media-ar-num",ratio);
 }
-function renderGallery(){
+function renderGallery(autoplay){
   const main=document.getElementById("galleryMain");if(!main||!galleryMedia.length)return;
   const m=galleryMedia[galleryIndex];
-  const poster=galleryProduct?posterSrc(galleryProduct):"";
   main.innerHTML=m.type==="video"
-    ?'<video src="'+esc(mediaSrc(m))+'"'+(poster?' poster="'+esc(poster)+'"':"")+' controls playsinline webkit-playsinline preload="auto" style="width:100%;height:100%"></video><div class="video-loading"><div class="video-spinner" role="status" aria-label="Loading video"></div></div>'
+    ?'<video src="'+esc(mediaSrc(m))+'" controls playsinline webkit-playsinline preload="auto" style="width:100%;height:100%"></video><div class="video-loading"><div class="video-spinner" role="status" aria-label="Loading video"></div></div>'
     :'<img src="'+esc(mediaSrc(m))+'" alt="'+esc(galleryProduct?galleryProduct.name:"Product photo")+'">';
   const cached=mediaRatioCache.get(mediaSrc(m));if(cached)applyMediaRatio(main,cached,1,mediaSrc(m));else{main.style.removeProperty("--media-ar");main.style.removeProperty("--media-ar-num")}
   const vid=main.querySelector("video");
-  if(vid){attachVideoLoading(vid);const fit=()=>applyMediaRatio(main,vid.videoWidth,vid.videoHeight,mediaSrc(m));if(vid.videoWidth)fit();vid.addEventListener("loadedmetadata",fit);vid.addEventListener("loadeddata",fit)}
+  if(vid){attachVideoLoading(vid);const fit=()=>applyMediaRatio(main,vid.videoWidth,vid.videoHeight,mediaSrc(m));if(vid.videoWidth)fit();vid.addEventListener("loadedmetadata",fit);vid.addEventListener("loadeddata",fit);
+    if(autoplay){vid.muted=false;const pr=vid.play();if(pr&&pr.catch)pr.catch(()=>{vid.muted=true;vid.play().catch(()=>{})})}
+    else{const seekFrame=()=>{try{if(vid.paused&&vid.duration&&isFinite(vid.duration)&&vid.currentTime<0.05)vid.currentTime=Math.min(0.1,vid.duration/2)}catch(e){}};vid.addEventListener("loadedmetadata",seekFrame);if(vid.readyState>=1)seekFrame()}}
   const img=main.querySelector("img");
   if(img){const fit=()=>applyMediaRatio(main,img.naturalWidth,img.naturalHeight,mediaSrc(m));if(img.complete&&img.naturalWidth)fit();else img.addEventListener("load",fit)}
   const count=document.getElementById("galleryCount");if(count)count.textContent=(galleryIndex+1)+" / "+galleryMedia.length;
-  document.querySelectorAll("[data-gallery-thumb]").forEach((b,i)=>b.classList.toggle("active",i===galleryIndex));
+  document.querySelectorAll("[data-gallery-thumb]").forEach((b,i)=>b.classList.toggle("active",i===galleryIndex));hydrateVideoThumbs(document);
   let startX=null;
   main.ontouchstart=e=>{startX=e.touches[0].clientX};
   main.ontouchend=e=>{if(startX===null)return;const dx=e.changedTouches[0].clientX-startX;if(Math.abs(dx)>45)galleryMove(dx<0?1:-1);startX=null};
 }
-function galleryGo(i){galleryIndex=Math.max(0,Math.min(i,galleryMedia.length-1));renderGallery()}
-function galleryMove(d){if(!galleryMedia.length)return;galleryIndex=(galleryIndex+d+galleryMedia.length)%galleryMedia.length;renderGallery()}
+function galleryGo(i,autoplay){galleryIndex=Math.max(0,Math.min(i,galleryMedia.length-1));renderGallery(!!autoplay)}
+function galleryMove(d){if(!galleryMedia.length)return;galleryIndex=(galleryIndex+d+galleryMedia.length)%galleryMedia.length;renderGallery(true)}
 let ppQty=1,ppId=null;
 function ppGallery(p){
   galleryMedia=mediaOf(p).filter(m=>m.src);galleryIndex=0;galleryProduct=p;
   if(!galleryMedia.length)return '<div class="pp-main"><div class="fallback">A1</div></div>';
   return '<div class="pp-main" id="galleryMain"></div>'
-    +(galleryMedia.length>1?'<div class="pp-thumbs">'+galleryMedia.map((m,i)=>'<button type="button" class="pp-thumb" data-gallery-thumb="'+i+'" onclick="galleryGo('+i+')" aria-label="View '+(m.type==="video"?"video":"photo")+' '+(i+1)+'">'+thumbHtml(p,m)+'</button>').join("")+'</div>':"");
+    +(galleryMedia.length>1?'<div class="pp-thumbs">'+galleryMedia.map((m,i)=>'<button type="button" class="pp-thumb" data-gallery-thumb="'+i+'" onclick="galleryGo('+i+',true)" aria-label="View '+(m.type==="video"?"video":"photo")+' '+(i+1)+'">'+thumbHtml(p,m)+'</button>').join("")+'</div>':"");
 }
 function renderProductPage(prod){
   ppId=prod.id;

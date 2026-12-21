@@ -800,7 +800,7 @@ img{max-width:100%;height:auto}
 <div class="grid2"><div class="field"><label for="stock">Stock Quantity</label><input id="stock" type="number" min="0" step="1" value="100"></div><div class="field"><label for="status">Store Status</label><select id="status"><option value="active">Active — visible on store</option><option value="inactive">Inactive — hidden from store</option></select></div></div>
 <div class="field"><label for="description">Description</label><textarea id="description" rows="5" placeholder="Write a clear product description in English. Include unit and MOQ details if required."></textarea></div>
 </div>
-<div><div class="field"><label for="imageFile">Product Photos &amp; Videos</label></div><div class="upload-box"><div class="preview" id="imagePreview"></div><div class="media-grid" id="mediaGrid"></div><input id="imageFile" type="file" accept="image/*,video/*" multiple style="margin-top:12px"><div class="media-status hidden" id="mediaStatus" role="status" aria-live="polite"><span id="mediaStatusText"></span><div class="bar"><i id="mediaStatusBar"></i></div></div><div class="muted" style="margin-top:11px">Add multiple photos and videos together. First photo is the main photo shown on the store. Photos are compressed automatically. Videos up to any size each are accepted and compressed automatically before saving. Large videos can take a little time to compress - please keep this page open (maximum 10 photos/videos).</div></div>
+<div><div class="field"><label for="imageFile">Product Photos &amp; Videos</label></div><div class="upload-box"><div class="preview" id="imagePreview"></div><div class="media-grid" id="mediaGrid"></div><input id="imageFile" type="file" accept="image/*,video/*" multiple style="margin-top:12px"><div class="media-status hidden" id="mediaStatus" role="status" aria-live="polite"><span id="mediaStatusText"></span><div class="bar"><i id="mediaStatusBar"></i></div></div><div class="muted" style="margin-top:11px">Add multiple photos and videos together. First photo is the main photo shown on the store. If you add only a video, its thumbnail is created automatically as the main photo. Photos are compressed automatically. Videos up to any size each are accepted and compressed automatically before saving. Large videos can take a little time to compress - please keep this page open (maximum 10 photos/videos).</div></div>
 <div class="help-list"><div><span data-icon="check"></span><span>Existing photos and videos stay safe when editing. Tap Make Main to change the main photo.</span></div><div><span data-icon="eye"></span><span>Active products are visible to customers on the live store.</span></div></div></div>
 </div><div class="error" id="formError"></div><div class="form-actions"><button class="btn btn-primary" id="saveBtn">Add Product to Live Store</button><button type="button" class="btn btn-light hidden" id="cancelEdit">Cancel Edit</button></div></form></div>
 
@@ -936,7 +936,7 @@ document.querySelectorAll("[data-action]").forEach(b=>b.onclick=()=>{if(b.datase
 function editProduct(id){const p=products.find(x=>x.id===id);if(!p)return;switchTab("products");$("productId").value=p.id;$("name").value=p.name;$("orderId").value=orderId(p);setCategoryValue(p.category);$("price").value=p.price>0?p.price:"";$("mrp").value=p.mrp>0?p.mrp:"";$("stock").value=p.stock;$("status").value=p.status;setSectionChoice(p.section==="decoration"?"decoration":"product");$("description").value=descriptionWithoutOrderId(p.description||"");setPreview(p.image_data||"");$("formTitle").textContent="Edit Product";$("saveBtn").textContent="Save Product Changes";$("cancelEdit").classList.remove("hidden");window.scrollTo({top:0,behavior:"smooth"})}
 async function deleteProduct(id){const p=products.find(x=>x.id===id);if(!await askDelete("Delete this product?","\""+(p?p.name:id)+"\" will be removed from the live store. This cannot be undone.","Delete Product"))return;try{await api("/api/admin/products/"+id,{method:"DELETE"});toast("The product has been deleted.");resetForm();await loadAll()}catch(e){toast(e.message)}}
 $("imageFile").onchange=e=>{const file=e.target.files&&e.target.files[0];if(!file)return;const reader=new FileReader();reader.onload=()=>{const img=new Image();img.onload=()=>{const max=900,scale=Math.min(1,max/Math.max(img.width,img.height)),canvas=document.createElement("canvas");canvas.width=Math.round(img.width*scale);canvas.height=Math.round(img.height*scale);canvas.getContext("2d").drawImage(img,0,0,canvas.width,canvas.height);setPreview(canvas.toDataURL("image/jpeg",0.82))};img.src=reader.result};reader.readAsDataURL(file)};
-$("productForm").onsubmit=async e=>{e.preventDefault();$("formError").textContent="";$("saveBtn").disabled=true;$("saveBtn").textContent="Saving to Live Store…";const id=$("productId").value,oid=$("orderId").value.trim(),desc=$("description").value.trim();const payload={name:$("name").value,category:$("category").value,price:$("price").value===""?0:Number($("price").value),mrp:$("mrp").value===""?0:Number($("mrp").value),stock:Number($("stock").value||0),status:$("status").value,section:$("section").value,description:(oid?"Order ID: "+oid+". ":"")+desc,image_data:imageData,media:mediaItems};try{await api(id?"/api/admin/products/"+id:"/api/admin/products",{method:id?"PUT":"POST",body:JSON.stringify(payload)});toast(id?"Product updated on the live store.":"Product added to the live store.");if(currentDraftId){storeDrafts(loadDrafts().filter(x=>x.id!==currentDraftId));currentDraftId=null}resetForm();await loadAll()}catch(err){$("formError").textContent=err.message}finally{$("saveBtn").disabled=false;$("saveBtn").textContent=$("productId").value?"Save Product Changes":"Add Product to Live Store"}};
+$("productForm").onsubmit=async e=>{e.preventDefault();$("formError").textContent="";$("saveBtn").disabled=true;$("saveBtn").textContent="Saving to Live Store…";const id=$("productId").value,oid=$("orderId").value.trim(),desc=$("description").value.trim();if(typeof ensureMainPoster==="function")await ensureMainPoster();const payload={name:$("name").value,category:$("category").value,price:$("price").value===""?0:Number($("price").value),mrp:$("mrp").value===""?0:Number($("mrp").value),stock:Number($("stock").value||0),status:$("status").value,section:$("section").value,description:(oid?"Order ID: "+oid+". ":"")+desc,image_data:imageData,media:mediaItems};try{await api(id?"/api/admin/products/"+id:"/api/admin/products",{method:id?"PUT":"POST",body:JSON.stringify(payload)});toast(id?"Product updated on the live store.":"Product added to the live store.");if(currentDraftId){storeDrafts(loadDrafts().filter(x=>x.id!==currentDraftId));currentDraftId=null}resetForm();await loadAll()}catch(err){$("formError").textContent=err.message}finally{$("saveBtn").disabled=false;$("saveBtn").textContent=$("productId").value?"Save Product Changes":"Add Product to Live Store"}};
 function renderCustomers(){const q=$("customerSearch").value.trim().toLowerCase(),arr=customers.filter(c=>!q||c.name.toLowerCase().includes(q)||String(c.mobile).includes(q));$("customerResultText").textContent=arr.length+" customer"+(arr.length===1?"":"s")+" shown";if(!arr.length){$("customerList").innerHTML=emptyState(customers.length?"No customer found":"No customers yet",customers.length?"Try another name or mobile number.":"Registered storefront customers will appear here.");return}$("customerList").innerHTML='<div class="customers">'+arr.map((c,i)=>{const date=String(c.created_at||"").replace("T"," ").slice(0,16);return '<article class="customer"><span class="avatar">'+esc(initials(c.name))+'</span><div class="customer-main"><b>'+esc(c.name)+'</b><span>+91 '+esc(c.mobile)+'</span><span>Registered: '+esc(date||"—")+'</span></div><a class="btn btn-green tiny" target="_blank" rel="noopener" href="https://wa.me/91'+esc(c.mobile)+'">WhatsApp</a></article>'}).join("")+'</div>'}
 $("customerSearch").oninput=renderCustomers;
 if($("orderSearch"))$("orderSearch").oninput=renderOrders;
@@ -1056,6 +1056,34 @@ async function prepareVideo(file){
   toast((out.mime&&out.mime.includes("webm")?"Note: this browser saved WebM, which may not play on iPhone. For iPhone, add video from the app. ":"")+"Video compressed: "+fmtMB(file.size)+" to "+fmtMB(out.blob.size)+".");
   return await blobToDataUrl(out.blob,out.mime);
 }
+async function captureVideoPoster(src){
+  return await new Promise(res=>{
+    const v=document.createElement("video");v.muted=true;v.playsInline=true;v.preload="auto";
+    if(/^https?:/.test(src))v.crossOrigin="anonymous";
+    let done=false;const fin=val=>{if(!done){done=true;try{v.pause();v.removeAttribute("src");v.load()}catch(e){}res(val)}};
+    v.onerror=()=>fin("");
+    v.onloadeddata=()=>{try{v.currentTime=Math.min(0.1,(v.duration||1)/2)}catch(e){}};
+    v.onseeked=()=>{try{
+      if(!v.videoWidth)return fin("");
+      const max=640,scale=Math.min(1,max/Math.max(v.videoWidth,v.videoHeight));
+      const c=document.createElement("canvas");c.width=Math.max(1,Math.round(v.videoWidth*scale));c.height=Math.max(1,Math.round(v.videoHeight*scale));
+      c.getContext("2d").drawImage(v,0,0,c.width,c.height);
+      fin(c.toDataURL("image/jpeg",0.82));
+    }catch(e){fin("")}};
+    setTimeout(()=>fin(""),8000);
+    v.src=src;
+  });
+}
+async function ensureMainPoster(){
+  if(mediaItems.some(m=>m.type==="image"&&m.src))return;
+  const vid=mediaItems.find(m=>m.type==="video"&&m.src);
+  if(!vid)return;
+  const poster=await captureVideoPoster(vid.src);
+  if(!poster)return;
+  mediaItems.unshift({type:"image",src:poster});
+  if(mediaItems.length>10)mediaItems.length=10;
+  renderMedia();
+}
 $("imageFile").onchange=async e=>{
   const files=[...(e.target.files||[])];e.target.value="";if(!files.length)return;
   for(const file of files){
@@ -1063,7 +1091,7 @@ $("imageFile").onchange=async e=>{
     try{
       if(file.type.startsWith("image/")){mediaItems.push({type:"image",src:await compressImageFile(file)})}
       else if(file.type.startsWith("video/")){
-        mediaItems.push({type:"video",src:await prepareVideo(file)});
+        mediaItems.push({type:"video",src:await prepareVideo(file)});await ensureMainPoster();
       } else toast("Only photos and videos are allowed.");
     }catch(err){setMediaStatus(null);toast(err&&err.message?err.message:"Could not read "+file.name)}
     renderMedia();checkDirty();
