@@ -1032,7 +1032,7 @@ async function prepareVideo(file){
   }
   setMediaStatus(null);
   if(out.blob.size>6*1024*1024)throw new Error("This video is too long to compress enough ("+fmtMB(file.size)+"). Please use a shorter video.");
-  toast("Video compressed: "+fmtMB(file.size)+" to "+fmtMB(out.blob.size)+".");
+  toast((mime&&mime.includes("webm")?"Note: this browser saved WebM, which may not play on iPhone. For iPhone, add video from the app. ":"")+"Video compressed: "+fmtMB(file.size)+" to "+fmtMB(out.blob.size)+".");
   return await blobToDataUrl(out.blob,out.mime);
 }
 $("imageFile").onchange=async e=>{
