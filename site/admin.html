@@ -754,7 +754,8 @@ img{max-width:100%;height:auto}
 #monthlyLogins .monthly-row>span{min-width:0;overflow-wrap:anywhere}
 @media(max-width:560px){.monthly-big-btn{padding:20px}.monthly-page .card{padding:20px}.draft-row .btn{flex:1}.confirm-card{padding:24px 20px}.confirm-actions{grid-template-columns:1fr}}
 body.dark .folder-dialog-card .field label{color:#ffd3e8}
-</style></head>
+</style><style id="safari-compat">/* Safari/iOS/macOS compatibility (local, unpublished) */html{-webkit-text-size-adjust:100%;text-size-adjust:100%}body{-webkit-tap-highlight-color:transparent}input,select,textarea{font-size:16px!important}input[type="search"]{-webkit-appearance:none;appearance:none;border-radius:999px}input[type="search"]::-webkit-search-decoration,input[type="search"]::-webkit-search-cancel-button{-webkit-appearance:none;appearance:none}input[type="date"],input[type="time"],input[type="datetime-local"]{-webkit-appearance:none;appearance:none;min-height:52px;text-align:left}input[type="date"]::-webkit-date-and-time-value{text-align:left}input[type="file"]{max-width:100%;font-size:16px}input[type="file"]::-webkit-file-upload-button{-webkit-appearance:none;appearance:none;border:0;border-radius:999px;padding:10px 16px;margin-right:10px;background:#e0218a;color:#fff;font:inherit;font-weight:700;cursor:pointer}select{-webkit-appearance:none;appearance:none;min-height:52px}select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23c91872' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center;background-size:16px;padding-right:42px}button,a,input,select,textarea,label{-webkit-tap-highlight-color:transparent;touch-action:manipulation}video{max-width:100%}@supports (-webkit-touch-callout:none){input,select,textarea{font-size:16px!important}}.btn-ghost{-webkit-backdrop-filter:blur(10px)}.side-account{-webkit-backdrop-filter:blur(12px)}.hero-panel{-webkit-backdrop-filter:blur(14px)}.mobile-top{-webkit-backdrop-filter:blur(16px)}.mobile-nav{-webkit-backdrop-filter:blur(22px) saturate(180%)!important}/* Sign-out confirmation */
+.confirm-backdrop{-webkit-backdrop-filter:blur(8px)}.folder-count{-webkit-backdrop-filter:blur(8px)}.modal,.drawer,.sheet{-webkit-backdrop-filter:none!important}.eyebrow{-webkit-backdrop-filter:blur(8px)}.mobile-top{position:-webkit-sticky;position:sticky}.sidebar{position:-webkit-sticky;position:sticky}@supports not (height:100dvh){.login-shell{min-height:100vh}.shell{min-height:100vh}.sidebar{height:100vh}.confirm-backdrop{height:100vh}.confirm-card{max-height:calc(100vh - 40px - env(safe-area-inset-bottom))}body{min-height:100vh}}@supports not (aspect-ratio:1/1){.preview,.media-item,.folder-photo,.pimg,.gallery-main,.pp-main,.card .media,.thumb-preview img,.product-modal img{min-height:180px}.pp-main,.gallery-main{min-height:300px}.media-item{min-height:120px}}@supports not (gap:1px){.btn>*+*{margin-left:8px}}</style><script>/* Safari polyfills: Promise.allSettled (Safari<13), Element.replaceChildren fallback not needed */if(window.Promise&&!Promise.allSettled){Promise.allSettled=function(ps){return Promise.all(ps.map(function(p){return Promise.resolve(p).then(function(v){return{status:"fulfilled",value:v}},function(r){return{status:"rejected",reason:r}})}))}}if(!window.AbortController){window.AbortController=function(){this.signal={aborted:false};this.abort=function(){this.signal.aborted=true}}}</script></head>
 <body>
 <section id="loginView" class="login-shell">
 <div class="login-hero">
@@ -809,7 +810,7 @@ body.dark .folder-dialog-card .field label{color:#ffd3e8}
 <div class="grid2"><div class="field"><label for="stock">Stock Quantity</label><input id="stock" type="number" inputmode="numeric" min="0" step="1" value="100"></div><div class="field"><label for="status">Store Status</label><select id="status"><option value="active">Active — visible on store</option><option value="inactive">Inactive — hidden from store</option></select></div></div>
 <div class="field"><label for="description">Description</label><textarea id="description" rows="5" placeholder="Write a clear product description in English. Include unit and MOQ details if required."></textarea></div>
 </div>
-<div><div class="field"><label for="imageFile">Product Photos &amp; Videos</label></div><div class="upload-box"><div class="preview" id="imagePreview"></div><div class="media-grid" id="mediaGrid"></div><input id="imageFile" type="file" accept="image/*,video/*" multiple style="margin-top:12px"><div class="media-status hidden" id="mediaStatus" role="status" aria-live="polite"><span id="mediaStatusText"></span><div class="bar"><i id="mediaStatusBar"></i></div></div><div class="muted" style="margin-top:11px">Add multiple photos and videos together. First photo is the main photo shown on the store. If you add only a video, its thumbnail is created automatically as the main photo. Photos are compressed automatically. Videos up to any size each are accepted and compressed automatically before saving. Large videos can take a little time to compress - please keep this page open (maximum 10 photos/videos).</div></div>
+<div><div class="field"><label for="imageFile">Product Photos &amp; Videos</label></div><div class="upload-box"><div class="preview" id="imagePreview"></div><div class="media-grid" id="mediaGrid"></div><input id="imageFile" type="file" accept="image/*,video/*,.heic,.heif,.mov,.m4v,.mp4" multiple style="margin-top:12px"><div class="media-status hidden" id="mediaStatus" role="status" aria-live="polite"><span id="mediaStatusText"></span><div class="bar"><i id="mediaStatusBar"></i></div></div><div class="muted" style="margin-top:11px">Add multiple photos and videos together. First photo is the main photo shown on the store. If you add only a video, its thumbnail is created automatically as the main photo. Photos are compressed automatically. Videos up to any size each are accepted and compressed automatically before saving. Large videos can take a little time to compress - please keep this page open (maximum 10 photos/videos).</div></div>
 <div class="help-list"><div><span data-icon="check"></span><span>Existing photos and videos stay safe when editing. Tap Make Main to change the main photo.</span></div><div><span data-icon="eye"></span><span>Active products are visible to customers on the live store.</span></div></div></div>
 </div><div class="error" id="formError"></div><div class="form-actions"><button class="btn btn-primary" id="saveBtn">Add Product to Live Store</button><button type="button" class="btn btn-light hidden" id="cancelEdit">Cancel Edit</button></div></form></div>
 
@@ -980,7 +981,7 @@ function renderMedia(){
   const firstImg=mediaItems.find(m=>m.type==="image");
   imageData=firstImg?firstImg.src:"";
   $("imagePreview").innerHTML=firstImg?'<img loading="eager" decoding="async" src="'+esc(imageSrc(firstImg.src))+'" alt="Main product photo">':'<div class="preview-placeholder">'+icon("image")+'<div><b>No photo selected</b><div class="muted">Add photos and videos below. First photo becomes the main photo.</div></div></div>';
-  $("mediaGrid").innerHTML=mediaItems.map((m,i)=>'<div class="media-item">'+(m.type==="video"?'<video src="'+esc((m.src.startsWith("/api/")?API_BASE+m.src:m.src))+'#t=0.5"'+(firstImg?' poster="'+esc(imageSrc(firstImg.src))+'"':"")+' muted playsinline preload="metadata"></video><span class="media-badge">VIDEO</span>':'<img src="'+esc(imageSrc(m.src))+'" alt="Product photo '+(i+1)+'">'+(m===firstImg?'<span class="media-badge">MAIN</span>':""))+'<div class="media-actions">'+(m.type==="image"&&m!==firstImg?'<button type="button" data-media-main="'+i+'">Make Main</button>':"")+'<button type="button" class="media-remove" data-media-remove="'+i+'">Remove</button></div></div>').join("");
+  $("mediaGrid").innerHTML=mediaItems.map((m,i)=>'<div class="media-item">'+(m.type==="video"?'<video src="'+esc((m.src.startsWith("/api/")?API_BASE+m.src:m.src))+'#t=0.5"'+(firstImg?' poster="'+esc(imageSrc(firstImg.src))+'"':"")+' muted playsinline webkit-playsinline preload="metadata"></video><span class="media-badge">VIDEO</span>':'<img src="'+esc(imageSrc(m.src))+'" alt="Product photo '+(i+1)+'">'+(m===firstImg?'<span class="media-badge">MAIN</span>':""))+'<div class="media-actions">'+(m.type==="image"&&m!==firstImg?'<button type="button" data-media-main="'+i+'">Make Main</button>':"")+'<button type="button" class="media-remove" data-media-remove="'+i+'">Remove</button></div></div>').join("");
   $("mediaGrid").querySelectorAll("[data-media-remove]").forEach(b=>b.onclick=()=>{mediaItems.splice(Number(b.dataset.mediaRemove),1);renderMedia();checkDirty()});
   $("mediaGrid").querySelectorAll("[data-media-main]").forEach(b=>b.onclick=()=>{const it=mediaItems.splice(Number(b.dataset.mediaMain),1)[0];mediaItems.unshift(it);renderMedia();checkDirty();toast("Main photo updated.")});
 }
@@ -994,10 +995,10 @@ function setMediaStatus(text,pct){const box=$("mediaStatus");if(!box)return;if(t
 function blobToDataUrl(blob,mime){return new Promise((resolve,reject)=>{const r=new FileReader();r.onerror=reject;r.onload=()=>{const s=String(r.result);resolve("data:"+mime+";base64,"+s.slice(s.indexOf(",")+1))};r.readAsDataURL(blob)})}
 function pickRecorderMime(){if(typeof MediaRecorder==="undefined")return "";const types=["video/mp4;codecs=avc1.42E01E,mp4a.40.2","video/mp4","video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm"];for(const t of types){try{if(MediaRecorder.isTypeSupported(t))return t}catch(e){}}return ""}
 async function compressVideoOnce(file,maxDim,bitrate,onProgress){
-  const url=URL.createObjectURL(file);let video=null,rec=null;
+  const url=URL.createObjectURL(file);let video=null,rec=null,audioCtx=null;
   try{
     video=document.createElement("video");
-    video.muted=true;video.playsInline=true;video.preload="auto";video.src=url;video.style.cssText="position:fixed;width:2px;height:2px;opacity:0;pointer-events:none";document.body.appendChild(video);
+    video.muted=true;video.playsInline=true;video.setAttribute("playsinline","");video.setAttribute("webkit-playsinline","");video.preload="auto";video.src=url;video.style.cssText="position:fixed;width:2px;height:2px;opacity:0;pointer-events:none";document.body.appendChild(video);
     await new Promise((res,rej)=>{const t=setTimeout(()=>rej(new Error("timed out reading this video - its format may not be supported in this browser")),15000);video.onloadedmetadata=()=>{clearTimeout(t);res()};video.onerror=()=>{clearTimeout(t);rej(new Error("Could not read this video (unsupported format or damaged file)."))}});
     const duration=isFinite(video.duration)&&video.duration>0?video.duration:0;
     const scale=Math.min(1,maxDim/Math.max(video.videoWidth||maxDim,video.videoHeight||maxDim));
@@ -1011,9 +1012,14 @@ async function compressVideoOnce(file,maxDim,bitrate,onProgress){
     else if(video.mozCaptureStream){stream=video.mozCaptureStream()}
     if(!stream)throw new Error("unsupported");
     try{const srcStream=video.captureStream?video.captureStream():(video.mozCaptureStream?video.mozCaptureStream():null);
-      if(srcStream)srcStream.getAudioTracks().forEach(t=>stream.addTrack(t));}catch(e){}
+      if(srcStream&&srcStream.getAudioTracks().length)srcStream.getAudioTracks().forEach(t=>stream.addTrack(t));
+      else{ /* Safari has no video.captureStream: capture sound via WebAudio so compressed video is not silent */
+        const AC=window.AudioContext||window.webkitAudioContext;
+        if(AC){audioCtx=new AC();const dest=audioCtx.createMediaStreamDestination();const srcNode=audioCtx.createMediaElementSource(video);srcNode.connect(dest);dest.stream.getAudioTracks().forEach(t=>stream.addTrack(t));video.muted=false;video.volume=1;if(audioCtx.resume)audioCtx.resume().catch(()=>{})}
+      }}catch(e){}
     const mime=pickRecorderMime();if(!mime)throw new Error("unsupported");
-    rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:bitrate,audioBitsPerSecond:48000});
+    try{rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:bitrate,audioBitsPerSecond:48000})}
+    catch(e){try{rec=new MediaRecorder(stream,{mimeType:mime})}catch(e2){rec=new MediaRecorder(stream)}}
     const chunks=[];let recError=null;rec.onerror=e=>{recError=new Error("recorder failed: "+((e&&e.error&&e.error.message)||"unknown"))};rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
     const stopped=new Promise(res=>{rec.onstop=res});
     let raf=0;
@@ -1030,13 +1036,13 @@ async function compressVideoOnce(file,maxDim,bitrate,onProgress){
     if(onProgress)onProgress(100);
     const blob=new Blob(chunks,{type:mime.split(";")[0]});if(!blob.size)throw new Error("recorder produced an empty video");
     return {blob,mime:mime.split(";")[0],duration};
-  }finally{try{if(rec&&rec.state!=="inactive")rec.stop()}catch(e){}try{video.pause();video.remove()}catch(e){}URL.revokeObjectURL(url)}
+  }finally{try{if(rec&&rec.state!=="inactive")rec.stop()}catch(e){}try{video.pause();video.remove()}catch(e){}try{if(typeof audioCtx!=="undefined"&&audioCtx)audioCtx.close()}catch(e){}URL.revokeObjectURL(url)}
 }
 
 async function videoHasPicture(blobOrFile){
   const u=URL.createObjectURL(blobOrFile);
   try{return await new Promise(res=>{
-    const v=document.createElement("video");v.muted=true;v.playsInline=true;v.preload="auto";v.src=u;
+    const v=document.createElement("video");v.muted=true;v.playsInline=true;v.setAttribute("playsinline","");v.setAttribute("webkit-playsinline","");v.preload="auto";v.src=u;
     let done=false;const fin=ok=>{if(!done){done=true;try{v.pause()}catch(e){}res(ok)}};
     v.onerror=()=>fin(false);
     v.onloadeddata=async()=>{try{await v.play()}catch(e){}
@@ -1079,7 +1085,7 @@ async function prepareVideo(file){
 }
 async function captureVideoPoster(src){
   return await new Promise(res=>{
-    const v=document.createElement("video");v.muted=true;v.playsInline=true;v.preload="auto";
+    const v=document.createElement("video");v.muted=true;v.playsInline=true;v.setAttribute("playsinline","");v.setAttribute("webkit-playsinline","");v.preload="auto";
     if(/^https?:/.test(src)||src.startsWith("/api/"))v.crossOrigin="anonymous";
     if(src.startsWith("/api/"))src=API_BASE+src;
     let done=false;const fin=val=>{if(!done){done=true;try{v.pause();v.removeAttribute("src");v.load()}catch(e){}res(val)}};
@@ -1118,8 +1124,8 @@ $("imageFile").onchange=async e=>{
     try{
       const _ext=(file.name.split(".").pop()||"").toLowerCase();
       let item=null;
-      if(file.type.startsWith("image/")||(!file.type&&["jpg","jpeg","png","webp","gif"].includes(_ext))){item={type:"image",src:await compressImageFile(file)}}
-      else if(file.type.startsWith("video/")||["mp4","mov","webm","mkv","3gp","m4v"].includes(_ext)){
+      if(file.type.startsWith("image/")||(!file.type&&["jpg","jpeg","png","webp","gif","heic","heif"].includes(_ext))){item={type:"image",src:await compressImageFile(file)}}
+      else if(file.type.startsWith("video/")||["mp4","mov","webm","mkv","3gp","m4v","qt"].includes(_ext)){
         item={type:"video",src:await prepareVideo(file)};
       } else toast("Only photos and videos are allowed.");
       if(item&&mediaItems===target){
@@ -1139,7 +1145,7 @@ function saveCurrentDraft(){const d=collectDraft();const all=loadDrafts().filter
 function renderDrafts(){
   const drafts=loadDrafts();$("draftsCard").classList.toggle("hidden",!drafts.length);
   $("draftList").innerHTML=drafts.map(d=>{const img=(d.media||[]).find(m=>m.type==="image");const vid=(d.media||[]).find(m=>m.type==="video");
-    return '<div class="draft-row">'+(img?'<img loading="lazy" decoding="async" src="'+esc(imageSrc(img.src))+'" alt="'+esc(d.name||"Draft product")+'">':vid?'<video src="'+esc(vid.src)+'#t=0.5" muted playsinline preload="metadata"></video>':"")+'<div class="draft-main"><b>'+esc(d.name||"Untitled product")+'</b><div class="muted">'+esc(d.category||"No category")+' &bull; '+(d.media||[]).length+' photo/video &bull; Saved '+esc(new Date(d.savedAt).toLocaleString("en-IN"))+'</div></div><button type="button" class="btn btn-primary small" data-draft-resume="'+esc(d.id)+'">Continue</button><button type="button" class="btn btn-red small" data-draft-delete="'+esc(d.id)+'">Delete</button></div>'}).join("");
+    return '<div class="draft-row">'+(img?'<img loading="lazy" decoding="async" src="'+esc(imageSrc(img.src))+'" alt="'+esc(d.name||"Draft product")+'">':vid?'<video src="'+esc(vid.src)+'#t=0.5" muted playsinline webkit-playsinline preload="metadata"></video>':"")+'<div class="draft-main"><b>'+esc(d.name||"Untitled product")+'</b><div class="muted">'+esc(d.category||"No category")+' &bull; '+(d.media||[]).length+' photo/video &bull; Saved '+esc(new Date(d.savedAt).toLocaleString("en-IN"))+'</div></div><button type="button" class="btn btn-primary small" data-draft-resume="'+esc(d.id)+'">Continue</button><button type="button" class="btn btn-red small" data-draft-delete="'+esc(d.id)+'">Delete</button></div>'}).join("");
   $("draftList").querySelectorAll("[data-draft-resume]").forEach(b=>b.onclick=()=>resumeDraft(b.dataset.draftResume));
   $("draftList").querySelectorAll("[data-draft-delete]").forEach(b=>b.onclick=async()=>{if(!await askDelete("Delete this draft?","This saved draft will be deleted from this device. This cannot be undone.","Delete Draft"))return;storeDrafts(loadDrafts().filter(x=>x.id!==b.dataset.draftDelete));if(currentDraftId===b.dataset.draftDelete)currentDraftId=null;renderDrafts();toast("Draft deleted.")});
 }
