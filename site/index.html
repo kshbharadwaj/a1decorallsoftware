@@ -504,7 +504,7 @@ html{overflow-x:clip}body{overflow-x:clip}
   <aside class="hero-panel"><h3>Simple ordering</h3><ul><li>Choose a category folder</li><li>Add products to your cart</li><li>Send the order directly on WhatsApp</li><li>Store confirms availability and pickup or delivery</li></ul></aside>
 </div></section>
 
-<section class="trust-strip"><div><b id="trustProducts">153+</b><span>Live products</span></div><div><b id="trustCats">23</b><span>Category folders</span></div><div><b>WhatsApp</b><span>Direct ordering</span></div><div><b>2 Stores</b><span>In Khatima</span></div></section><div class="section-switch-wrap"><div class="section-switch" role="group" aria-label="Choose section">
+<section class="trust-strip"><div><b id="trustProducts">153+</b><span>Products &amp; Decoration</span></div><div><b id="trustCats">23</b><span>Category folders</span></div><div><b>WhatsApp</b><span>Direct ordering</span></div><div><b>2 Stores</b><span>In Khatima</span></div></section><div class="section-switch-wrap"><div class="section-switch" role="group" aria-label="Choose section">
 <button type="button" id="sectionProductBtn" class="active" aria-pressed="true" onclick="switchSection('product')">Products<small>Bags, stationery &amp; more</small></button>
 <button type="button" id="sectionDecorationBtn" aria-pressed="false" onclick="switchSection('decoration')">Decoration<small>Decor items &amp; setups</small></button>
 </div></div><main>
@@ -661,10 +661,24 @@ function switchSection(section){
   loadCategories();loadProducts();
 }
 let catSeq=0,prodSeq=0,lastProdSig="";
+/* Hero count = Products + Decoration total, auto-updated from live data.
+   productTotal is the already-loaded Products sum; Decoration is fetched
+   once (light categories call) and added. Falls back to Products only. */
+let trustTotalDone=false;
+async function updateTrustTotal(productTotal){
+  const tp=$("trustProducts");if(!tp||!(productTotal>0))return;
+  tp.textContent=productTotal+"+";
+  if(trustTotalDone)return;trustTotalDone=true;
+  try{
+    const d=await api("/api/categories?section=decoration");
+    const deco=(d.categories||[]).reduce((s,c)=>s+Number(c.product_count||0),0);
+    if(deco>0)tp.textContent=(productTotal+deco)+"+";
+  }catch(e){trustTotalDone=false}
+}
 async function loadCategories(){const seq=++catSeq,section=activeSection;try{const d=await api("/api/categories?section="+section);if(seq!==catSeq||section!==activeSection)return;categories=(d.categories||[]).filter(c=>Number(c.product_count)>0)}catch(e){if(seq!==catSeq)return;categories=[]}renderFolders()}
 function renderFolders(){
   const total=categories.reduce((s,c)=>s+Number(c.product_count||0),0);
-  if(activeSection==="product"&&total>0){const tp=$("trustProducts"),tc=$("trustCats");if(tp)tp.textContent=total+"+";if(tc)tc.textContent=categories.length}
+  if(activeSection==="product"&&total>0){const tc=$("trustCats");if(tc)tc.textContent=categories.length;updateTrustTotal(total)}
   const foldersSection=$("folders");if(foldersSection)foldersSection.style.display=(activeSection==="decoration"&&!categories.length)?"none":"";
   const folders=[{name:"All",product_count:total,image_data:(categories.find(c=>c.image_data)||{}).image_data},...categories];
   if(!categories.length){$("folderGrid").innerHTML='<div class="section-empty"><h3>'+(activeSection==="decoration"?"Decoration collection coming soon":"No categories yet")+'</h3><p>'+(activeSection==="decoration"?"Our decoration items will appear here very soon. For balloon setups, birthday decor, wedding decoration and custom themes, message us on WhatsApp and we will help you right away.":"Please check back soon or contact the store on WhatsApp.")+'</p><button class="btn btn-wa" onclick="whatsappEnquiry(\'Hello A1 Gifts & Decor, I would like information about decoration items and setups.\')">Ask on WhatsApp</button></div>';return}
@@ -1209,7 +1223,7 @@ loadCategories();loadProducts();loadUser();renderCart();
     "Simple ordering":"आसान ऑर्डर","Choose a category folder":"कैटेगरी फोल्डर चुनें",
     "Add products to your cart":"प्रोडक्ट कार्ट में डालें","Send the order directly on WhatsApp":"ऑर्डर सीधे WhatsApp पर भेजें",
     "Store confirms availability and pickup or delivery":"दुकान उपलब्धता और पिकअप या डिलीवरी की पुष्टि करेगी",
-    "Live products":"लाइव प्रोडक्ट","Category folders":"कैटेगरी फोल्डर","Direct ordering":"सीधा ऑर्डर","In Khatima":"खटीमा में",
+    "Products & Decoration":"प्रोडक्ट और डेकोरेशन","Category folders":"कैटेगरी फोल्डर","Direct ordering":"सीधा ऑर्डर","In Khatima":"खटीमा में",
     "Products":"प्रोडक्ट्स","Bags, stationery & more":"बैग, स्टेशनरी और बहुत कुछ","Decoration":"डेकोरेशन",
     "Decor items & setups":"डेकोर आइटम और सेटअप","Tap a category to see its products.":"प्रोडक्ट देखने के लिए कैटेगरी पर टैप करें।",
     "All Products":"सभी प्रोडक्ट्स","All Decoration":"सभी डेकोरेशन","All Decoration Items":"सभी डेकोरेशन आइटम",
@@ -1724,6 +1738,30 @@ img{image-orientation:from-image}
 .video-error{white-space:normal;max-width:calc(100% - 24px);text-align:center;line-height:1.4}
 .drawer,.modal{overscroll-behavior:contain}
 .backdrop{touch-action:none}
+</style>
+<style id="mobile-lag-fix-2026-12-22">
+/* Mobile lag fix 2026-12-22: animations kept (rise/pop/shine/float all stay),
+   but the per-frame GPU costs go: no backdrop blur on sticky/fixed bars,
+   light shadows on the many cards, no shadow/filter transitions, and
+   infinite animations pause only while the finger is actually scrolling. */
+@media (max-width:860px),(hover:none){
+  header,nav,.mobile-nav,.mobilebar,.topbar,.sidebar,.backdrop,.hero-panel,.chip,.wish-btn,.media-badge-card{
+    -webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+  nav{background:transparent!important}
+  .mobilebar{background:#fff5fa!important;box-shadow:0 -4px 14px rgba(80,20,50,.10)!important}
+  header{box-shadow:0 2px 10px rgba(83,24,60,.06)!important}
+  .logo-img{filter:none!important}
+  .card,.folder{box-shadow:0 2px 8px rgba(83,24,60,.07)!important;will-change:auto!important}
+  .trust-strip div{box-shadow:0 6px 16px rgba(83,24,60,.10)!important}
+  .wish-btn{box-shadow:0 3px 8px rgba(80,20,50,.14)!important;background:#fff!important}
+  .card,.folder,.btn,.smallbtn,.iconbtn,.chip{transition:transform .18s ease,opacity .18s ease!important}
+  .pimg img,.folder-thumb img{transition:none!important;will-change:auto!important}
+  /* Pause only the endless loops while scrolling; they resume on stop. */
+  html.a1-scrolling .hero:before,html.a1-scrolling .hero:after,
+  html.a1-scrolling .btn-gold:after,html.a1-scrolling .btn-maroon:after,
+  html.a1-scrolling .cartcount,html.a1-scrolling .utility{
+    animation-play-state:paused!important}
+}
 </style>
 </body>
 </html>
