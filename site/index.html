@@ -3,24 +3,25 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>A1 Gifts &amp; Decor, Khatima | Gift, Decor &amp; Stationery Shop</title>
+<title>A1 Gifts &amp; Decor (A-One Decoration), Khatima | Gift &amp; Decor Shop</title>
 <meta name="description" content="A1 Gifts &amp; Decor, Khatima — gifts, decoration, stationery, toys and school items at simple prices. Browse products and order on WhatsApp: +91 63961 23180.">
+<meta name="keywords" content="A1 Gifts and Decor Khatima, A-One Decoration Khatima, gift shop Khatima, decoration shop Khatima, stationery shop Khatima">
 <meta name="robots" content="index,follow">
 <meta name="theme-color" content="#e0218a">
 <link rel="canonical" href="https://aonegiftsanddecor.pages.dev/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="A1 Gifts &amp; Decor">
-<meta property="og:title" content="A1 Gifts &amp; Decor, Khatima | Gift, Decor &amp; Stationery Shop">
+<meta property="og:title" content="A1 Gifts &amp; Decor (A-One Decoration), Khatima | Gift &amp; Decor Shop">
 <meta property="og:description" content="A1 Gifts &amp; Decor, Khatima — gifts, decoration, stationery, toys and school items at simple prices. Browse products and order on WhatsApp: +91 63961 23180.">
 <meta property="og:url" content="https://aonegiftsanddecor.pages.dev/">
 <meta property="og:image" content="https://aonegiftsanddecor.pages.dev/products/bags/sb-258-10bb-p138.webp">
 <meta property="og:image:alt" content="A1 Gifts &amp; Decor, Khatima — product photo">
 <meta property="og:locale" content="en_IN">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="A1 Gifts &amp; Decor, Khatima | Gift, Decor &amp; Stationery Shop">
+<meta name="twitter:title" content="A1 Gifts &amp; Decor (A-One Decoration), Khatima | Gift &amp; Decor Shop">
 <meta name="twitter:description" content="A1 Gifts &amp; Decor, Khatima — gifts, decoration, stationery, toys and school items at simple prices. Browse products and order on WhatsApp: +91 63961 23180.">
 <meta name="twitter:image" content="https://aonegiftsanddecor.pages.dev/products/bags/sb-258-10bb-p138.webp">
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Store", "name": "A1 Gifts & Decor", "description": "Gift, decoration, stationery and toys shop in Khatima, Uttarakhand. Browse products online and order on WhatsApp.", "url": "https://aonegiftsanddecor.pages.dev/", "telephone": "+916396123180", "priceRange": "₹", "image": "https://aonegiftsanddecor.pages.dev/products/bags/sb-258-10bb-p138.webp", "address": {"@type": "PostalAddress", "streetAddress": "Degree College Road", "addressLocality": "Khatima", "addressRegion": "Uttarakhand", "addressCountry": "IN"}, "openingHoursSpecification": {"@type": "OpeningHoursSpecification", "opens": "10:00", "closes": "17:00"}, "sameAs": ["https://www.instagram.com/a_one_decoration_khatima"]}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Store", "name": "A1 Gifts & Decor", "alternateName": ["A-One Gifts & Decor", "A One Decoration Khatima", "A1 Decoration Khatima"], "description": "Gift, decoration, stationery and toys shop in Khatima, Uttarakhand. Browse products online and order on WhatsApp.", "url": "https://aonegiftsanddecor.pages.dev/", "telephone": "+916396123180", "priceRange": "₹", "currenciesAccepted": "INR", "paymentAccepted": "Cash, UPI", "areaServed": "Khatima, Udham Singh Nagar, Uttarakhand", "image": "https://aonegiftsanddecor.pages.dev/products/bags/sb-258-10bb-p138.webp", "address": {"@type": "PostalAddress", "streetAddress": "Degree College Road", "addressLocality": "Khatima", "addressRegion": "Uttarakhand", "addressCountry": "IN"}, "openingHoursSpecification": {"@type": "OpeningHoursSpecification", "opens": "10:00", "closes": "17:00"}, "sameAs": ["https://www.instagram.com/a_one_decoration_khatima"]}</script>
 <link rel="icon" href="/favicon.svg">
 <link rel="preconnect" href="https://a1-decoration-store.bharadwajrudraksh22-f35.workers.dev" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -568,10 +569,10 @@ function toast(message){const t=$("toast");t.textContent=message;t.classList.add
 async function api(path,opts={}){const headers={"content-type":"application/json",...(opts.headers||{})};if(token)headers.authorization="Bearer "+token;let signal=opts.signal,timer=null;if(!signal&&"AbortController" in window){const c=new AbortController();signal=c.signal;timer=setTimeout(()=>c.abort(),20000)}let r;try{r=await fetch(API_BASE+path,{...opts,headers,signal})}catch(e){if(timer)clearTimeout(timer);throw new Error(e&&e.name==="AbortError"?"The connection is slow. Please try again.":"Network error. Please check your internet and try again.")}if(timer)clearTimeout(timer);const data=await r.json().catch(()=>({ok:false,error:"Server error"}));if(!r.ok){const err=new Error(data.error||"Something went wrong");err.code=data.code||"";err.status=r.status;throw err}return data}
 function orderId(p){if(p.sku)return p.sku;const m=String(p.description||"").match(/Order ID:\s*([^.\n]+)/i);return m?m[1].trim():"A1-"+p.id}
 function cleanDescription(p){return String(p.description||"").replace(/^Order ID:\s*[^.]+\.\s*/i,"")}
-function imageSrc(p){const src=String((p&&p.image_data)||"").trim();if(!src)return "";if(src.startsWith("/api/"))return API_BASE+src;if(src.startsWith("/"))return "https://aonegiftsanddecor.pages.dev"+src;if(src.startsWith("products/"))return "https://aonegiftsanddecor.pages.dev/"+src;return src}
+function imageSrc(p){const src=String((p&&p.image_data)||"").trim();if(!src)return "";if(src.startsWith("chunk:"))return p&&p.id?API_BASE+"/api/products/"+p.id+"/media/0":"";if(src.startsWith("/api/"))return API_BASE+src;if(src.startsWith("/"))return "https://aonegiftsanddecor.pages.dev"+src;if(src.startsWith("products/"))return "https://aonegiftsanddecor.pages.dev/"+src;return src}
 function mediaOf(p){if(p&&Array.isArray(p.media)&&p.media.length)return p.media;return p&&p.image_data?[{type:"image",src:p.image_data}]:[]}
 function mediaSrc(m){const src=String((m&&m.src)||"");if(!src)return "";if(src.startsWith("/api/"))return API_BASE+src;if(src.startsWith("/"))return "https://aonegiftsanddecor.pages.dev"+src;return src}
-function firstImageSrc(p){const m=mediaOf(p).find(x=>x.type==="image"&&x.src);if(m)return mediaSrc(m);return imageSrc(p)}
+function firstImageSrc(p){const m=mediaOf(p).find(x=>x.type==="image"&&x.src);const main=imageSrc(p);if(m){const ms=mediaSrc(m);if((ms.startsWith("data:")||ms.startsWith("chunk:"))&&main&&!main.startsWith("data:")&&!main.startsWith("chunk:"))return main;return ms}return main}
 function posterSrc(p){return firstImageSrc(p)||""}
 /* Admin-uploaded photos can be huge data: URLs. Never put those in a
    WhatsApp link or in localStorage (cart): use the media stream URL. */
@@ -646,11 +647,11 @@ function attachVideoLoading(video){
   });
   if(video.readyState>=3)hide();else show();
 }
-function imgHtml(p,eager){const src=firstImageSrc(p);const badge=(p.media_count>1?'<span class="media-badge-card">'+(p.has_video?"▶ ":"")+p.media_count+' photos/videos</span>':"");return (src?'<img loading="'+(eager?"eager":"lazy")+'"'+(eager?' fetchpriority="high"':"")+' decoding="async" width="400" height="400" src="'+esc(src)+'" alt="'+esc(p.name)+'">':'<div class="fallback">A1</div>')+badge}
+function imgHtml(p,eager){const src=firstImageSrc(p);const badge=(p.media_count>1?'<span class="media-badge-card">'+(p.has_video?"▶ ":"")+p.media_count+' photos/videos</span>':"");return (src?'<img loading="'+(eager?"eager":"lazy")+'"'+' decoding="async" width="400" height="400" src="'+esc(src)+'" alt="'+esc(p.name)+'">':'<div class="fallback">A1</div>')+badge}
 function priceHtml(p){if(!p.price||Number(p.price)<=0)return'<div class="price"></div>';const off=p.mrp>p.price?Math.round((1-p.price/p.mrp)*100):0;return '<div class="price"><b>'+money(p.price)+'</b>'+(off?'<s>'+money(p.mrp)+'</s><span class="off">'+off+'% off</span>':"")+"</div>"}
 function switchSection(section){
   if(section===activeSection)return;
-  activeSection=section;activeCategory="All";visibleCount=24;searchText="";allProducts=[];products=[];$("searchInput").value="";
+  activeSection=section;activeCategory="All";visibleCount=24;searchText="";allProducts=[];products=[];lastProdSig="";$("searchInput").value="";
   $("sectionProductBtn").classList.toggle("active",section==="product");
   $("sectionDecorationBtn").classList.toggle("active",section==="decoration");
   $("sectionProductBtn").setAttribute("aria-pressed",section==="product"?"true":"false");
@@ -670,9 +671,9 @@ function renderFolders(){
   $("folderGrid").innerHTML=folders.map((c,i)=>'<button class="folder '+(c.name===activeCategory?"active":"")+'" aria-pressed="'+(c.name===activeCategory?"true":"false")+'" style="--delay:'+Math.min(i*45,450)+'ms" data-folder="'+esc(c.name)+'">'+(c.image_data?'<span class="folder-thumb"><img loading="lazy" decoding="async" width="260" height="172" src="'+esc(imageSrc(c))+'" alt=""></span>':'<span class="folder-icon">A1</span>')+'<b>'+esc(c.name==="All"?(activeSection==="decoration"?"All Decoration":"All Products"):c.name)+'</b><span>'+Number(c.product_count||0)+' item'+(Number(c.product_count)===1?"":"s")+'</span></button>').join("");
   document.querySelectorAll("[data-folder]").forEach(b=>b.onclick=()=>{activeCategory=b.dataset.folder;visibleCount=24;document.querySelectorAll("[data-folder]").forEach(x=>{const on=x.dataset.folder===activeCategory;x.classList.toggle("active",on);x.setAttribute("aria-pressed",on?"true":"false")});applyFilters();document.getElementById("shop").scrollIntoView({behavior:window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"})});
 }
-function buildIndex(){searchIndex=new Map(allProducts.map(p=>[p.id,(p.name+" "+p.category+" "+orderId(p)+" "+(p.description||"")).toLowerCase().replace(/[^a-z0-9]+/g," ")]))}
+function buildIndex(){searchIndex=new Map(allProducts.map(p=>[p.id,((p.name||"")+" "+(p.category||"")+" "+orderId(p)+" "+(p.description||"")).toLowerCase().replace(/[^a-z0-9\u0900-\u097F]+/g," ")]))}
 function applyFilters(){
-  const tokens=searchText.toLowerCase().replace(/[^a-z0-9]+/g," ").trim().split(" ").filter(Boolean);
+  const tokens=searchText.toLowerCase().replace(/[^a-z0-9\u0900-\u097F]+/g," ").trim().split(" ").filter(Boolean);
   products=allProducts.filter(p=>{
     if(tokens.length)return tokens.every(tok=>(searchIndex.get(p.id)||"").includes(tok));
     return activeCategory==="All"||p.category===activeCategory;
@@ -688,21 +689,22 @@ function reconcileCart(){
     const img=storedImageSrc(p);if(img)x.image_data=img;});
   if(changed)saveCart();
 }
+function prodSig(items){return items.length+":"+items.map(p=>[p.id,p.price,p.mrp,p.stock,p.name,p.category,p.updated_at||"",p.media_count||0,String(p.image_data||"").length,String(p.image_data||"").slice(-24)].join("|")).join(";")}
 async function loadProducts(){
   const seq=++prodSeq,section=activeSection,cacheKey="a1_products_"+section;
-  try{const c=JSON.parse(sessionStorage.getItem(cacheKey)||"null");if(c&&Date.now()-c.t<300000&&c.items&&c.items.length){allProducts=c.items;lastProdSig=JSON.stringify(c.items);buildIndex();applyFilters();routeFromHash();}}catch(e){}
+  try{const c=JSON.parse(sessionStorage.getItem(cacheKey)||"null");if(c&&Date.now()-c.t<300000&&c.items&&c.items.length){allProducts=c.items;lastProdSig=prodSig(c.items);buildIndex();applyFilters();routeFromHash();}}catch(e){}
   if(!allProducts.length)$("grid").innerHTML='<div class="loading">Loading live products...</div>';
   try{
     const d=await api("/api/products?section="+section);
     if(seq!==prodSeq||section!==activeSection)return;
-    const items=d.products||[],sig=JSON.stringify(items);
-    try{sessionStorage.setItem(cacheKey,JSON.stringify({t:Date.now(),items}))}catch(e){}
+    const items=d.products||[],sig=prodSig(items);
+    try{const cacheItems=items.map(p=>{const main=String(p.image_data||"");return (p.media&&main&&!main.startsWith("data:")&&!main.startsWith("chunk:"))?{...p,media:p.media.map(m=>(m.src&&(String(m.src).startsWith("data:")||String(m.src).startsWith("chunk:")))?{...m,src:""}:m)}:p});sessionStorage.setItem(cacheKey,JSON.stringify({t:Date.now(),items:cacheItems}))}catch(e){}
     if(sig===lastProdSig&&allProducts.length){reconcileCart();routeFromHash();return}
     lastProdSig=sig;allProducts=items;buildIndex();reconcileCart();
     applyFilters();routeFromHash();
   }catch(e){if(seq!==prodSeq)return;if(!allProducts.length){$("grid").innerHTML='<div class="empty">We could not load the products. Please refresh the page.<br><br><button class="btn btn-maroon" onclick="loadProducts()">Try Again</button></div>';$("resultText").textContent="Unable to load products"}}
 }
-function sortedProducts(){const arr=[...products];if(sortMode==="new")arr.sort((a,b)=>(Date.parse(b.created_at||0)||0)-(Date.parse(a.created_at||0)||0)||b.id-a.id);else if(sortMode==="name")arr.sort((a,b)=>a.name.localeCompare(b.name));else if(sortMode==="category")arr.sort((a,b)=>a.category.localeCompare(b.category)||a.name.localeCompare(b.name));else if(sortMode==="price-low"||sortMode==="price-high"){const dir=sortMode==="price-low"?1:-1;arr.sort((a,b)=>{const pa=Number(a.price)>0?Number(a.price):null,pb=Number(b.price)>0?Number(b.price):null;if(pa===null&&pb===null)return a.name.localeCompare(b.name);if(pa===null)return 1;if(pb===null)return -1;return (pa-pb)*dir||a.name.localeCompare(b.name)})}return arr}
+function sortedProducts(){const arr=[...products];if(sortMode==="new")arr.sort((a,b)=>(Date.parse(b.created_at||0)||0)-(Date.parse(a.created_at||0)||0)||b.id-a.id);else if(sortMode==="name")arr.sort((a,b)=>String(a.name||"").localeCompare(String(b.name||"")));else if(sortMode==="category")arr.sort((a,b)=>String(a.category||"").localeCompare(String(b.category||""))||String(a.name||"").localeCompare(String(b.name||"")));else if(sortMode==="price-low"||sortMode==="price-high"){const dir=sortMode==="price-low"?1:-1;arr.sort((a,b)=>{const pa=Number(a.price)>0?Number(a.price):null,pb=Number(b.price)>0?Number(b.price):null;if(pa===null&&pb===null)return String(a.name||"").localeCompare(String(b.name||""));if(pa===null)return 1;if(pb===null)return -1;return (pa-pb)*dir||String(a.name||"").localeCompare(String(b.name||""))})}return arr}
 function renderProducts(){
   const arr=sortedProducts();
   $("productsTitle").textContent=searchText?("Results for \""+searchText+"\""):(activeCategory==="All"?(activeSection==="decoration"?"All Decoration Items":"All Products"):activeCategory);
@@ -798,7 +800,7 @@ function openOrderShare(items){
   const photos=items.filter(x=>firstImageSrc(x)).slice(0,10);
   const pricedItems=items.filter(x=>x.price&&Number(x.price)>0);const total=pricedItems.length?pricedItems.reduce((sum,x)=>sum+x.price*x.qty,0):0;
   $("orderShareBody").innerHTML=
-    (photos.length?'<div class="order-share-photos">'+photos.map(x=>'<img src="'+esc(firstImageSrc(x))+'" alt="'+esc(x.name)+'">').join("")+"</div>":"")+
+    (photos.length?'<div class="order-share-photos">'+photos.map(x=>'<img loading="lazy" decoding="async" width="92" height="92" src="'+esc(firstImageSrc(x))+'" alt="'+esc(x.name)+'">').join("")+"</div>":"")+
     '<div class="order-share-list">'+items.map(x=>'<div class="order-share-item"><span><b>'+esc(x.name)+'</b><br>Order ID: '+esc(orderId(x))+' &bull; Qty '+x.qty+'</span>'+(x.price>0?"<b>"+money(x.price*x.qty)+"</b>":"")+"</div>").join("")+
     (total?'<div class="order-share-item"><span><b>'+(pricedItems.length===items.length?"Total":"Total (priced items)")+'</b></span><b>'+money(total)+"</b></div>":"")+"</div>"+
     '<div class="checkout-fields">'+
@@ -847,14 +849,14 @@ function openOrderShare(items){
     if(note)note.textContent="The order message includes direct photo links for the store.";
   });
 }
-function syncScrollLock(){const anyOpen=document.querySelector(".drawer.open,.modal.open")||$("productPage").classList.contains("open");document.body.style.overflow=anyOpen?"hidden":""}
+function syncScrollLock(){const anyOpen=document.querySelector(".drawer.open,.modal.open")||$("productPage").classList.contains("open");document.body.style.overflow=anyOpen?"hidden":"";document.documentElement.style.overflow=anyOpen?"hidden":""}
 function closeOrderShare(){
   if(orderShareState&&orderShareState.code)syncOrderDetails(orderShareState.code,checkoutDetails());
   $("orderShareModal").classList.remove("open");orderShareState=null;syncScrollLock()
 }
 function requireSignInForWhatsApp(pending,message){pendingWhatsAppOrder=pending;closeProduct();closeCart();openAuth("mobile",message)}
 function whatsappEnquiry(message){if(!user){requireSignInForWhatsApp({type:"enquiry",message:message},"Please sign in to continue on WhatsApp.");return}window.open("https://wa.me/"+WA+"?text="+encodeURIComponent(message),"_blank","noopener")}
-function checkoutWhatsApp(){if(!cart.length)return;if(!user){requireSignInForWhatsApp({type:"cart"},"Please sign in to place your WhatsApp order.");return}openOrderShare(cart.map(x=>({...x})))}
+function checkoutWhatsApp(){if(!cart.length)return;const soldOut=cart.filter(x=>x.stock===0);if(soldOut.length){cart=cart.filter(x=>x.stock!==0);saveCart();toast(soldOut.length+" sold-out item"+(soldOut.length===1?" was":"s were")+" removed from your cart.");if(!cart.length)return}if(!user){requireSignInForWhatsApp({type:"cart"},"Please sign in to place your WhatsApp order.");return}openOrderShare(cart.map(x=>({...x})))}
 function orderNow(id){const p=findProduct(id);if(!p||p.stock<=0)return;if(!user){requireSignInForWhatsApp({type:"product",id:id},"Please sign in to order <b>"+esc(p.name)+"</b> on WhatsApp.");return}openOrderShare([{...p,qty:1}])}
 let galleryMedia=[],galleryIndex=0,galleryProduct=null;
 function applyMediaRatio(main,w,h,src){
@@ -869,7 +871,7 @@ function renderGallery(autoplay){
   const m=galleryMedia[galleryIndex];
   main.innerHTML=m.type==="video"
     ?'<video src="'+esc(mediaSrc(m))+'"'+(posterSrc(galleryProduct)?' poster="'+esc(posterSrc(galleryProduct))+'"':"")+' controls playsinline webkit-playsinline preload="auto" style="width:100%;height:100%"></video><div class="video-loading"><div class="video-spinner" role="status" aria-label="Loading video"></div></div>'
-    :'<img src="'+esc(mediaSrc(m))+'" alt="'+esc(galleryProduct?galleryProduct.name:"Product photo")+'">';
+    :'<img decoding="async" fetchpriority="high" src="'+esc(mediaSrc(m))+'" alt="'+esc(galleryProduct?galleryProduct.name:"Product photo")+'">';
   const cached=mediaRatioCache.get(mediaSrc(m));if(cached)applyMediaRatio(main,cached,1,mediaSrc(m));else{main.style.removeProperty("--media-ar");main.style.removeProperty("--media-ar-num")}
   const vid=main.querySelector("video");
   if(vid){attachVideoLoading(vid);const fit=()=>applyMediaRatio(main,vid.videoWidth,vid.videoHeight,mediaSrc(m));if(vid.videoWidth)fit();vid.addEventListener("loadedmetadata",fit);vid.addEventListener("loadeddata",fit);
@@ -877,10 +879,11 @@ function renderGallery(autoplay){
     else{const seekFrame=()=>{try{if(vid.paused&&vid.duration&&isFinite(vid.duration)&&vid.currentTime<0.05)vid.currentTime=Math.min(0.5,vid.duration/2)}catch(e){}};vid.addEventListener("loadedmetadata",seekFrame);if(vid.readyState>=1)seekFrame()}}
   const img=main.querySelector("img");
   if(img){const fit=()=>applyMediaRatio(main,img.naturalWidth,img.naturalHeight,mediaSrc(m));if(img.complete&&img.naturalWidth)fit();else img.addEventListener("load",fit)}
+  if(galleryMedia.length>1)[galleryIndex-1,galleryIndex+1].forEach(i=>{const n=galleryMedia[(i+galleryMedia.length)%galleryMedia.length];if(n&&n.type==="image"&&n.src){const pre=new Image();pre.decoding="async";pre.src=mediaSrc(n)}});
   const count=document.getElementById("galleryCount");if(count)count.textContent=(galleryIndex+1)+" / "+galleryMedia.length;
   document.querySelectorAll("[data-gallery-thumb]").forEach((b,i)=>{b.classList.toggle("active",i===galleryIndex);if(i===galleryIndex&&b.parentElement){const rail=b.parentElement,target=b.offsetLeft-(rail.clientWidth-b.offsetWidth)/2;if(Math.abs(rail.scrollLeft-target)>4)rail.scrollTo({left:Math.max(0,target),behavior:"smooth"})}});hydrateVideoThumbs(document);
   let startX=null,startY=null;
-  main.ontouchstart=e=>{startX=e.touches[0].clientX;startY=e.touches[0].clientY};
+  main.ontouchstart=e=>{if(e.target&&e.target.tagName==="VIDEO"){startX=null;return}startX=e.touches[0].clientX;startY=e.touches[0].clientY};
   main.ontouchend=e=>{if(startX===null)return;const dx=e.changedTouches[0].clientX-startX,dy=e.changedTouches[0].clientY-startY;if(Math.abs(dx)>45&&Math.abs(dx)>Math.abs(dy)*1.5)galleryMove(dx<0?1:-1);startX=null;startY=null};
 }
 function galleryGo(i,autoplay){galleryIndex=Math.max(0,Math.min(i,galleryMedia.length-1));renderGallery(!!autoplay)}
@@ -955,13 +958,13 @@ function addToCart(id){
   if(!user){pendingCartProductId=id;pendingCartQty=1;closeProduct();openAuth("mobile","Please sign in to add <b>"+esc(p.name)+"</b> to your cart.");return}
   if(addToCartInternal(id))toast(p.name+" has been added to your cart.");
 }
-function changeQty(id,delta){const item=cart.find(x=>x.id===id);if(!item)return;item.qty+=delta;if(item.qty<=0)cart=cart.filter(x=>x.id!==id);else if(item.qty>item.stock)item.qty=item.stock;saveCart()}
+function changeQty(id,delta){const item=cart.find(x=>x.id===id);if(!item)return;item.qty+=delta;if(item.qty<=0)cart=cart.filter(x=>x.id!==id);else if(item.stock>0&&item.qty>item.stock)item.qty=item.stock;saveCart()}
 function renderCart(){
   const count=cart.reduce((s,x)=>s+x.qty,0);$("cartCount").textContent=count;
   const cartBox=$("cartItems"),keepScroll=cartBox?cartBox.scrollTop:0;
   const focusKey=document.activeElement&&document.activeElement.dataset?document.activeElement.dataset.qtyKey:null;
   if(!cart.length){$("cartItems").innerHTML='<div class="empty">Your cart is empty.<br><br><button class="btn btn-maroon" onclick="closeCart()">Continue Shopping</button></div>';$("cartSummary").innerHTML="";return}
-  $("cartItems").innerHTML=cart.map(x=>'<div class="cart-item">'+(x.image_data?'<img loading="eager" decoding="async" src="'+esc(imageSrc(x))+'" alt="">':'<div class="cart-fallback">A1</div>')+'<div><b>'+esc(x.name)+'</b><div class="orderid">Order ID: '+esc(orderId(x))+' &bull; '+esc(x.category||"")+'</div>'+(x.price>0?'<div>'+money(x.price)+'</div>':"")+'<div class="qty"><button data-qty-key="'+x.id+'-minus" onclick="changeQty('+x.id+',-1)" aria-label="Decrease quantity">−</button><span>'+x.qty+'</span><button data-qty-key="'+x.id+'-plus" onclick="changeQty('+x.id+',1)" aria-label="Increase quantity">+</button></div></div>'+(x.price>0?'<b>'+money(x.price*x.qty)+'</b>':"<span></span>")+"</div>").join("");
+  $("cartItems").innerHTML=cart.map(x=>'<div class="cart-item">'+(x.image_data?'<img loading="eager" decoding="async" width="60" height="60" src="'+esc(imageSrc(x))+'" alt="">':'<div class="cart-fallback">A1</div>')+'<div><b>'+esc(x.name)+'</b><div class="orderid">Order ID: '+esc(orderId(x))+' &bull; '+esc(x.category||"")+'</div>'+(x.price>0?'<div>'+money(x.price)+'</div>':"")+'<div class="qty"><button data-qty-key="'+x.id+'-minus" onclick="changeQty('+x.id+',-1)" aria-label="Decrease quantity">−</button><span>'+x.qty+'</span><button data-qty-key="'+x.id+'-plus" onclick="changeQty('+x.id+',1)" aria-label="Increase quantity">+</button></div></div>'+(x.price>0?'<b>'+money(x.price*x.qty)+'</b>':"<span></span>")+"</div>").join("");
   const allPriced=cart.every(x=>x.price&&Number(x.price)>0);
   const total=allPriced?cart.reduce((s,x)=>s+x.price*x.qty,0):0;
   $("cartSummary").innerHTML=(allPriced?'<div style="display:flex;justify-content:space-between;font-size:19px;margin:12px 0 8px"><span>Total</span><b>'+money(total)+'</b></div>':"")+'<p class="sub" style="margin:0 0 12px">You will go directly to the A1 Gifts &amp; Decor WhatsApp chat. The message includes your order link with product photos, name, Order ID and quantity. You can add your delivery address and a message on the next screen. The store will confirm availability and delivery or pickup details.</p><button class="btn btn-wa" style="width:100%" onclick="checkoutWhatsApp()">Order on WhatsApp</button>';
@@ -1036,7 +1039,7 @@ function renderChangePassword(){
     catch(err){$("cpError").textContent=err.message;btn.disabled=false;btn.textContent="Update Password"}};
 }
 function closeAuth(){$("authModal").classList.remove("open");document.body.classList.remove("auth-open");syncScrollLock()}
-$("searchForm").onsubmit=e=>{e.preventDefault();searchText=$("searchInput").value.trim();applyFilters();document.getElementById("shop").scrollIntoView({behavior:"smooth"})};
+$("searchForm").onsubmit=e=>{e.preventDefault();searchText=$("searchInput").value.trim();applyFilters();document.getElementById("shop").scrollIntoView({behavior:window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"})};
 let searchTimer=null;
 $("searchInput").addEventListener("input",e=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>{searchText=e.target.value.trim();applyFilters()},150)});
 $("sortSelect").onchange=e=>{sortMode=e.target.value;visibleCount=24;renderProducts()};
@@ -1469,6 +1472,7 @@ main{padding-top:20px}
 "use strict";
 try{
   ["https://a1-decoration-store.bharadwajrudraksh22-f35.workers.dev","https://aonegiftsanddecor.pages.dev"].forEach(function(h){
+    if(document.querySelector('link[rel="preconnect"][href="'+h+'"]'))return;
     var l=document.createElement("link");l.rel="preconnect";l.href=h;l.crossOrigin="anonymous";document.head.appendChild(l);
   });
   var webpOk=null;
@@ -1529,12 +1533,12 @@ try{
     es.forEach(function(en){en.target.classList.toggle("a1-offscreen",!en.isIntersecting)});
   },{rootMargin:"120px"}):null;
   var scanned=new WeakSet(),animSeen=new WeakSet(),firstScan=true;
-  function scanImg(img,eager){
+  function scanImg(img,eager,high){
     if(!img.decoding)img.decoding="async";
     if(webpOk===false)swapToJpg(img);
     if(scanned.has(img))return;
     scanned.add(img);watchLoad(img);
-    if(eager&&img.loading==="lazy"){img.loading="eager";try{img.fetchPriority="high"}catch(e){}}
+    if(eager&&img.loading==="lazy"){img.loading="eager";if(high)try{img.fetchPriority="high"}catch(e){}}
     else if(nearIO&&img.loading==="lazy"&&!img.complete)nearIO.observe(img);
     else if(img.complete&&img.naturalWidth===0&&(img.getAttribute("src")||"")&&img.dataset.a1Retry){
       if(!swapToJpg(img))retry(img);
@@ -1542,7 +1546,7 @@ try{
   }
   function scan(root){
     var imgs=(root&&root.querySelectorAll)?root.querySelectorAll("img"):document.querySelectorAll("img");
-    for(var i=0;i<imgs.length;i++)scanImg(imgs[i],firstScan&&i<6);
+    for(var i=0;i<imgs.length;i++)scanImg(imgs[i],firstScan&&i<6,firstScan&&i<2);
     if(root&&root.tagName==="IMG")scanImg(root,false);
     firstScan=false;
     if(animIO){
@@ -1553,7 +1557,14 @@ try{
   }
   var pendingRoots=[],queued=false;
   function queueScan(muts){
-    if(muts)muts.forEach(function(mu){mu.addedNodes&&mu.addedNodes.forEach(function(n){if(n.nodeType===1)pendingRoots.push(n)})});
+    if(muts)muts.forEach(function(mu){
+      mu.addedNodes&&mu.addedNodes.forEach(function(n){if(n.nodeType===1)pendingRoots.push(n)});
+      mu.removedNodes&&mu.removedNodes.forEach(function(n){
+        if(n.nodeType!==1)return;
+        if(nearIO){if(n.tagName==="IMG")nearIO.unobserve(n);if(n.querySelectorAll)n.querySelectorAll("img").forEach(function(im){nearIO.unobserve(im)})}
+        if(animIO){if(n.classList&&(n.classList.contains("card")||n.classList.contains("folder")||n.classList.contains("product")))animIO.unobserve(n);if(n.querySelectorAll)n.querySelectorAll(".card,.folder,.product").forEach(function(el){animIO.unobserve(el)})}
+      });
+    });
     if(queued)return;queued=true;
     (window.requestAnimationFrame||setTimeout)(function(){
       queued=false;var roots=pendingRoots;pendingRoots=[];
@@ -1707,6 +1718,12 @@ header{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
 @media(prefers-reduced-motion:reduce){
   .order-share-actions{transition:none}
 }
+/* Sweep 2026-12-21 late: iPhone photo orientation, video-error pill must
+   wrap on 320px instead of clipping, backdrop scroll containment. */
+img{image-orientation:from-image}
+.video-error{white-space:normal;max-width:calc(100% - 24px);text-align:center;line-height:1.4}
+.drawer,.modal{overscroll-behavior:contain}
+.backdrop{touch-action:none}
 </style>
 </body>
 </html>
