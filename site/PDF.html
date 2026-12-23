@@ -902,22 +902,30 @@ $("stepPrice").addEventListener("click",function(){
 $("stepPdf").addEventListener("click",function(){ $("downloadBtn").click(); });
 function catalogueTitle(){ return activeType==="products" ? "Products Catalogue" : "Decoration Catalogue"; }
 function pdfFilename(){ return activeType==="products" ? "A1-Products-Catalogue.pdf" : "A1-Decoration-Catalogue.pdf"; }
-function framePhoto(dataUrl,targetRatio){
+function framePhoto(dataUrl,targetRatio,cornerColor){
   return new Promise(function(resolve){
     const img=new Image();
     img.onload=function(){
       const iw=img.naturalWidth, ih=img.naturalHeight;
       if(!iw||!ih){ resolve(""); return; }
-      // Canvas matches the PDF photo area aspect; photo cover-crops to fill it
-      // (centre crop, true proportions — never stretched/squished).
+      // Canvas matches the PDF photo frame aspect; photo cover-crops to fill
+      // it (centre crop, true proportions — never stretched/squished).
+      // Corners are painted the page colour so the frame looks rounded in
+      // the PDF while the image stays a small JPEG.
       const ratio=targetRatio||1;
       const CH=900, CW=Math.round(CH*ratio);
       const c=document.createElement("canvas"); c.width=CW; c.height=CH;
       const ctx=c.getContext("2d");
-      ctx.fillStyle="#fff0f6"; ctx.fillRect(0,0,CW,CH);
+      ctx.fillStyle=cornerColor||"#4a0a2a"; ctx.fillRect(0,0,CW,CH);
+      const r=Math.round(CW*0.055);
+      ctx.beginPath();
+      ctx.moveTo(r,0); ctx.lineTo(CW-r,0); ctx.arcTo(CW,0,CW,r,r);
+      ctx.lineTo(CW,CH-r); ctx.arcTo(CW,CH,CW-r,CH,r);
+      ctx.lineTo(r,CH); ctx.arcTo(0,CH,0,CH-r,r);
+      ctx.lineTo(0,r); ctx.arcTo(0,0,r,0,r); ctx.closePath(); ctx.clip();
       const cover=Math.max(CW/iw,CH/ih), cw=iw*cover, ch=ih*cover;
       ctx.drawImage(img,(CW-cw)/2,(CH-ch)/2,cw,ch);
-      try{ resolve(c.toDataURL("image/jpeg",0.8)); }catch(e){ resolve(""); }
+      try{ resolve(c.toDataURL("image/jpeg",0.82)); }catch(e){ resolve(""); }
     };
     img.onerror=function(){ resolve(""); };
     setTimeout(function(){ resolve(""); },12000);
@@ -942,12 +950,14 @@ function loadJsPdf(){
 }
 async function buildPdf(){
   await loadJsPdf();
-  // Landscape A4, one item per page (like a printed catalogue sheet):
-  // left text panel with A1 pink accent shape, right large product photo.
+  /* Premium catalogue design (2026-12-23): deep wine background, gold
+     double frame, serif display type, gold-bordered rounded photo frame.
+     Landscape A4, one item per page. */
   const doc=new window.jspdf.jsPDF({unit:"mm",format:"a4",orientation:"landscape",compress:true});
   const W=297,H=210;
-  const pink=[233,30,99],deep=[173,20,87],wine=[136,14,79],ink=[43,16,32],
-        grey=[122,90,107],gold=[212,175,55],goldSoft=[255,213,79],blush=[255,240,246];
+  const wine=[58,8,34],wine2=[110,13,58],pink=[233,30,99],deep=[173,20,87],
+        cream=[255,246,238],gold=[212,175,55],goldSoft=[255,213,79],
+        blush=[255,240,246],muted=[240,205,222];
   const date=new Date().toLocaleDateString("en-IN",{day:"numeric",month:"long",year:"numeric"});
   const list=items();
   function fill(c){ doc.setFillColor(c[0],c[1],c[2]); }
@@ -958,9 +968,6 @@ async function buildPdf(){
     catch(e){ fn(); }
   }
   function lerp(a,b,t){ return [0,1,2].map(function(i){ return Math.round(a[i]+(b[i]-a[i])*t); }); }
-  /* Wrap text to a width and line limit; overflow ends with "..." inside
-     the panel instead of running over the photo or footer. Font size must
-     be set before calling, so widths are measured correctly. */
   function pdfText(s){ return String(s==null?"":s)
     .replace(/₹/g,"Rs. ").replace(/[–—]/g,"-").replace(/[‘’]/g,"'")
     .replace(/[“”]/g,'"').replace(/…/g,"...")
@@ -974,143 +981,174 @@ async function buildPdf(){
     out[maxLines-1]=last+"...";
     return out;
   }
-  function gradientFill(c1,c2){
-    const steps=36, sh=H/steps;
-    for(let i=0;i<steps;i++){ fill(lerp(c1,c2,i/(steps-1))); doc.rect(0,i*sh,W,sh+0.3,"F"); }
-  }
-  function confetti(seed){
-    let n=seed;
+  function spaced(s){ return pdfText(s).toUpperCase().split("").join(" "); }
+  function pageBg(seed){
+    const steps=40, sh=H/steps;
+    for(let i=0;i<steps;i++){ fill(lerp(wine,wine2,i/(steps-1))); doc.rect(0,i*sh,W,sh+0.3,"F"); }
+    alpha(0.10,function(){ fill(pink); doc.circle(W-8,4,58,"F"); });
+    alpha(0.08,function(){ fill(goldSoft); doc.circle(W-8,4,40,"F"); });
+    alpha(0.09,function(){ fill(pink); doc.circle(4,H-2,50,"F"); });
+    // fine gold dust
+    let n=seed||987654;
     function rnd(){ n=(n*1103515245+12345)%2147483648; return n/2147483648; }
-    const cols=[goldSoft,[255,255,255],[248,187,208]];
-    for(let i=0;i<52;i++){
-      const x=8+rnd()*(W-16), y=8+rnd()*(H-16), r=0.55+rnd()*1.05;
-      alpha(0.5,function(){ fill(cols[i%3]); doc.circle(x,y,r,"F"); });
+    for(let i=0;i<70;i++){
+      const x=10+rnd()*(W-20), y=10+rnd()*(H-20), r=0.35+rnd()*0.75;
+      alpha(0.35,function(){ fill(i%3?goldSoft:cream); doc.circle(x,y,r,"F"); });
     }
+    // double gold frame with corner diamonds
+    stroke(gold); doc.setLineWidth(0.65); doc.roundedRect(6,6,W-12,H-12,4,4,"S");
+    alpha(0.55,function(){ stroke(cream); doc.setLineWidth(0.25);
+      doc.roundedRect(8.6,8.6,W-17.2,H-17.2,3.4,3.4,"S"); });
+    [[6,6],[W-6,6],[6,H-6],[W-6,H-6]].forEach(function(pt){
+      fill(gold);
+      doc.triangle(pt[0],pt[1]-2.4,pt[0]+2.4,pt[1],pt[0],pt[1]+2.4,"F");
+      doc.triangle(pt[0],pt[1]-2.4,pt[0]-2.4,pt[1],pt[0],pt[1]+2.4,"F");
+    });
+  }
+  function divider(cx,y,half){
+    stroke(gold); doc.setLineWidth(0.55); doc.line(cx-half,y,cx-4,y); doc.line(cx+4,y,cx+half,y);
+    fill(gold);
+    doc.triangle(cx,y-2.2,cx+2.2,y,cx,y+2.2,"F");
+    doc.triangle(cx,y-2.2,cx-2.2,y,cx,y+2.2,"F");
+  }
+  function logoBadge(cx,cy,size){
+    alpha(0.35,function(){ fill([20,0,12]); doc.roundedRect(cx-size/2+1.6,cy-size/2+2,size,size,size*0.22,size*0.22,"F"); });
+    fill([255,255,255]); doc.roundedRect(cx-size/2,cy-size/2,size,size,size*0.22,size*0.22,"F");
+    stroke(gold); doc.setLineWidth(0.8);
+    doc.roundedRect(cx-size/2,cy-size/2,size,size,size*0.22,size*0.22,"S");
+    try{ doc.addImage(LOGO_SRC,"PNG",cx-size/2+size*0.07,cy-size/2+size*0.07,size*0.86,size*0.86,"a1logo","FAST"); }catch(e){}
   }
   function coverPage(){
-    gradientFill(wine,pink);
-    alpha(0.16,function(){ fill([255,255,255]); doc.circle(W-16,26,54,"F"); });
-    alpha(0.13,function(){ fill(goldSoft); doc.circle(W-16,26,38,"F"); });
-    alpha(0.15,function(){ fill([255,255,255]); doc.circle(12,H-24,46,"F"); });
-    alpha(0.12,function(){ fill(goldSoft); doc.circle(12,H-24,31,"F"); });
-    confetti(123456);
-    stroke(gold); doc.setLineWidth(0.7); doc.roundedRect(7,7,W-14,H-14,5,5,"S");
-    stroke([255,255,255]); doc.setLineWidth(0.3); doc.roundedRect(9.4,9.4,W-18.8,H-18.8,4.4,4.4,"S");
-    alpha(0.28,function(){ fill([60,0,30]); doc.roundedRect(W/2-23,27,48,48,8,8,"F"); });
-    fill([255,255,255]); doc.roundedRect(W/2-24,24,48,48,8,8,"F");
-    try{ doc.addImage(LOGO_SRC,"PNG",W/2-21,27,42,42,"a1logo","FAST"); }catch(e){}
-    text([255,255,255]); doc.setFont("helvetica","bold"); doc.setFontSize(36);
-    doc.text("A1 Gifts & Decor",W/2,92,{align:"center"});
-    stroke(goldSoft); doc.setLineWidth(0.8); doc.line(W/2-28,98,W/2+28,98);
-    text(goldSoft); doc.setFontSize(22);
-    doc.text(catalogueTitle(),W/2,112,{align:"center"});
-    text([255,255,255]); doc.setFont("helvetica","normal"); doc.setFontSize(13);
-    doc.text("Khatima, Uttarakhand  ·  "+date,W/2,124,{align:"center"});
-    alpha(0.92,function(){ fill([255,255,255]); doc.roundedRect(W/2-62,134,124,24,5,5,"F"); });
-    text(deep); doc.setFont("helvetica","bold"); doc.setFontSize(11.5);
-    doc.setFontSize(13);
-    doc.text("Phone / WhatsApp: +91 63961 23180",W/2,147.5,{align:"center"});
-    text([255,255,255]); doc.setFont("helvetica","normal"); doc.setFontSize(12);
-    doc.text("To order, send the Order ID on WhatsApp.",W/2,H-24,{align:"center"});
-    text(goldSoft); doc.setFont("helvetica","bold"); doc.setFontSize(10.5);
-    doc.text("G I F T S   ·   S T A T I O N E R Y   ·   D E C O R",W/2,H-16,{align:"center"});
+    pageBg(123456);
+    logoBadge(W/2,44,46);
+    text(goldSoft); doc.setFont("helvetica","bold"); doc.setFontSize(11);
+    doc.text(spaced("Welcome to"),W/2,80,{align:"center"});
+    text(cream); doc.setFont("times","bold"); doc.setFontSize(44);
+    doc.text("A1 Gifts & Decor",W/2,97,{align:"center"});
+    divider(W/2,104,34);
+    text(goldSoft); doc.setFont("times","bold"); doc.setFontSize(25);
+    doc.text(catalogueTitle(),W/2,118,{align:"center"});
+    text(muted); doc.setFont("helvetica","normal"); doc.setFontSize(12.5);
+    doc.text("Khatima, Uttarakhand   |   "+date,W/2,129,{align:"center"});
+    alpha(0.95,function(){ fill(cream); doc.roundedRect(W/2-64,138,128,17,8.5,8.5,"F"); });
+    text(deep); doc.setFont("helvetica","bold"); doc.setFontSize(13.5);
+    doc.text("Phone / WhatsApp: +91 63961 23180",W/2,149.3,{align:"center"});
+    text(cream); doc.setFont("helvetica","normal"); doc.setFontSize(12);
+    doc.text("To order, send the Order ID on WhatsApp.",W/2,170,{align:"center"});
+    text(goldSoft); doc.setFont("helvetica","bold"); doc.setFontSize(10);
+    doc.text(spaced("Gifts  ·  Stationery  ·  Decor"),W/2,182,{align:"center"});
   }
   async function itemPage(it,idx){
-    const photoX=134, photoW=W-photoX; // right ~55% photo, left ~45% text
-    // Photo first (full height, cover-crop, true proportions)
+    pageBg(555000+idx*7919);
+    /* Photo frame, right side: shadow, gold border, white inner line,
+       rounded corners, gold page badge overlapping the corner. */
+    const px=166,py=17,pw=114,ph=176,pr=6.3;
+    alpha(0.4,function(){ fill([15,0,9]); doc.roundedRect(px+2.4,py+2.8,pw,ph,pr,pr,"F"); });
     if(it.img){
       try{
-        const framed=await framePhoto(it.img,photoW/H);
+        const framed=await framePhoto(it.img,pw/ph,"#560c33");
         if(!framed) throw new Error("photo");
-        doc.addImage(framed,"JPEG",photoX,0,photoW,H,undefined,"FAST");
-      }catch(e){ fill(blush); doc.rect(photoX,0,photoW,H,"F"); }
+        doc.addImage(framed,"JPEG",px,py,pw,ph,undefined,"FAST");
+      }catch(e){ fill(blush); doc.roundedRect(px,py,pw,ph,pr,pr,"F"); }
     }else{
-      fill(blush); doc.rect(photoX,0,photoW,H,"F");
-      alpha(0.5,function(){ fill([248,187,208]); doc.circle(photoX+photoW/2,H/2-16,34,"F"); });
-      fill([255,255,255]); doc.roundedRect(photoX+photoW/2-24,H/2-42,48,48,8,8,"F");
-      try{ doc.addImage(LOGO_SRC,"PNG",photoX+photoW/2-21,H/2-39,42,42,"a1logo","FAST"); }catch(e){}
-      text(deep); doc.setFont("helvetica","bold"); doc.setFontSize(16);
-      doc.text("A1 Gifts & Decor",photoX+photoW/2,H/2+22,{align:"center"});
+      fill(blush); doc.roundedRect(px,py,pw,ph,pr,pr,"F");
+      logoBadge(px+pw/2,py+ph/2-18,44);
+      text(deep); doc.setFont("times","bold"); doc.setFontSize(19);
+      doc.text("A1 Gifts & Decor",px+pw/2,py+ph/2+22,{align:"center"});
     }
-    // Left panel: soft blush-white with deep-pink accent shape + gold curve
-    fill([255,250,252]); doc.rect(0,0,photoX,H,"F");
-    alpha(0.45,function(){ fill([255,224,238]); doc.circle(112,-14,44,"F"); });
-    alpha(0.4,function(){ fill([255,236,244]); doc.circle(118,H+16,40,"F"); });
-    const gradSteps=30;
-    for(let i=0;i<gradSteps;i++){ fill(lerp(deep,pink,i/(gradSteps-1))); doc.rect(0,i*(H/gradSteps),27,H/gradSteps+0.3,"F"); }
-    fill(gold); doc.rect(27,0,1.2,H,"F");
-    // Header: panda logo + shop name
-    const tx=40, tw=photoX-tx-10;
-    fill([255,255,255]); stroke([243,198,218]); doc.setLineWidth(0.3);
-    doc.roundedRect(tx,13,19,19,4,4,"FD");
-    try{ doc.addImage(LOGO_SRC,"PNG",tx+1.2,14.2,16.6,16.6,"a1logo","FAST"); }catch(e){}
-    text(ink); doc.setFont("helvetica","bold"); doc.setFontSize(15);
-    doc.text("A1 Gifts & Decor",tx+23,21.5);
-    text(deep); doc.setFontSize(10.5);
-    doc.text(catalogueTitle(),tx+23,27.5);
-    // Product name, big and bold; shrink for long names
+    stroke(gold); doc.setLineWidth(1.15); doc.roundedRect(px,py,pw,ph,pr,pr,"S");
+    alpha(0.85,function(){ stroke([255,255,255]); doc.setLineWidth(0.35);
+      doc.roundedRect(px+1.7,py+1.7,pw-3.4,ph-3.4,pr-1.4,pr-1.4,"S"); });
+    fill(gold); doc.circle(px+pw-1,py+1,8.6,"F");
+    stroke(cream); doc.setLineWidth(0.5); doc.circle(px+pw-1,py+1,8.6,"S");
+    text(wine); doc.setFont("helvetica","bold"); doc.setFontSize(11);
+    doc.text(String(idx+2),px+pw-1,py+4.9,{align:"center"});
+
+    /* Left text column */
+    const tx=19, tw=132;
+    logoBadge(tx+9,26,18);
+    text(cream); doc.setFont("times","bold"); doc.setFontSize(17);
+    doc.text("A1 Gifts & Decor",tx+22,24.5);
+    text(goldSoft); doc.setFont("helvetica","bold"); doc.setFontSize(9);
+    doc.text(spaced(catalogueTitle()),tx+22,31);
+    stroke(gold); doc.setLineWidth(0.5); doc.line(tx,40,tx+tw,40);
+
+    let y=52;
+    if(it.category){
+      doc.setFont("helvetica","bold"); doc.setFontSize(9.5);
+      const cat=pdfText(it.category).toUpperCase();
+      const cw=Math.min(tw,doc.getTextWidth(cat)+13);
+      alpha(0.14,function(){ fill(goldSoft); doc.roundedRect(tx,y-6.4,cw,10.4,5.2,5.2,"F"); });
+      stroke(gold); doc.setLineWidth(0.45); doc.roundedRect(tx,y-6.4,cw,10.4,5.2,5.2,"S");
+      text(goldSoft);
+      fitLines(cat,cw-10,1).forEach(function(l){ doc.text(l,tx+6.5,y+0.6); });
+      y+=13;
+    }
     const name=pdfText(it.name).toLowerCase()
       .replace(/(^|\s|[-/])([a-z])/g,function(m,a,b){return a+b.toUpperCase();})
       .replace(/\b(Cm|Mm|Ml|Kg)\b/g,function(m){return m.toLowerCase();})
       .replace(/\b(Led|Usb|Moq|Pcs)\b/g,function(m){return m.toUpperCase();});
-    let y=46;
-    if(it.category){
-      text(deep); doc.setFont("helvetica","bold"); doc.setFontSize(11);
-      fitLines(String(it.category).toUpperCase(),tw,2)
-        .forEach(function(l){ doc.text(l,tx,y); y+=5.5; });
-      y+=3;
-    }
     if(name){
-      /* Shrink long names until they fit in four lines; only a very long
-         name is shortened, with "..." marking the cut. */
-      let fs=23, lines=[];
-      const sizes=[23,20,17,15,13];
+      let fs=27, lines=[];
+      const sizes=[27,24,21,18,15.5];
       for(let si=0;si<sizes.length;si++){
         fs=sizes[si];
-        doc.setFont("helvetica","bold"); doc.setFontSize(fs);
+        doc.setFont("times","bold"); doc.setFontSize(fs);
         lines=doc.splitTextToSize(name,tw);
-        if(lines.length<=4 || si===sizes.length-1) break;
+        if(lines.length<=3 || si===sizes.length-1) break;
       }
-      text(ink);
-      lines=fitLines(name,tw,5);
-      const lh=fs*0.48;
+      text(cream);
+      lines=fitLines(name,tw,4);
+      const lh=fs*0.46;
       lines.forEach(function(l){ doc.text(l,tx,y); y+=lh; });
-      y+=4;
+      y+=3;
     }
+    divider(tx+24,y,24); y+=11;
     if(it.orderId){
-      text(deep); doc.setFont("helvetica","bold"); doc.setFontSize(13);
-      fitLines("Order ID: "+it.orderId,tw,2).forEach(function(l){ doc.text(l,tx,y); y+=7.5; });
-      y+=4;
+      alpha(0.12,function(){ fill([255,255,255]); doc.roundedRect(tx,y-7.5,tw,16,3.5,3.5,"F"); });
+      alpha(0.5,function(){ stroke(gold); doc.setLineWidth(0.35);
+        doc.roundedRect(tx,y-7.5,tw,16,3.5,3.5,"S"); });
+      text(goldSoft); doc.setFont("helvetica","bold"); doc.setFontSize(8.5);
+      doc.text(spaced("Order ID"),tx+6,y-1.2);
+      text(cream); doc.setFont("helvetica","bold"); doc.setFontSize(15);
+      fitLines(String(it.orderId),tw-12,1).forEach(function(l){ doc.text(l,tx+6,y+5.6); });
+      y+=17;
     }
     if(money(it.price)){
       const priceTxt=money(it.price)+"/-";
-      /* Shrink a long price so its pill never crosses into the photo. */
-      let pfs=24;
-      doc.setFont("helvetica","bold"); doc.setFontSize(pfs);
-      while(pfs>12 && doc.getTextWidth(priceTxt)+16>tw){
-        pfs-=2; doc.setFontSize(pfs);
-      }
-      const pw=Math.min(tw,doc.getTextWidth(priceTxt)+16);
-      fill(pink); doc.roundedRect(tx,y-9,pw,17,8.5,8.5,"F");
-      text([255,255,255]); doc.text(priceTxt,tx+8,y+3);
+      let pfs=23;
+      doc.setFont("times","bold"); doc.setFontSize(pfs);
+      while(pfs>13 && doc.getTextWidth(priceTxt)+20>tw){ pfs-=2; doc.setFontSize(pfs); }
+      const pw2=Math.min(tw,doc.getTextWidth(priceTxt)+20);
+      alpha(0.35,function(){ fill([15,0,9]); doc.roundedRect(tx+1.2,y-8.2,pw2,17,8.5,8.5,"F"); });
+      fill(gold); doc.roundedRect(tx,y-9.4,pw2,17,8.5,8.5,"F");
+      stroke(goldSoft); doc.setLineWidth(0.4); doc.roundedRect(tx,y-9.4,pw2,17,8.5,8.5,"S");
+      text(wine); doc.text(priceTxt,tx+10,y+2.6);
       y+=16;
+    }else{
+      doc.setFont("helvetica","bold"); doc.setFontSize(11.5);
+      const t="Price on enquiry";
+      const pw2=doc.getTextWidth(t)+18;
+      stroke(gold); doc.setLineWidth(0.55); doc.roundedRect(tx,y-9.4,pw2,15,7.5,7.5,"S");
+      text(goldSoft); doc.text(t,tx+9,y+1.4);
+      y+=14;
     }
-    if(it.details && y<H-42){
-      doc.setFont("helvetica","bold"); doc.setFontSize(12.5);
-      const maxLines=Math.max(1,Math.floor((H-36-y)/7.6));
-      const dLines=fitLines(String(it.details),tw-6,maxLines);
-      fill([255,240,246]); doc.roundedRect(tx,y-6,tw,dLines.length*7.6+7,4,4,"F");
-      text([92,67,80]);
-      dLines.forEach(function(l){ doc.text(l,tx+3,y); y+=7.6; });
+    if(it.details && y<H-48){
+      doc.setFont("helvetica","bold"); doc.setFontSize(11.5);
+      const maxLines=Math.max(1,Math.floor((H-44-y)/7.2));
+      const dLines=fitLines(String(it.details),tw-12,maxLines);
+      alpha(0.10,function(){ fill([255,255,255]); doc.roundedRect(tx,y-6.5,tw,dLines.length*7.2+8,3.5,3.5,"F"); });
+      text(muted);
+      dLines.forEach(function(l){ doc.text(l,tx+6,y); y+=7.2; });
     }
-    // Footer inside left panel
-    stroke(gold); doc.setLineWidth(0.6); doc.line(tx,H-27,photoX-10,H-27);
-    text(ink); doc.setFont("helvetica","bold"); doc.setFontSize(11);
-    doc.text("A1 Gifts & Decor · Khatima",tx,H-20);
-    text(deep); doc.setFontSize(10);
-    doc.text("Page "+(idx+2)+" of "+(list.length+1),photoX-10,H-20,{align:"right"});
-    text(grey); doc.setFont("helvetica","normal"); doc.setFontSize(10);
-    doc.text("Phone / WhatsApp: +91 63961 23180",tx,H-11);
+    /* Footer */
+    stroke(gold); doc.setLineWidth(0.5); doc.line(tx,H-24,tx+tw,H-24);
+    text(cream); doc.setFont("times","bold"); doc.setFontSize(12);
+    doc.text("A1 Gifts & Decor · Khatima",tx,H-17);
+    text(muted); doc.setFont("helvetica","normal"); doc.setFontSize(10);
+    doc.text("Phone / WhatsApp: +91 63961 23180",tx,H-10.5);
+    text(goldSoft); doc.setFont("helvetica","bold"); doc.setFontSize(9.5);
+    doc.text("Page "+(idx+2)+" of "+(list.length+1),tx+tw,H-10.5,{align:"right"});
   }
   coverPage();
   const prog=document.getElementById("pdfProgress");
