@@ -869,27 +869,27 @@ body.dark .empty h3{color:#ffb7d9}
 <div class="side-account"><div class="account-row"><span class="avatar" id="adminAvatar">A</span><span><b id="adminName">Administrator</b><span id="adminUsername">admin</span><span id="adminAccountType">Shop Admin</span></span></div><button class="btn btn-ghost small" id="logoutBtn">Sign Out</button></div>
 </aside>
 <main class="main">
-<div class="mobile-top"><div class="mobile-brand"><span class="logo-bg" role="img" aria-label="A-One Gifts and Decor logo"></span><span><b>Admin Panel</b><span>A1 Gifts &amp; Decor</span></span></div><div class="mobile-account"><span class="avatar" id="mobileAvatar">A</span><button class="icon-btn" id="mobileLogoutBtn" aria-label="Sign out"></button></div></div>
+<div class="mobile-top"><div class="mobile-brand"><span class="logo-bg" role="img" aria-label="A-One Gifts and Decor logo"></span><span><b>Admin Panel</b><span>A1 Gifts &amp; Decor</span></span></div><div class="mobile-account"><a class="icon-btn mobile-live" href="https://aonegiftsanddecor.pages.dev/" target="_blank" rel="noopener" aria-label="View Live Store"><span data-icon="eye"></span></a><span class="avatar" id="mobileAvatar">A</span><button class="icon-btn" id="mobileLogoutBtn" aria-label="Sign out"></button></div></div>
 <div class="topbar"><div><h1 id="pageTitle">Dashboard</h1><p id="pageSubtitle">A clear view of your live store.</p></div><div class="top-actions"><a class="btn btn-light" href="https://aonegiftsanddecor.pages.dev/" target="_blank" rel="noopener">View Live Store</a><button class="btn btn-primary" id="topAddBtn">+ Add Product</button></div></div>
 
 <section data-panel="dashboard">
+<div class="stats" id="stats" aria-busy="true"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></div>
 <div class="hero"><div class="hero-grid">
-<div><span class="eyebrow"><span class="live-dot"></span> Store is Live</span><h2>Store Command Centre</h2><p>Products, prices, category folders and customers are connected to the live A1 Gifts &amp; Decor website. Changes made here appear on the store.</p><div class="hero-actions"><button class="btn btn-primary" data-action="add-product">Add New Product</button><button class="btn btn-ghost" data-action="open-folders">Open Category Folders</button></div></div>
+<div><span class="eyebrow"><span class="live-dot"></span> Store is Live</span><h2>Store Command Centre</h2><p>Changes made here appear on the live store.</p><div class="hero-actions"><button class="btn btn-ghost" data-action="open-folders">Open Category Folders</button></div></div>
 <div class="hero-panel"><div class="label">Live Catalogue</div><strong id="heroProductCount">—</strong><span id="heroProductText">Loading live catalogue details…</span><div class="hero-mini"><div><b id="heroCategoryCount">—</b><span>Category folders</span></div><div><b id="heroCustomerCount">—</b><span>Customers</span></div></div></div>
 </div></div>
-<div class="stats" id="stats" aria-busy="true"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></div>
 <div class="card"><div class="card-head"><div><div class="section-kicker">Catalogue</div><h2>Category Folders</h2><div class="muted">Tap a folder to manage only the products inside it.</div></div><button class="btn btn-light small" data-action="open-folders">View All</button></div><div class="folders" id="dashboardFolders"></div></div>
 <div class="card"><div class="card-head"><div><div class="section-kicker">Quick Edit</div><h2>Recently Updated Products</h2><div class="muted">Jump straight into editing the latest catalogue items.</div></div><button class="btn btn-light small" data-action="open-products">All Products</button></div><div class="products" id="recentProducts"></div></div>
 </section>
 
 <section data-panel="folders" class="hidden"><div class="card">
-<div class="card-head"><div><div class="section-kicker">File Manager</div><h2>Category Folders</h2><div class="muted">Every folder has its own product photo, big folder icon, item count and product list.</div></div></div>
+<div class="card-head"><div><div class="section-kicker">File Manager</div><h2>All Folders</h2><div class="muted">Every folder has its own product photo, big folder icon, item count and product list.</div></div></div>
 <div class="toolbar toolbar-actions"><div class="search-wrap"><span data-icon="search"></span><input id="folderSearch" type="search" autocomplete="off" aria-label="Search category folders" placeholder="Search category folders"></div><button class="btn btn-primary" type="button" onclick="createFolder()">+ Add New Folder</button></div>
 <div class="result-line"><span id="folderResultText">Loading folders…</span><span>Tap to open</span></div><div class="folders" id="folderGrid"></div>
 </div></section>
 
 <section data-panel="products" class="hidden">
-<div class="card"><div class="card-head"><div><div class="section-kicker">Product Editor</div><h2 id="formTitle">Add Product</h2><div class="muted">Add a clear photo, correct price and complete details. Saved products appear on the live store.</div></div></div>
+<div class="card" id="editorCard"><div class="card-head"><div><div class="section-kicker">Product Editor</div><h2 id="formTitle">Add Product</h2><div class="muted">Add a clear photo, correct price and complete details. Saved products appear on the live store.</div></div></div>
 <form class="form" id="productForm"><input type="hidden" id="productId"><div class="editor-layout">
 <div class="form">
 <div class="grid2"><div class="field"><label for="name">Product Name *</label><input id="name" required placeholder="Enter product name"></div><div class="field"><label for="orderId">Order ID / SKU</label><input id="orderId" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="Example: OD-7650"></div></div>
@@ -903,27 +903,27 @@ body.dark .empty h3{color:#ffb7d9}
 </div><div class="error" id="formError"></div><div class="form-actions"><button class="btn btn-primary" id="saveBtn">Add Product to Live Store</button><button type="button" class="btn btn-light hidden" id="cancelEdit">Cancel Edit</button></div></form></div>
 
 <div class="card hidden" id="draftsCard"><div class="card-head"><div><div class="section-kicker">Saved on this device</div><h2>Product Drafts</h2><div class="muted">Continue an unfinished product, or delete a draft you no longer need.</div></div></div><div id="draftList"></div></div>
-<div class="card"><div class="card-head"><div><div class="section-kicker">Catalogue</div><h2 id="productListTitle">All Products</h2><div class="muted" id="productListSub">Products from every category folder.</div></div><button class="btn btn-light small" id="showAllProductsBtn">Show All</button></div>
-<div class="toolbar"><div class="search-wrap"><span data-icon="search"></span><input id="productSearch" type="search" autocomplete="off" aria-label="Search products" placeholder="Search name, category or Order ID"></div><select id="productSectionFilter" aria-label="Filter by section"><option value="all">All Sections</option><option value="product">Products Only</option><option value="decoration">Decoration Only</option></select><select id="productStatusFilter" aria-label="Filter by status"><option value="all">All Status</option><option value="active">Active Only</option><option value="inactive">Inactive Only</option></select><select id="productSort" aria-label="Sort products"><option value="name">Sort: Name A–Z</option><option value="price-low">Price: Low to High</option><option value="price-high">Price: High to Low</option><option value="stock-low">Stock: Low First</option></select></div>
+<div class="card" id="productListCard"><div class="card-head"><div><div class="section-kicker">Catalogue</div><h2 id="productListTitle">All Products</h2><div class="muted" id="productListSub">Products from every category folder.</div></div><button class="btn btn-light small" id="showAllProductsBtn">Show All</button></div>
+<div class="toolbar"><div class="search-wrap"><span data-icon="search"></span><input id="productSearch" type="search" autocomplete="off" aria-label="Search products" placeholder="Search products"></div><select id="productSectionFilter" aria-label="Filter by section"><option value="all">All Sections</option><option value="product">Products Only</option><option value="decoration">Decoration Only</option></select><select id="productStatusFilter" aria-label="Filter by status"><option value="all">All Status</option><option value="active">Active Only</option><option value="inactive">Inactive Only</option></select><select id="productSort" aria-label="Sort products"><option value="name">Sort: Name A–Z</option><option value="price-low">Price: Low to High</option><option value="price-high">Price: High to Low</option><option value="stock-low">Stock: Low First</option></select></div>
 <div class="result-line"><span id="productResultText">Loading products…</span><span>Tap Edit to update</span></div><div class="products" id="productList"></div></div>
 </section>
 
-<section data-panel="customers" class="hidden"><div id="customersMain"><button type="button" class="monthly-big-btn" id="openMonthlyBtn"><span><b>Monthly Logins</b><span>See this month and previous month customer sign-ins</span></span><span class="monthly-arrow">&rsaquo;</span></button><div class="card">
-<div class="card-head"><div><div class="section-kicker">Customer Accounts</div><h2>Customers</h2><div class="muted">Registered storefront customers with direct WhatsApp contact.</div></div></div>
+<section data-panel="customers" class="hidden"><div id="customersMain"><button type="button" class="monthly-big-btn" id="openMonthlyBtn"><span><b>Monthly Logins</b><span>This month and previous month sign-ins</span></span><span class="monthly-arrow">&rsaquo;</span></button><div class="card">
+<div class="card-head"><div><div class="section-kicker">Customer Accounts</div><h2>Customer List</h2><div class="muted">Registered storefront customers with direct WhatsApp contact.</div></div></div>
 <div class="toolbar single"><div class="search-wrap"><span data-icon="search"></span><input id="customerSearch" type="search" autocomplete="off" aria-label="Search customers" placeholder="Search name or mobile number"></div></div>
 <div class="result-line"><span id="customerResultText">Loading customers…</span><span>WhatsApp ready</span></div><div id="customerList"></div>
 </div></div><div id="monthlyPage" class="monthly-page hidden"><button type="button" class="btn btn-light" id="backToCustomersBtn" style="margin-bottom:14px;min-height:50px;padding:12px 22px;font-size:16px">&larr; Back to Customers</button><div class="card" id="monthlyLoginsCard"><div class="card-head"><div><div class="section-kicker">Sign-in History</div><h2>Monthly Logins</h2><p>Website customer sign-ins and new registrations for the selected month.</p></div></div><div class="month-toggle"><button type="button" class="month-chip active" data-month-period="this" aria-pressed="true">This Month</button><button type="button" class="month-chip" data-month-period="previous" aria-pressed="false">Previous Month</button><button type="button" class="btn btn-light small" id="refreshMonthlyBtn">Refresh</button></div><div class="month-heading" id="monthlyLoginsMonth"></div><div id="monthlyLogins"><div class="muted">Loading monthly logins…</div></div></div></div></section>
 
 
 <section data-panel="orders" class="hidden"><div class="card">
-<div class="card-head"><div><div class="section-kicker">Website Orders</div><div class="muted">Orders placed from the website, with product photos. Newest first.</div></div><button class="btn btn-light small" type="button" id="refreshOrdersBtn">Refresh</button></div>
-<div class="toolbar single"><div class="search-wrap"><span data-icon="search"></span><input id="orderSearch" type="search" autocomplete="off" aria-label="Search orders" placeholder="Search name, mobile, order code, address or message"></div></div>
+<div class="card-head"><div><div class="section-kicker">Website Orders</div><h2>Order List</h2><div class="muted">Orders placed from the website, with product photos. Newest first.</div></div><button class="btn btn-light small" type="button" id="refreshOrdersBtn">Refresh</button></div>
+<div class="toolbar single"><div class="search-wrap"><span data-icon="search"></span><input id="orderSearch" type="search" autocomplete="off" aria-label="Search orders" placeholder="Search orders"></div></div>
 <div class="result-line"><span id="orderResultText">Loading orders…</span><span>WhatsApp orders</span></div><div id="orderList"></div>
 </div></section>
 
 <section data-panel="settings" class="hidden"><div class="settings-grid" id="settingsGrid">
-<div class="card account-card"><div class="account-cover"><span class="avatar" id="settingsAvatar">A</span><h3 id="settingsName">Administrator</h3><p id="settingsUsername">admin</p></div>
-<div class="account-details"><div class="detail-row"><span>Account Type</span><b id="settingsAccountType">Shop Admin</b></div><div class="detail-row"><span>Store</span><b>A1 Gifts &amp; Decor</b></div><div class="detail-row website-row"><span>Live Website</span><b>aonegiftsanddecor.pages.dev</b></div><div class="detail-row"><span>Access</span><b id="settingsAccess">Full Admin</b></div></div></div>
+<div class="card account-card"><div class="account-cover"><span class="avatar" id="settingsAvatar">A</span><span class="account-cover-copy"><h3 id="settingsName">Administrator</h3><p id="settingsUsername">admin</p></span></div>
+<div class="account-details"><div class="detail-row"><span class="detail-label"><span class="detail-icon" data-icon="users"></span>Account Type</span><b id="settingsAccountType">Shop Admin</b></div><div class="detail-row"><span class="detail-label"><span class="detail-icon" data-icon="box"></span>Store</span><b>A1 Gifts &amp; Decor</b></div><div class="detail-row website-row"><span class="detail-label"><span class="detail-icon" data-icon="eye"></span>Live Website</span><b>aonegiftsanddecor.pages.dev</b></div><div class="detail-row"><span class="detail-label"><span class="detail-icon" data-icon="lock"></span>Access</span><b id="settingsAccess">Full Admin</b></div></div></div>
 <div class="card" id="appearanceCard"><div class="card-head"><div><div class="section-kicker">Preferences</div><h2>App Settings</h2><p>Personalise this admin panel on your phone.</p></div></div><div class="setting-list">
 <button type="button" class="setting-row" role="switch" aria-checked="false" data-setting="dark"><span class="setting-icon" data-icon="eye"></span><span class="setting-copy"><b>Dark Mode</b><span>Use a deep plum theme across the admin panel.</span></span><span class="switch"></span></button>
 <button type="button" class="setting-row" role="switch" aria-checked="false" data-setting="compact"><span class="setting-icon" data-icon="grid"></span><span class="setting-copy"><b>Compact Cards</b><span>Show category cards in a shorter, denser layout.</span></span><span class="switch"></span></button>
@@ -934,7 +934,7 @@ body.dark .empty h3{color:#ffb7d9}
 </main>
 <nav class="mobile-nav" aria-label="Mobile admin navigation"><button data-tab="dashboard" class="active" aria-label="Dashboard"></button><button data-tab="folders" aria-label="Folders"></button><button data-tab="products" aria-label="Products"></button><button data-tab="customers" aria-label="Customers"></button><button data-tab="orders" aria-label="Orders"></button><button data-tab="settings" aria-label="Settings"></button></nav>
 </section>
-<div class="confirm-backdrop hidden" id="signOutConfirm" role="dialog" aria-modal="true" aria-labelledby="signOutTitle"><div class="confirm-card"><div class="confirm-icon" data-icon="logout"></div><h2 id="signOutTitle">Are you sure you want to sign out?</h2><p>You will need to enter your username and password again to access the admin panel.</p><div class="confirm-actions"><button type="button" class="btn secondary" id="cancelSignOut">Cancel</button><button type="button" class="btn danger" id="confirmSignOut">Sign Out</button></div></div></div><div class="confirm-backdrop hidden" id="deleteConfirm" role="alertdialog" aria-modal="true" aria-labelledby="deleteConfirmTitle" aria-describedby="deleteConfirmText"><div class="confirm-card"><div class="confirm-icon" data-icon="trash"></div><h2 id="deleteConfirmTitle">Delete?</h2><p id="deleteConfirmText">This cannot be undone.</p><div class="confirm-actions"><button type="button" class="btn secondary" id="cancelDelete">Cancel</button><button type="button" class="btn danger" id="confirmDelete">Delete</button></div></div></div><div class="toast" id="toast" role="status" aria-live="polite"></div><div class="confirm-backdrop hidden" id="draftDialog" role="dialog" aria-modal="true" aria-labelledby="draftDialogTitle"><div class="confirm-card"><h2 id="draftDialogTitle">Save this product as a draft?</h2><p>You have unsaved changes. Save them as a draft on this device, discard them, or continue editing.</p><div class="draft-dialog-actions"><button type="button" class="btn btn-primary" id="draftSaveBtn">Save Draft</button><button type="button" class="btn danger" id="draftDiscardBtn">Discard</button><button type="button" class="btn btn-light" id="draftContinueBtn">Continue Editing</button></div></div></div><div class="confirm-backdrop hidden" id="folderDialog" role="dialog" aria-modal="true" aria-labelledby="folderDialogTitle"><form class="confirm-card folder-dialog-card" id="folderForm"><h2 id="folderDialogTitle">Add New Folder</h2><p>Create a category folder for the live store.</p><div class="field"><label for="folderNameInput">Folder Name</label><input id="folderNameInput" autocomplete="off" maxlength="60" placeholder="Example: Soft Toys"></div><div class="field"><label for="folderSectionInput">Section</label><select id="folderSectionInput"><option value="product">Products</option><option value="decoration">Decoration</option></select></div><div class="error" id="folderError" role="alert"></div><div class="confirm-actions"><button type="button" class="btn secondary" id="cancelFolderBtn">Cancel</button><button type="submit" class="btn btn-primary" id="createFolderBtn">Create Folder</button></div></form></div>
+<div class="confirm-backdrop hidden" id="signOutConfirm" role="dialog" aria-modal="true" aria-labelledby="signOutTitle"><div class="confirm-card"><div class="confirm-icon" data-icon="logout"></div><h2 id="signOutTitle">Are you sure you want to sign out?</h2><p>You will need to enter your username and password again to access the admin panel.</p><div class="confirm-actions"><button type="button" class="btn secondary" id="cancelSignOut">Cancel</button><button type="button" class="btn danger" id="confirmSignOut">Sign Out</button></div></div></div><div class="confirm-backdrop hidden" id="deleteConfirm" role="alertdialog" aria-modal="true" aria-labelledby="deleteConfirmTitle" aria-describedby="deleteConfirmText"><div class="confirm-card"><div class="confirm-icon" data-icon="trash"></div><h2 id="deleteConfirmTitle">Delete?</h2><p id="deleteConfirmText">This cannot be undone.</p><div class="confirm-actions"><button type="button" class="btn secondary" id="cancelDelete">Cancel</button><button type="button" class="btn danger" id="confirmDelete">Delete</button></div></div></div><div class="toast" id="toast" role="status" aria-live="polite"></div><div class="confirm-backdrop hidden" id="draftDialog" role="dialog" aria-modal="true" aria-labelledby="draftDialogTitle"><div class="confirm-card"><h2 id="draftDialogTitle">Save this product as a draft?</h2><p>You have unsaved changes. Save them as a draft on this device, discard them, or continue editing.</p><div class="draft-dialog-actions"><button type="button" class="btn btn-primary" id="draftSaveBtn">Save Draft</button><button type="button" class="btn btn-light draft-discard" id="draftDiscardBtn">Discard</button><button type="button" class="btn draft-continue" id="draftContinueBtn">Continue Editing</button></div></div></div><div class="confirm-backdrop hidden" id="folderDialog" role="dialog" aria-modal="true" aria-labelledby="folderDialogTitle"><form class="confirm-card folder-dialog-card" id="folderForm"><h2 id="folderDialogTitle">Add New Folder</h2><p>Create a category folder for the live store.</p><div class="field"><label for="folderNameInput">Folder Name</label><input id="folderNameInput" autocomplete="off" maxlength="60" placeholder="Example: Soft Toys"></div><div class="field"><label for="folderSectionInput">Section</label><select id="folderSectionInput"><option value="product">Products</option><option value="decoration">Decoration</option></select></div><div class="error" id="folderError" role="alert"></div><div class="confirm-actions"><button type="button" class="btn secondary" id="cancelFolderBtn">Cancel</button><button type="submit" class="btn btn-primary" id="createFolderBtn">Create Folder</button></div></form></div>
 <script>
 const API_BASE=location.hostname.endsWith(".pages.dev")?"https://a1-decoration-store.bharadwajrudraksh22-f35.workers.dev":"";
 const IMAGE_BASE="https://aonegiftsanddecor.pages.dev",$=id=>document.getElementById(id);
@@ -944,6 +944,7 @@ function imageSrc(v){const src=String(v||"").trim();if(!src)return "";if(src.sta
 const ICONS={
 dashboard:'<rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/>',
 folder:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+receipt:'<path d="M6 3h12v18l-2-1.4L14 21l-2-1.4L10 21l-2-1.4L6 21z"/><path d="M9 8h6M9 12h6"/>',
 box:'<path d="m21 8-9-5-9 5v8l9 5 9-5z"/><path d="m3 8 9 5 9-5"/><path d="M12 13v8"/>',
 users:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.4 3.2-5 6.5-5s5.7 1.6 6.5 5"/><path d="M16 5.2a3.5 3.5 0 0 1 0 6.1M18.5 15.4c1.7.7 2.7 2.2 3.1 4.6"/>',
 settings:'<circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 9 19.4a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.51 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9c.24.6.86 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1z"/>',
@@ -954,7 +955,7 @@ lock:'<rect x="4" y="10" width="16" height="11" rx="3"/><path d="M8 10V7a4 4 0 0
 logout:'<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5M21 12H9"/>',
 trash:'<path d="M4 7h16"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/><path d="M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13"/><path d="M10 11v6M14 11v6"/>',image:'<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="m4 18 5-5 3 3 3-3 5 5"/>',eyeOff:'<path d="m3 3 18 18"/><path d="M10.6 5.2A9.8 9.8 0 0 1 12 5c6 0 9.5 7 9.5 7a17.6 17.6 0 0 1-2.7 3.4M6.6 6.9A16.9 16.9 0 0 0 2.5 12S6 19 12 19c1.5 0 2.9-.4 4.1-1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>'};
 function icon(name){return '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">'+(ICONS[name]||ICONS.box)+'</svg>'}
-const NAV={dashboard:{label:"Dashboard",short:"Home",icon:"dashboard",title:"Dashboard",subtitle:"A clear view of your live store."},folders:{label:"Folders",short:"Folders",icon:"folder",title:"Category Folders",subtitle:"Open a folder and manage its products."},products:{label:"Products",short:"Products",icon:"box",title:"Products",subtitle:"Add, edit and organise live store products."},customers:{label:"Customers",short:"Users",icon:"users",title:"Customers",subtitle:"Registered customers and WhatsApp contact."},orders:{label:"Orders",short:"Orders",icon:"box",title:"Orders",subtitle:"Website orders with product photos."},settings:{label:"Settings",short:"Settings",icon:"settings",title:"Settings",subtitle:"Account security and access details."}};
+const NAV={dashboard:{label:"Dashboard",short:"Dashboard",icon:"dashboard",title:"Dashboard",subtitle:"A clear view of your live store."},folders:{label:"Folders",short:"Folders",icon:"folder",title:"Category Folders",subtitle:"Open a folder and manage its products."},products:{label:"Products",short:"Products",icon:"box",title:"Products",subtitle:"Add, edit and organise live store products."},customers:{label:"Customers",short:"Customers",icon:"users",title:"Customers",subtitle:"Registered customers and WhatsApp contact."},orders:{label:"Orders",short:"Orders",icon:"receipt",title:"Orders",subtitle:"Website orders with product photos."},settings:{label:"Settings",short:"Settings",icon:"settings",title:"Settings",subtitle:"Account security and access details."}};
 document.querySelectorAll("[data-tab]").forEach(b=>{const item=NAV[b.dataset.tab];const label=b.closest(".mobile-nav")?item.short:item.label;b.innerHTML=icon(item.icon)+"<span>"+label+"</span>";b.setAttribute("aria-label",item.label);b.onclick=()=>switchTab(b.dataset.tab)});
 document.querySelectorAll("[data-icon]").forEach(el=>{el.innerHTML=icon(el.dataset.icon)});$("mobileLogoutBtn").innerHTML=icon("logout");
 document.querySelectorAll("[data-password-toggle]").forEach(btn=>{const input=$(btn.dataset.passwordToggle);btn.innerHTML=icon("eye");btn.onclick=()=>{const show=input.type==="password";input.type=show?"text":"password";btn.innerHTML=icon(show?"eyeOff":"eye");btn.setAttribute("aria-label",show?"Hide password":"Show password");input.focus()}});
@@ -976,7 +977,7 @@ $("deleteConfirm").addEventListener("click",e=>{if(e.target===$("deleteConfirm")
 async function api(path,opts={}){const headers={"content-type":"application/json",...(opts.headers||{})};if(token)headers.authorization="Bearer "+token;const method=(opts.method||"GET").toUpperCase();const bodyLen=opts.body?String(opts.body).length:0;const bodyMB=bodyLen/1048576;const timeoutMs=bodyLen>500000?Math.min(300000,Math.max(120000,Math.round(60000+bodyMB*35000))):45000;const idempotent=method!=="POST"||String(opts.body||"").includes("client_request_id");let lastErr=null;for(let attempt=0;attempt<3;attempt++){try{const ctl=new AbortController();const timer=setTimeout(()=>ctl.abort(),timeoutMs);let r;try{r=await fetch(API_BASE+path,{...opts,headers,signal:ctl.signal})}finally{clearTimeout(timer)}const data=await r.json().catch(()=>({ok:false,error:"Server sent an unreadable reply (HTTP "+r.status+")."}));if(!r.ok){const err=new Error((data.error||("Server error HTTP "+r.status))+(data.code?" ["+data.code+"]":""));err.status=r.status;err.code=data.code||"";if(r.status>=500&&attempt<2&&idempotent){lastErr=err;toast("Server is busy. Retrying ("+(attempt+2)+"/3)...");await new Promise(res=>setTimeout(res,1500*(attempt+1)));continue}throw err}return data}catch(e){if(e&&e.status)throw e;lastErr=e;if(attempt<2&&idempotent){toast("Connection dropped. Retrying ("+(attempt+2)+"/3)...");await new Promise(res=>setTimeout(res,2000*(attempt+1)));continue}const timedOut=e&&e.name==="AbortError";throw new Error(timedOut?("Upload timed out after "+Math.round(timeoutMs/1000)+" seconds"+(bodyMB>0.5?" sending "+bodyMB.toFixed(1)+" MB":"")+". It may still have saved - check the product list before saving again (saving the same product again will not duplicate it). Try Wi-Fi, or remove one video/photo."):("Could not reach the server after "+(attempt+1)+(attempt?" tries":" try")+(bodyMB>0.5?" sending "+bodyMB.toFixed(1)+" MB":"")+". It may not have saved - check the product list before saving again. Detail: "+(e&&e.message||e)))}}throw lastErr}
 function orderId(p){if(p.sku)return p.sku;const m=String(p.description||"").match(/Order ID:\s*([^.\n]+)/i);return m?m[1].trim():"A1-"+p.id}
 function descriptionWithoutOrderId(text){return String(text||"").replace(/^Order ID:\s*[^.]+\.\s*/i,"")}
-const seenPanels=new Set();function switchTab(tab){document.querySelectorAll("[data-panel]").forEach(p=>{const active=p.dataset.panel===tab;p.classList.toggle("hidden",!active);if(active&&!seenPanels.has(tab)){seenPanels.add(tab);p.classList.add("panel-enter");p.addEventListener("animationend",()=>p.classList.remove("panel-enter"),{once:true})}});document.querySelectorAll("[data-tab]").forEach(b=>b.classList.toggle("active",b.dataset.tab===tab));$("pageTitle").textContent=NAV[tab].title;$("pageSubtitle").textContent=NAV[tab].subtitle;const showAdd=(tab==="dashboard"||tab==="folders"||tab==="products");$("topAddBtn").classList.toggle("hidden",!showAdd);document.querySelector(".top-actions").classList.toggle("top-actions-no-add",!showAdd);window.scrollTo({top:0,behavior:"smooth"})}
+const seenPanels=new Set();function switchTab(tab){document.querySelectorAll("[data-panel]").forEach(p=>{const active=p.dataset.panel===tab;p.classList.toggle("hidden",!active);if(active&&!seenPanels.has(tab)){seenPanels.add(tab);p.classList.add("panel-enter");p.addEventListener("animationend",()=>p.classList.remove("panel-enter"),{once:true})}});document.querySelectorAll("[data-tab]").forEach(b=>b.classList.toggle("active",b.dataset.tab===tab));$("pageTitle").textContent=NAV[tab].title;$("pageSubtitle").textContent=NAV[tab].subtitle;const showAdd=(tab==="dashboard"||tab==="products");$("topAddBtn").classList.toggle("hidden",!showAdd);document.querySelector(".top-actions").classList.toggle("top-actions-no-add",!showAdd);window.scrollTo({top:0,behavior:"smooth"})}
 function initials(name){return String(name||"A").trim().split(/\s+/).slice(0,2).map(x=>x[0]).join("").toUpperCase()||"A"}
 function clearAuthPending(){document.documentElement.classList.remove("a1-auth-pending")}function showAdmin(skipLoad){clearAuthPending();$("loginView").classList.add("hidden");$("adminView").classList.remove("hidden");if(adminUser){const isDev=!!adminUser.is_developer,name=isDev?"A1 Gifts & Decor":(adminUser.name||"A1 Gifts & Decor Owner"),username=adminUser.username||"admin",type=isDev?"Developer":"Owner",avatar=isDev?"A1":initials(name);$("adminName").textContent=name;$("adminUsername").textContent="@"+username;$("adminAccountType").textContent=type;$("adminAvatar").textContent=avatar;$("mobileAvatar").textContent=avatar;$("settingsAvatar").textContent=avatar;$("settingsName").textContent=name;$("settingsUsername").textContent="@"+username;$("settingsAccountType").textContent=type;$("settingsAccess").textContent=isDev?"Developer Access":"Owner Access";window.__a1IsDeveloper=isDev;$("securityCard").classList.add("hidden");$("passwordForm").classList.toggle("hidden",isDev);$("passwordLockedMsg").classList.toggle("hidden",!isDev);$("settingsGrid").classList.remove("single")}if(!skipLoad)loadAll()}
 function showLogin(){clearAuthPending();$("adminView").classList.add("hidden");$("loginView").classList.remove("hidden")}
@@ -1017,36 +1018,36 @@ async function loadOrders(){try{const d=await api("/api/admin/orders");orders=d.
 function orderDateIst(v){try{let t=String(v||"").trim();if(!t)return "";if(!/[zZ]$|[+-]\d{2}:?\d{2}$/.test(t))t=t.replace(" ","T")+"Z";const d=new Date(t);if(isNaN(d))return String(v);return d.toLocaleString("en-IN",{timeZone:"Asia/Kolkata",day:"numeric",month:"short",hour:"numeric",minute:"2-digit"})}catch(e){return v||""}}
 let expandedOrders=new Set();
 function toggleOrderItems(code){expandedOrders.has(code)?expandedOrders.delete(code):expandedOrders.add(code);renderOrders();let b=null;try{b=document.querySelector('[data-toggle-order="'+CSS.escape(code)+'"]')}catch(e){document.querySelectorAll("[data-toggle-order]").forEach(x=>{if(x.dataset.toggleOrder===code)b=x})}if(b)b.focus({preventScroll:true})}
-function renderOrders(){const el=$("orderList");if(!el)return;const q=($("orderSearch")?$("orderSearch").value:"").trim().toLowerCase(),qDigits=q.replace(/\D/g,""),qCode=q.replace(/[^a-z0-9]/g,"");const arr=orders.filter(o=>{if(!q)return true;const mobileDigits=String(o.customer_mobile||"").replace(/\D/g,"");return String(o.customer_name||"").toLowerCase().includes(q)||String(o.customer_address||o.address||"").toLowerCase().includes(q)||String(o.customer_message||o.message||"").toLowerCase().includes(q)||(qDigits.length>=3&&mobileDigits.includes(qDigits))||(qCode&&String(o.code||"").toLowerCase().replace(/[^a-z0-9]/g,"").includes(qCode))||(o.items||[]).some(x=>String(x.name||"").toLowerCase().includes(q)||String(x.sku||"").toLowerCase().includes(q))});const head=$("orderResultText");if(head)head.textContent=arr.length+" order"+(arr.length===1?"":"s")+" shown"+(q?" for \u201c"+q+"\u201d":"");if(!arr.length){el.innerHTML=(ordersLoadError&&!orders.length)?emptyState("Orders could not load",ordersLoadError+" Tap Refresh above to try again."):emptyState(orders.length?"No orders found":"No website orders yet",orders.length?"Try another customer name, mobile number or order code.":"When a customer places an order from the website, it will appear here with product photos.");return}el.innerHTML=arr.map(o=>{const items=o.items||[];const mobile=String(o.customer_mobile||"").replace(/\D/g,"").slice(-10);const expanded=expandedOrders.has(o.code);const visible=expanded?items:items.slice(0,5);const itemHtml=(x,xi)=>'<div class="order-item'+(expanded&&xi>=5?" order-extra":"")+'">'+(x.image_data?'<img loading="lazy" decoding="async" src="'+esc(imageSrc(x.image_data))+'" alt="'+esc(x.name||"Ordered item")+'" onerror="this.outerHTML=\'<span class=&quot;order-thumb-fallback&quot;>A1</span>\'">':'<span class="order-thumb-fallback">A1</span>')+'<span class="order-item-copy"><b class="order-item-name">'+esc(x.name)+'</b><span class="muted order-item-meta">Order ID: '+esc(x.sku||"")+' &bull; Qty '+Number(x.qty||1)+(x.price>0?' &bull; '+money(x.price):"")+'</span></span></div>';const address=String(o.customer_address||o.address||o.delivery_address||"").trim(),message=String(o.customer_message||o.message||o.note||o.notes||"").trim(),totalQty=items.reduce((a,x)=>a+Number(x.qty||1),0);return '<article class="order-card"><div class="order-card-head"><div class="order-head-copy"><b>'+esc(o.customer_name||"Customer")+'</b><div class="muted">'+esc(o.code)+' &bull; '+esc(orderDateIst(o.created_at))+(mobile.length===10?' &bull; +91 '+mobile.slice(0,5)+' '+mobile.slice(5):"")+'</div><div class="muted">'+items.length+' item'+(items.length===1?"":"s")+' &bull; Qty '+totalQty+(o.status?' &bull; '+esc(o.status):"")+'</div>'+(address?'<div class="muted"><b>Address:</b> '+esc(address)+'</div>':"")+(message?'<div class="muted"><b>Message:</b> '+esc(message)+'</div>':"")+'</div>'+(o.total>0?'<b class="order-total">'+money(o.total)+'</b>':"")+'</div><div class="order-items">'+visible.map(itemHtml).join("")+'</div>'+(items.length>5?'<button class="btn btn-light small order-view-more" type="button" aria-expanded="'+expanded+'" data-toggle-order="'+esc(o.code)+'">'+(expanded?"View Less":"View More ("+(items.length-5)+" more item"+(items.length-5===1?"":"s")+")")+'</button>':"")+'<div class="order-actions">'+(mobile.length===10?'<a class="btn btn-light small" href="tel:+91'+mobile+'">Call Customer</a><a class="btn btn-light small" target="_blank" rel="noopener" href="https://wa.me/91'+mobile+'?text='+encodeURIComponent("Hello "+(o.customer_name||"")+", regarding your A1 Gifts & Decor order "+o.code+":")+'">WhatsApp Customer</a>':"")+'<a class="btn btn-light small" target="_blank" rel="noopener" href="https://aonegiftsanddecor.pages.dev/order?code='+encodeURIComponent(o.code)+'">View Full</a><button class="btn btn-light small" type="button" data-copy-order="'+esc(o.code)+'">Copy Order Link</button><button class="btn btn-light small" type="button" data-delete-order="'+esc(o.code)+'">Delete Order</button></div></article>'}).join("");el.querySelectorAll("[data-toggle-order]").forEach(b=>b.onclick=()=>toggleOrderItems(b.dataset.toggleOrder))}
+function renderOrders(){const el=$("orderList");if(!el)return;const q=($("orderSearch")?$("orderSearch").value:"").trim().toLowerCase(),qDigits=q.replace(/\D/g,""),qCode=q.replace(/[^a-z0-9]/g,"");const arr=orders.filter(o=>{if(!q)return true;const mobileDigits=String(o.customer_mobile||"").replace(/\D/g,"");return String(o.customer_name||"").toLowerCase().includes(q)||String(o.customer_address||o.address||"").toLowerCase().includes(q)||String(o.customer_message||o.message||"").toLowerCase().includes(q)||(qDigits.length>=3&&mobileDigits.includes(qDigits))||(qCode&&String(o.code||"").toLowerCase().replace(/[^a-z0-9]/g,"").includes(qCode))||(o.items||[]).some(x=>String(x.name||"").toLowerCase().includes(q)||String(x.sku||"").toLowerCase().includes(q))});const head=$("orderResultText");if(head)head.textContent=arr.length+" order"+(arr.length===1?"":"s")+" shown"+(q?" for \u201c"+q+"\u201d":"");if(!arr.length){el.innerHTML=(ordersLoadError&&!orders.length)?emptyState("Orders could not load",ordersLoadError+" Tap Refresh above to try again."):emptyState(orders.length?"No orders found":"No website orders yet",orders.length?"Try another customer name, mobile number or order code.":"When a customer places an order from the website, it will appear here with product photos.",orders.length&&q?["Clear Search","clear-orderSearch"]:["Refresh Orders","refresh-orders"]);return}el.innerHTML=arr.map(o=>{const items=o.items||[];const mobile=String(o.customer_mobile||"").replace(/\D/g,"").slice(-10);const expanded=expandedOrders.has(o.code);const visible=expanded?items:items.slice(0,5);const itemHtml=(x,xi)=>'<div class="order-item'+(expanded&&xi>=5?" order-extra":"")+'">'+(x.image_data?'<img loading="lazy" decoding="async" src="'+esc(imageSrc(x.image_data))+'" alt="'+esc(x.name||"Ordered item")+'" onerror="this.outerHTML=\'<span class=&quot;order-thumb-fallback&quot;>A1</span>\'">':'<span class="order-thumb-fallback">A1</span>')+'<span class="order-item-copy"><b class="order-item-name">'+esc(x.name)+'</b><span class="muted order-item-meta">Order ID: '+esc(x.sku||"")+' &bull; Qty '+Number(x.qty||1)+(x.price>0?' &bull; '+money(x.price):"")+'</span></span></div>';const address=String(o.customer_address||o.address||o.delivery_address||"").trim(),message=String(o.customer_message||o.message||o.note||o.notes||"").trim(),totalQty=items.reduce((a,x)=>a+Number(x.qty||1),0);const statusLabel=String(o.status||"new").trim();return '<article class="order-card"><div class="order-card-head"><div class="order-head-copy"><div class="order-name-row"><b>'+esc(o.customer_name||"Customer")+'</b><span class="status-pill status-'+esc(statusLabel.toLowerCase().replace(/[^a-z]+/g,"-"))+'">'+esc(statusLabel.charAt(0).toUpperCase()+statusLabel.slice(1))+'</span></div><div class="muted">'+esc(o.code)+' &bull; '+esc(orderDateIst(o.created_at))+'</div>'+(mobile.length===10?'<div class="muted order-phone">+91 '+mobile.slice(0,5)+' '+mobile.slice(5)+'</div>':"")+'<div class="muted">'+items.length+' item'+(items.length===1?"":"s")+' &bull; Qty '+totalQty+'</div>'+(address?'<div class="muted"><b>Address:</b> '+esc(address)+'</div>':"")+(message?'<div class="muted"><b>Message:</b> '+esc(message)+'</div>':"")+'</div>'+(o.total>0?'<b class="order-total">'+money(o.total)+'</b>':"")+'</div><div class="order-items">'+visible.map(itemHtml).join("")+'</div>'+(items.length>5?'<button class="btn btn-light small order-view-more" type="button" aria-expanded="'+expanded+'" data-toggle-order="'+esc(o.code)+'">'+(expanded?"View Less":"View More ("+(items.length-5)+" more item"+(items.length-5===1?"":"s")+")")+'</button>':"")+'<div class="order-actions">'+(mobile.length===10?'<a class="btn btn-light small" href="tel:+91'+mobile+'" aria-label="Call customer">Call</a><a class="btn btn-light small" target="_blank" rel="noopener" href="https://wa.me/91'+mobile+'?text='+encodeURIComponent("Hello "+(o.customer_name||"")+", regarding your A1 Gifts & Decor order "+o.code+":")+'" aria-label="WhatsApp customer">WhatsApp</a>':"")+'<a class="btn btn-light small" target="_blank" rel="noopener" href="https://aonegiftsanddecor.pages.dev/order?code='+encodeURIComponent(o.code)+'" aria-label="View full order">View</a><button class="btn btn-light small" type="button" data-copy-order="'+esc(o.code)+'">Copy Link</button><button class="btn btn-light small" type="button" data-delete-order="'+esc(o.code)+'">Delete Order</button></div></article>'}).join("");el.querySelectorAll("[data-toggle-order]").forEach(b=>b.onclick=()=>toggleOrderItems(b.dataset.toggleOrder))}
 async function loadCustomers(){try{const d=await api("/api/admin/customers");customers=d.customers||[];customersLoadError=""}catch(e){customersLoadError=e.message||"Please check your internet connection."}}
 function isEmptyTestFolder(c){return c&&c.name!=="All"&&!c.product_count&&/(^|[\s_-])(test|testing|tape|tapes|demo|sample|dummy)([\s_-]|$)/i.test(String(c.name||""))}
 function catalogueCounts(){const folders=folderCounts().slice(1);return{total:products.length,active:products.filter(p=>p.status==="active").length,decoration:products.filter(p=>p.section==="decoration").length,folders:folders.filter(c=>!isEmptyTestFolder(c)).length,customers:customers.length}}
 function isJunkProduct(p){const n=String((p&&p.name)||"").trim().toLowerCase();return n==="did fbf"||n==="kk"||/^(test|testing|demo|sample|dummy)([\s_-]|$)/.test(n)}
 function folderCounts(){const counts=new Map(categories.map(c=>[c.name,0])),photos=new Map(),meta=new Map(categories.map(c=>[c.name,c]));products.forEach(p=>{counts.set(p.category,(counts.get(p.category)||0)+1);/* Folder cover: first ACTIVE real product photo only, never inactive/test items. */if(p.status==="active"&&!isJunkProduct(p)&&p.image_data&&!photos.has(p.category))photos.set(p.category,p.image_data)});const allPhoto=(products.find(p=>p.status==="active"&&!isJunkProduct(p)&&p.image_data)||{}).image_data||"";return [{name:"All",product_count:products.length,image_data:allPhoto},...[...counts.entries()].map(([name,product_count])=>({name,product_count,id:(meta.get(name)||{}).id||0,section:(meta.get(name)||{}).section||"product",image_data:photos.get(name)||allPhoto||(meta.get(name)||{}).image_data||""})).sort((a,b)=>a.name.localeCompare(b.name))]}
-function renderStats(){const counts=catalogueCounts();const cards=[["box","Total Products",counts.total,"All catalogue records"],["eye","Live Products",counts.active,"Visible on the storefront"],["folder","Category Folders",counts.folders,"Organised product folders"],["users","Customers",counts.customers,"Registered store accounts"],["box","Decoration Items",counts.decoration,"Items in the Decoration section"]];$("stats").setAttribute("aria-busy",dataReady?"false":"true");$("stats").innerHTML=cards.map(x=>'<article class="stat'+(dataReady?"":" stat-loading")+'"><div class="stat-icon">'+icon(x[0])+'</div><div class="label">'+x[1]+'</div><b>'+(dataReady?Number(x[2]).toLocaleString("en-IN"):"\u2014")+'</b><span>'+(dataReady?x[3]:"Loading\u2026")+'</span></article>').join("");if(!dataReady){$("heroProductCount").textContent="\u2014";$("heroProductText").textContent="Loading live catalogue details\u2026";$("heroCategoryCount").textContent="\u2014";$("heroCustomerCount").textContent="\u2014";return}$("heroProductCount").textContent=Number(counts.active).toLocaleString("en-IN")+" live products";$("heroProductText").textContent="Across "+counts.folders+" category folders, ready for customers to browse and order on WhatsApp.";$("heroCategoryCount").textContent=counts.folders;$("heroCustomerCount").textContent=counts.customers}
+function renderStats(){const counts=catalogueCounts();const cards=[["box","Total Products",counts.total,"All catalogue items","products"],["eye","Live Products",counts.active,"Visible on store","products"],["folder","Category Folders",counts.folders,"Product folders","folders"],["users","Customers",counts.customers,"Store accounts","customers"],["receipt","Decoration Items",counts.decoration,"Decoration section","products"]];$("stats").setAttribute("aria-busy",dataReady?"false":"true");$("stats").innerHTML=cards.map(x=>'<button type="button" class="stat'+(dataReady?"":" stat-loading")+'" data-stat-tab="'+x[4]+'" aria-label="'+x[1]+'"><span class="stat-icon">'+icon(x[0])+'</span><b>'+(dataReady?Number(x[2]).toLocaleString("en-IN"):"\u2014")+'</b><span class="label">'+x[1]+'</span><span>'+(dataReady?x[3]:"Loading\u2026")+'</span></button>').join("");document.querySelectorAll("[data-stat-tab]").forEach(b=>b.onclick=()=>switchTab(b.dataset.statTab));if(!dataReady){$("heroProductCount").textContent="\u2014";$("heroProductText").textContent="Loading live catalogue details\u2026";$("heroCategoryCount").textContent="\u2014";$("heroCustomerCount").textContent="\u2014";return}$("heroProductCount").textContent=Number(counts.active).toLocaleString("en-IN")+" live products";$("heroProductText").textContent="Across "+counts.folders+" category folders, ready for customers to browse and order on WhatsApp.";$("heroCategoryCount").textContent=counts.folders;$("heroCustomerCount").textContent=counts.customers}
 function folderCard(c,i){const label=c.name==="All"?"All Products":c.name;const photo=c.image_data?'<img loading="lazy" decoding="async" src="'+esc(imageSrc(c.image_data))+'" alt="'+esc(label)+' category photo" onerror="this.remove()">':"";return '<article class="folder '+(c.name===selectedFolder?"active":"")+'"><button type="button" class="folder-open" data-folder="'+esc(c.name)+'" aria-label="Open '+esc(label)+' folder"><span class="folder-photo">'+photo+'<span class="folder-icon-wrap" aria-hidden="true">'+icon("folder")+'</span><span class="folder-count">'+c.product_count+' item'+(c.product_count===1?"":"s")+'</span></span><span class="folder-body"><span class="folder-copy"><b>'+esc(label)+'</b><span>'+(c.name==="All"?"Tap to manage products":((c.section==="decoration"?"Decoration":"Products")+" folder"))+'</span></span><span class="folder-arrow" aria-hidden="true">'+icon("arrow")+'</span></span></button>'+(c.name!=="All"&&c.id?'<button type="button" class="btn btn-red small folder-delete" data-delete-folder="'+c.id+'" data-folder-name="'+esc(c.name)+'" data-folder-count="'+c.product_count+'">'+icon("trash")+'Delete Folder</button>':"")+'</article>'}
-function renderFolders(){const folders=folderCounts(),q=$("folderSearch").value.trim().toLowerCase(),visible=folders.filter(c=>!q||c.name.toLowerCase().includes(q));$("folderGrid").innerHTML=visible.length?visible.map(folderCard).join(""):emptyState("No folder found","Try a different category name.");$("dashboardFolders").innerHTML=folders.filter(c=>!isEmptyTestFolder(c)).slice(0,8).map(folderCard).join("");const countedFolders=catalogueCounts().folders;$("folderResultText").textContent=q?(visible.filter(c=>c.name!=="All").length+" folder"+(visible.filter(c=>c.name!=="All").length===1?"":"s")+" shown"):(countedFolders+" category folder"+(countedFolders===1?"":"s"));document.querySelectorAll("[data-folder]").forEach(b=>b.onclick=()=>openFolder(b.dataset.folder));document.querySelectorAll("[data-delete-folder]").forEach(b=>b.onclick=e=>{e.stopPropagation();deleteFolder(Number(b.dataset.deleteFolder),b.dataset.folderName,Number(b.dataset.folderCount))})}
+function renderFolders(){const folders=folderCounts(),q=$("folderSearch").value.trim().toLowerCase(),visible=folders.filter(c=>!q||c.name.toLowerCase().includes(q));$("folderGrid").innerHTML=visible.length?visible.map(folderCard).join(""):emptyState("No folder found","Try a different category name.",q?["Clear Search","clear-folderSearch"]:null);$("dashboardFolders").innerHTML=folders.filter(c=>!isEmptyTestFolder(c)).slice(0,8).map(folderCard).join("");const countedFolders=catalogueCounts().folders;$("folderResultText").textContent=q?(visible.filter(c=>c.name!=="All").length+" folder"+(visible.filter(c=>c.name!=="All").length===1?"":"s")+" shown"):(countedFolders+" category folder"+(countedFolders===1?"":"s"));document.querySelectorAll("[data-folder]").forEach(b=>b.onclick=()=>openFolder(b.dataset.folder));document.querySelectorAll("[data-delete-folder]").forEach(b=>b.onclick=e=>{e.stopPropagation();deleteFolder(Number(b.dataset.deleteFolder),b.dataset.folderName,Number(b.dataset.folderCount))})}
 $("category").addEventListener("change",function(){const c=categories.find(x=>x.name===this.value);if(c)setSectionChoice(c.section==="decoration"?"decoration":"product")});
 function debounce(fn,ms){let t;return()=>{clearTimeout(t);t=setTimeout(fn,ms||130)}};$("folderSearch").oninput=debounce(renderFolders);
 function openFolder(name){selectedFolder=name;if(name!=="All"&&!$("productId").value)setCategoryValue(name);renderFolders();renderProducts();switchTab("products")}
-function emptyState(title,text){return '<div class="empty"><div class="empty-icon">'+icon("search")+'</div><h3>'+esc(title)+'</h3><p>'+esc(text)+'</p></div>'}
+function emptyState(title,text,cta){return '<div class="empty"><div class="empty-icon">'+icon("search")+'</div><h3>'+esc(title)+'</h3><p>'+esc(text)+'</p>'+(cta?'<button type="button" class="btn btn-primary small empty-cta" data-empty-action="'+cta[1]+'">'+cta[0]+'</button>':"")+'</div>'}
 function productCard(p,i){const img=p.image_data?'<img loading="lazy" decoding="async" src="'+esc(imageSrc(p.image_data))+'" alt="'+esc(p.name)+'" onerror="this.outerHTML=\'<div class=&quot;thumb&quot; aria-hidden=&quot;true&quot;></div>\'">':'<div class="thumb" aria-hidden="true">'+icon("box")+'</div>';const price=p.price>0?money(p.price)+(p.mrp>p.price?'<del>'+money(p.mrp)+'</del>':""):"Price not set";return '<article class="product"><div class="product-media">'+img+'</div><div class="product-main"><h3>'+esc(p.name)+'</h3><div class="order-id"><span>Order ID</span><b>'+esc(orderId(p))+'</b></div><div class="product-meta">'+esc(p.category||"No category")+'</div><div class="product-price">'+price+'</div><div class="badges"><span class="badge section-'+(p.section==="decoration"?"decoration":"product")+'">'+(p.section==="decoration"?"Decoration":"Product")+'</span><span class="badge '+esc(p.status)+'">'+esc(p.status)+'</span><span class="badge stock">Stock: '+Number(p.stock||0).toLocaleString("en-IN")+'</span></div></div><div class="actions"><button class="btn btn-light small product-edit" data-edit="'+p.id+'">Edit</button><button class="btn btn-red small product-delete" data-delete="'+p.id+'">Delete</button></div></article>'}
 function bindProductButtons(scope=document){scope.querySelectorAll("[data-edit]").forEach(b=>b.onclick=()=>editProduct(Number(b.dataset.edit)));scope.querySelectorAll("[data-delete]").forEach(b=>b.onclick=()=>deleteProduct(Number(b.dataset.delete)))}
-function renderProducts(){const q=$("productSearch").value.trim().toLowerCase(),status=$("productStatusFilter").value,sectionF=$("productSectionFilter").value,sort=$("productSort").value;let arr=products.filter(p=>{const inFolder=selectedFolder==="All"||p.category===selectedFolder,inStatus=status==="all"||p.status===status,inSection=sectionF==="all"||(p.section||"product")===sectionF,matches=!q||String(p.name||"").toLowerCase().includes(q)||String(p.category||"").toLowerCase().includes(q)||orderId(p).toLowerCase().includes(q)||String(p.description||"").toLowerCase().includes(q);return inFolder&&inStatus&&inSection&&matches});arr.sort((a,b)=>sort==="price-low"?a.price-b.price:sort==="price-high"?b.price-a.price:sort==="stock-low"?a.stock-b.stock:String(a.name||"").localeCompare(String(b.name||"")));$("productListTitle").textContent=selectedFolder==="All"?"All Products":selectedFolder;$("productListSub").textContent=selectedFolder==="All"?"Products from every category folder.":"Showing products inside the "+selectedFolder+" folder.";$("productResultText").textContent=arr.length+" product"+(arr.length===1?"":"s")+" shown";$("productList").innerHTML=arr.length?arr.map(productCard).join(""):(productsLoadError&&!products.length?emptyState("Products could not load",productsLoadError+" Tap Refresh Data in Settings to try again."):emptyState("No products found","Try another search, status filter or category folder."));bindProductButtons($("productList"))}
-function renderRecent(){const arr=[...products].slice(0,4);$("recentProducts").innerHTML=arr.length?arr.map(productCard).join(""):emptyState("No products yet","Add your first product to the live store.");bindProductButtons($("recentProducts"))}
+function renderProducts(){const q=$("productSearch").value.trim().toLowerCase(),status=$("productStatusFilter").value,sectionF=$("productSectionFilter").value,sort=$("productSort").value;let arr=products.filter(p=>{const inFolder=selectedFolder==="All"||p.category===selectedFolder,inStatus=status==="all"||p.status===status,inSection=sectionF==="all"||(p.section||"product")===sectionF,matches=!q||String(p.name||"").toLowerCase().includes(q)||String(p.category||"").toLowerCase().includes(q)||orderId(p).toLowerCase().includes(q)||String(p.description||"").toLowerCase().includes(q);return inFolder&&inStatus&&inSection&&matches});arr.sort((a,b)=>sort==="price-low"?a.price-b.price:sort==="price-high"?b.price-a.price:sort==="stock-low"?a.stock-b.stock:String(a.name||"").localeCompare(String(b.name||"")));$("productListTitle").textContent=selectedFolder==="All"?"All Products":selectedFolder;$("productListSub").textContent=selectedFolder==="All"?"Products from every category folder.":"Showing products inside the "+selectedFolder+" folder.";$("productResultText").textContent=arr.length+" product"+(arr.length===1?"":"s")+" shown";$("productList").innerHTML=arr.length?arr.map(productCard).join(""):(productsLoadError&&!products.length?emptyState("Products could not load",productsLoadError+" Tap Refresh Data in Settings to try again."):emptyState("No products found","Try another search, status filter or category folder.",products.length?["Clear Search","clear-productSearch"]:["Add Product","add-product"]));bindProductButtons($("productList"))}
+function renderRecent(){const arr=[...products].slice(0,4);$("recentProducts").innerHTML=arr.length?arr.map(productCard).join(""):emptyState("No products yet","Add your first product to the live store.",["Add Product","add-product"]);bindProductButtons($("recentProducts"))}
 $("productSearch").oninput=debounce(renderProducts);$("productStatusFilter").onchange=renderProducts;$("productSectionFilter").onchange=renderProducts;$("productSort").onchange=renderProducts;
 $("showAllProductsBtn").onclick=()=>{selectedFolder="All";$("productSearch").value="";$("productStatusFilter").value="all";$("productSectionFilter").value="all";renderFolders();renderProducts()};
 function setPreview(src){imageData=src||"";$("imagePreview").innerHTML=src?'<img loading="eager" decoding="async" src="'+esc(imageSrc(src))+'" alt="Product preview">':'<div class="preview-placeholder">'+icon("image")+'<div><b>No photo selected</b><div class="muted">Your product photo preview will appear here.</div></div></div>'}
 function setSectionChoice(v){$("section").value=v;$("sectionProductChoice").classList.toggle("active",v==="product");$("sectionDecorationChoice").classList.toggle("active",v==="decoration");$("sectionProductChoice").setAttribute("aria-pressed",v==="product");$("sectionDecorationChoice").setAttribute("aria-pressed",v==="decoration")}
 function resetForm(){$("productForm").reset();$("productId").value="";$("stock").value=100;$("status").value="active";setSectionChoice("product");if(selectedFolder!=="All")setCategoryValue(selectedFolder);setPreview("");$("formTitle").textContent="Add Product";$("saveBtn").textContent="Add Product to Live Store";$("cancelEdit").classList.add("hidden");$("formError").textContent=""}
-function startAddProduct(){resetForm();switchTab("products");setTimeout(()=>$("name").focus(),120)}
+function startAddProduct(){resetForm();switchTab("products");setTimeout(()=>{$("editorCard").scrollIntoView({behavior:"smooth",block:"start"});$("name").focus({preventScroll:true})},120)}
 $("topAddBtn").onclick=startAddProduct;$("cancelEdit").onclick=resetForm;
 document.querySelectorAll("[data-action]").forEach(b=>b.onclick=()=>{if(b.dataset.action==="add-product")startAddProduct();if(b.dataset.action==="open-folders")switchTab("folders");if(b.dataset.action==="open-products")switchTab("products")});
-function editProduct(id){const p=products.find(x=>x.id===id);if(!p)return;switchTab("products");$("productId").value=p.id;$("name").value=p.name;$("orderId").value=orderId(p);setCategoryValue(p.category);$("price").value=p.price>0?p.price:"";$("mrp").value=p.mrp>0?p.mrp:"";$("stock").value=p.stock;$("status").value=p.status;setSectionChoice(p.section==="decoration"?"decoration":"product");$("description").value=descriptionWithoutOrderId(p.description||"");setPreview(p.image_data||"");$("formTitle").textContent="Edit Product";$("saveBtn").textContent="Save Product Changes";$("cancelEdit").classList.remove("hidden");window.scrollTo({top:0,behavior:"smooth"})}
+function editProduct(id){const p=products.find(x=>x.id===id);if(!p)return;switchTab("products");$("productId").value=p.id;$("name").value=p.name;$("orderId").value=orderId(p);setCategoryValue(p.category);$("price").value=p.price>0?p.price:"";$("mrp").value=p.mrp>0?p.mrp:"";$("stock").value=p.stock;$("status").value=p.status;setSectionChoice(p.section==="decoration"?"decoration":"product");$("description").value=descriptionWithoutOrderId(p.description||"");setPreview(p.image_data||"");$("formTitle").textContent="Edit Product";$("saveBtn").textContent="Save Product Changes";$("cancelEdit").classList.remove("hidden");$("editorCard").scrollIntoView({behavior:"smooth",block:"start"})}
 async function deleteProduct(id){const p=products.find(x=>x.id===id);if(!await askDelete("Delete this product?","\""+(p?p.name:id)+"\" will be removed from the live store. This cannot be undone.","Delete Product"))return;try{await api("/api/admin/products/"+id,{method:"DELETE"});toast("The product has been deleted.");resetForm();await loadAll()}catch(e){toast(e.message)}}
 $("imageFile").onchange=e=>{const file=e.target.files&&e.target.files[0];if(!file)return;const reader=new FileReader();reader.onload=()=>{const img=new Image();img.onload=()=>{const max=900,scale=Math.min(1,max/Math.max(img.width,img.height)),canvas=document.createElement("canvas");canvas.width=Math.round(img.width*scale);canvas.height=Math.round(img.height*scale);canvas.getContext("2d").drawImage(img,0,0,canvas.width,canvas.height);setPreview(canvas.toDataURL("image/jpeg",0.82))};img.src=reader.result};reader.readAsDataURL(file)};
 $("productForm").onsubmit=async e=>{e.preventDefault();if(window._mediaBusy){toast("Please wait - photos/videos are still being prepared.");return}$("formError").textContent="";$("saveBtn").disabled=true;$("saveBtn").textContent="Saving to Live Store…";const id=$("productId").value,oid=$("orderId").value.trim(),desc=$("description").value.trim();try{if(typeof ensureMainPoster==="function")await ensureMainPoster()}catch(e){}const payload={name:$("name").value,category:$("category").value,price:$("price").value===""?0:Number($("price").value),mrp:$("mrp").value===""?0:Number($("mrp").value),stock:Number($("stock").value||0),status:$("status").value,section:$("section").value,description:(oid?"Order ID: "+oid+". ":"")+desc,image_data:imageData,media:mediaItems.map(m=>({type:m.type,src:m.src}))};try{/* Stable id for an identical re-save after a lost response, so the server de-duplicates instead of creating a second product. Changed payload = new id. */const _fpSrc=JSON.stringify(payload);let _h=2166136261>>>0;for(let i=0;i<_fpSrc.length;i++){_h^=_fpSrc.charCodeAt(i);_h=Math.imul(_h,16777619)>>>0}const _fp=_fpSrc.length+"-"+_h.toString(36);if(!window._pendingSave||window._pendingSave.fp!==_fp)window._pendingSave={fp:_fp,id:"req-"+Date.now()+"-"+Math.random().toString(36).slice(2)};payload.client_request_id=window._pendingSave.id;const bodyText=JSON.stringify(payload);if(bodyText.length>13500000)throw new Error("Photos and videos together are too large ("+(bodyText.length/1048576).toFixed(1)+" MB). Remove one item or use a shorter video, then save again.");await api(id?"/api/admin/products/"+id:"/api/admin/products",{method:id?"PUT":"POST",body:bodyText});window._pendingSave=null;toast(id?"Product updated on the live store.":"Product added to the live store.");if(currentDraftId){storeDrafts(loadDrafts().filter(x=>x.id!==currentDraftId));currentDraftId=null}resetForm();await loadAll()}catch(err){$("formError").textContent=err.message}finally{$("saveBtn").disabled=false;$("saveBtn").textContent=$("productId").value?"Save Product Changes":"Add Product to Live Store"}};
-function renderCustomers(){const q=$("customerSearch").value.trim().toLowerCase(),qDigits=q.replace(/\D/g,""),arr=customers.filter(c=>!q||String(c.name||"").toLowerCase().includes(q)||(qDigits.length>=3&&String(c.mobile||"").replace(/\D/g,"").includes(qDigits)));$("customerResultText").textContent=arr.length+" customer"+(arr.length===1?"":"s")+" shown";if(!arr.length){$("customerList").innerHTML=(customersLoadError&&!customers.length)?emptyState("Customers could not load",customersLoadError+" Tap Refresh Data in Settings to try again."):emptyState(customers.length?"No customer found":"No customers yet",customers.length?"Try another name or mobile number.":"Registered storefront customers will appear here.");return}$("customerList").innerHTML='<div class="customers">'+arr.map((c,i)=>{const date=orderDateIst(c.created_at);const mobile=String(c.mobile||"").replace(/\D/g,"").slice(-10);return '<article class="customer"><span class="avatar">'+esc(initials(c.name))+'</span><div class="customer-main"><b>'+esc(c.name)+'</b><span>'+(mobile.length===10?'+91 '+mobile:esc(c.mobile||"No mobile number"))+'</span><span>Registered: '+esc(date||"—")+'</span></div><a class="btn btn-green tiny" target="_blank" rel="noopener" href="https://wa.me/91'+mobile+'">WhatsApp</a></article>'}).join("")+'</div>'}
+function renderCustomers(){const q=$("customerSearch").value.trim().toLowerCase(),qDigits=q.replace(/\D/g,""),arr=customers.filter(c=>!q||String(c.name||"").toLowerCase().includes(q)||(qDigits.length>=3&&String(c.mobile||"").replace(/\D/g,"").includes(qDigits)));$("customerResultText").textContent=arr.length+" customer"+(arr.length===1?"":"s")+" shown";if(!arr.length){$("customerList").innerHTML=(customersLoadError&&!customers.length)?emptyState("Customers could not load",customersLoadError+" Tap Refresh Data in Settings to try again."):emptyState(customers.length?"No customer found":"No customers yet",customers.length?"Try another name or mobile number.":"Registered storefront customers will appear here.",customers.length&&q?["Clear Search","clear-customerSearch"]:null);return}$("customerList").innerHTML='<div class="customers">'+arr.map((c,i)=>{const date=orderDateIst(c.created_at);const mobile=String(c.mobile||"").replace(/\D/g,"").slice(-10);return '<article class="customer"><span class="avatar">'+esc(initials(c.name))+'</span><div class="customer-main"><b>'+esc(c.name)+'</b><span>'+(mobile.length===10?'+91 '+mobile.slice(0,5)+' '+mobile.slice(5):esc(c.mobile||"No mobile number"))+'</span><span>Registered: '+esc(date||"—")+'</span></div><div class="customer-actions">'+(mobile.length===10?'<a class="btn btn-light tiny" href="tel:+91'+mobile+'" aria-label="Call '+esc(c.name)+'">Call</a><a class="btn btn-green tiny" target="_blank" rel="noopener" href="https://wa.me/91'+mobile+'" aria-label="WhatsApp '+esc(c.name)+'">WhatsApp</a>':"")+'</div></article>'}).join("")+'</div>'}
 $("customerSearch").oninput=debounce(renderCustomers);
 if($("orderSearch"))$("orderSearch").oninput=debounce(renderOrders);$("refreshOrdersBtn").onclick=async e=>{const b=e.currentTarget;b.disabled=true;b.textContent="Refreshing…";try{await loadOrders();renderOrders();toast(ordersLoadError?"Orders could not load. Please try again.":"Orders refreshed.")}finally{b.disabled=false;b.textContent="Refresh"}};$("refreshMonthlyBtn").onclick=async e=>{const b=e.currentTarget;b.disabled=true;b.textContent="Refreshing…";try{await loadMonthlyLogins();renderMonthlyLogins();toast(monthlyLoadError?"Monthly logins could not load. Please try again.":"Monthly logins refreshed.")}finally{b.disabled=false;b.textContent="Refresh"}};
 $("passwordForm").onsubmit=async e=>{e.preventDefault();$("passwordError").textContent="";$("passwordSuccess").textContent="";const cur=$("currentPassword").value,next=$("newPassword").value;if(next.length<6){$("passwordError").textContent="New password must be at least 6 characters.";$("newPassword").focus();return}if(next!==$("confirmPassword").value){$("passwordError").textContent="New password and confirm password do not match.";$("confirmPassword").focus();return}if(next===cur){$("passwordError").textContent="New password must be different from your current password.";$("newPassword").focus();return}const btn=$("updatePasswordBtn");btn.disabled=true;btn.textContent="Updating…";try{const d=await api("/api/auth/change-password",{method:"POST",body:JSON.stringify({current_password:cur,new_password:next})});if(d.token)token=d.token;if(d.user)adminUser=d.user;saveAdminSession();resetPasswordFields();$("passwordSuccess").textContent="Password updated successfully.";toast("Password updated successfully.")}catch(err){$("passwordError").textContent=err.message}finally{btn.disabled=false;btn.textContent="Update Password"}};
@@ -1247,7 +1248,7 @@ function renderDrafts(){
   $("draftList").querySelectorAll("[data-draft-resume]").forEach(b=>b.onclick=()=>resumeDraft(b.dataset.draftResume));
   $("draftList").querySelectorAll("[data-draft-delete]").forEach(b=>b.onclick=async()=>{if(!await askDelete("Delete this draft?","This saved draft will be deleted from this device. This cannot be undone.","Delete Draft"))return;storeDrafts(loadDrafts().filter(x=>x.id!==b.dataset.draftDelete));if(currentDraftId===b.dataset.draftDelete)currentDraftId=null;renderDrafts();toast("Draft deleted.")});
 }
-function resumeDraft(id){if(checkDirty()&&currentDraftId!==id){showDraftDialog(()=>resumeDraft(id));return}const d=loadDrafts().find(x=>x.id===id);if(!d)return;currentDraftId=d.id;$("productId").value=d.productId||"";$("name").value=d.name||"";$("orderId").value=d.orderId||"";setCategoryValue(d.category||"");$("price").value=d.price||"";$("mrp").value=d.mrp||"";$("stock").value=d.stock||100;$("status").value=d.status||"active";setSectionChoice(d.section==="decoration"?"decoration":"product");$("description").value=d.description||"";mediaItems=Array.isArray(d.media)?d.media:[];renderMedia();$("formTitle").textContent=d.productId?"Edit Product (Draft)":"Add Product (Draft)";$("saveBtn").textContent=d.productId?"Save Product Changes":"Add Product to Live Store";$("cancelEdit").classList.remove("hidden");markClean();formDirty=true;window.scrollTo({top:0,behavior:"smooth"});toast("Draft opened. Save it to publish on the live store.")}
+function resumeDraft(id){if(checkDirty()&&currentDraftId!==id){showDraftDialog(()=>resumeDraft(id));return}const d=loadDrafts().find(x=>x.id===id);if(!d)return;currentDraftId=d.id;$("productId").value=d.productId||"";$("name").value=d.name||"";$("orderId").value=d.orderId||"";setCategoryValue(d.category||"");$("price").value=d.price||"";$("mrp").value=d.mrp||"";$("stock").value=d.stock||100;$("status").value=d.status||"active";setSectionChoice(d.section==="decoration"?"decoration":"product");$("description").value=d.description||"";mediaItems=Array.isArray(d.media)?d.media:[];renderMedia();$("formTitle").textContent=d.productId?"Edit Product (Draft)":"Add Product (Draft)";$("saveBtn").textContent=d.productId?"Save Product Changes":"Add Product to Live Store";$("cancelEdit").classList.remove("hidden");markClean();formDirty=true;$("editorCard").scrollIntoView({behavior:"smooth",block:"start"});toast("Draft opened. Save it to publish on the live store.")}
 let draftReturnFocus=null;function showDraftDialog(action){pendingAction=action;draftReturnFocus=document.activeElement;$("draftDialog").classList.remove("hidden");$("draftSaveBtn").focus()}
 function hideDraftDialog(){$("draftDialog").classList.add("hidden");if(draftReturnFocus&&document.contains(draftReturnFocus))draftReturnFocus.focus();draftReturnFocus=null}
 function proceedPending(){const a=pendingAction;pendingAction=null;allowLeave=true;try{if(a)a()}finally{allowLeave=false}}
@@ -1716,6 +1717,520 @@ img{image-rendering:auto}
   .main{padding-bottom:calc(140px + env(safe-area-inset-bottom))}
   [data-panel="customers"]{padding-bottom:20px}
   .mobile-nav{z-index:90}
+}
+</style>
+<style id="polish-2026-12-24">
+/* A1 admin polished finishing (local preview, unpublished). Transform/opacity only. */
+/* Header contrast + live-store eye */
+.mobile-brand span{color:rgba(255,255,255,.92)!important}
+.mobile-live{display:grid;place-items:center;color:#fff;text-decoration:none}
+.mobile-live .icon{width:22px;height:22px}
+.section-kicker{color:#b30f68!important}
+body.dark .section-kicker{color:#ffb7d9!important}
+/* Dashboard: stats above fold, compact hero, nested panel hidden on mobile */
+.stats{grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.stat{text-align:left;font:inherit;color:inherit;cursor:pointer;display:block;width:100%}
+.stat b{display:block}
+.stat .label{display:block}
+.hero{padding:clamp(20px,3vw,30px);margin-bottom:16px}
+.hero h2{font-size:clamp(26px,3.4vw,38px);margin:12px 0 8px}
+.hero p{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.hero-actions{margin-top:16px}
+.hero-panel{padding:16px}
+.hero-panel strong{font-size:28px!important}
+@media(max-width:860px){
+  .stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .stats .stat:last-child{grid-column:1/-1}
+  .stat{padding:15px}
+  .hero{padding:20px 18px}
+  .hero h2{font-size:27px}
+  .hero-panel{display:none}
+  .hero-grid{grid-template-columns:1fr}
+}
+/* Bottom nav: equal cells, 10.5px labels, distinct active */
+.mobile-nav{grid-template-columns:repeat(6,minmax(0,1fr))!important;gap:3px!important}
+.mobile-nav button{font-size:10.5px!important;min-width:0!important;padding:7px 1px 6px!important;transform:none!important}
+.mobile-nav button span{font-size:10.5px!important;letter-spacing:-.02em;white-space:nowrap;overflow:visible!important}
+.mobile-nav button.active{transform:none!important;box-shadow:0 8px 20px rgba(224,33,138,.32)}
+/* Products: list first, editor below (DOM/logic unchanged) */
+[data-panel="products"]:not(.hidden){display:flex;flex-direction:column}
+#productListCard{order:1}#draftsCard{order:2}#editorCard{order:3;scroll-margin-top:84px}
+#editorCard .card-head{margin-bottom:12px}
+/* Folders: shorter photo area */
+.folder-photo{height:104px!important}
+@media(max-width:860px){.folder-photo{height:88px!important}}
+/* Orders: pill, total top-right, equal actions */
+.order-card-head{flex-wrap:nowrap}
+.order-head-copy{min-width:0;flex:1}
+.order-total{flex:0 0 auto;text-align:right;white-space:nowrap}
+.order-name-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.status-pill{display:inline-flex;align-items:center;padding:3px 10px;border-radius:999px;font-size:11px;font-weight:800;letter-spacing:.04em;background:var(--amber-soft);color:var(--amber);border:1px solid #f3d9ae}
+.status-pill.status-delivered,.status-pill.status-completed{background:var(--green-soft);color:var(--green);border-color:#bfe6d2}
+.status-pill.status-cancelled,.status-pill.status-canceled{background:var(--red-soft);color:var(--red);border-color:#f2c6c1}
+.order-phone{white-space:nowrap}
+.order-actions .btn{white-space:nowrap!important}
+@media(min-width:861px){
+  .order-actions{grid-template-columns:repeat(5,minmax(0,1fr))!important}
+  .order-actions [data-delete-order]{grid-column:auto!important}
+}
+/* Customers: compact Monthly Logins + equal Call/WhatsApp */
+.monthly-big-btn{padding:15px 18px!important;border-radius:24px!important;margin-bottom:14px}
+.monthly-big-btn b{font-size:17px}
+.customer{flex-wrap:wrap}
+.customer-main{flex:1;min-width:0}
+.customer-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%}
+.customer-actions .btn{min-height:44px;display:flex;align-items:center;justify-content:center;font-size:14px}
+/* Settings: compact owner row, equal detail rows with icons */
+.account-cover{display:flex;align-items:center;gap:14px;padding:18px 20px!important}
+.account-cover .avatar{width:52px;height:52px;margin:0!important;flex:0 0 auto}
+.account-cover-copy{min-width:0}
+.account-cover h3{font-size:20px!important;margin:0 0 2px!important;overflow-wrap:anywhere}
+.account-cover p{color:rgba(255,255,255,.88)!important}
+.detail-row{min-height:54px;align-items:center;padding:8px 0!important}
+.detail-label{display:inline-flex;align-items:center;gap:9px}
+.detail-icon{display:grid;place-items:center;width:34px;height:34px;border-radius:12px;background:var(--pink-soft);color:var(--pink-dark);flex:0 0 auto}
+.detail-icon .icon{width:18px;height:18px}
+body.dark .detail-icon{background:#3a1d30;color:#ffb7d9}
+.website-row b{font-size:13px!important}
+@media(max-width:860px){
+  [data-panel="products"] .toolbar{grid-template-columns:1fr 1fr!important}
+  [data-panel="products"] .toolbar .search-wrap{grid-column:1/-1}
+  [data-panel="products"] .toolbar select{min-width:0}
+}
+/* Search clear (x) */
+.search-wrap input{padding-right:46px!important}
+.search-clear{position:absolute;right:7px;top:50%;transform:translateY(-50%);width:34px;height:34px;min-height:34px;border:0;border-radius:50%;background:var(--pink-soft);color:var(--pink-dark);font-size:17px;font-weight:800;line-height:1;display:none;place-items:center;cursor:pointer;padding:0}
+.search-wrap.has-value .search-clear{display:grid}
+body.dark .search-clear{background:#3a1d30;color:#ffb7d9}
+/* Empty-state CTA + dialog hierarchy */
+.empty-cta{margin-top:16px;min-height:48px;padding:12px 22px}
+.draft-discard{color:var(--red)!important;border:1.5px solid #f2c6c1!important;background:#fff!important}
+.draft-continue{background:transparent!important;border:0!important;color:var(--muted)!important;box-shadow:none!important}
+body.dark .draft-discard{background:transparent!important}
+/* Finishing fixes from mock QA */
+.order-card-head{align-items:flex-start!important}
+.order-total{align-self:flex-start!important;margin-top:2px}
+[data-panel="orders"] .card-head{flex-direction:row!important;align-items:flex-start;gap:12px}
+[data-panel="orders"] .card-head>div{flex:1;min-width:0}
+#refreshOrdersBtn{flex:0 0 auto;min-height:44px}
+.customer{display:flex!important;flex-wrap:wrap}
+.customer-actions{flex:1 1 100%;width:100%}
+.customer-actions .btn{width:100%}
+.monthly-big-btn{padding:13px 16px!important}
+.monthly-big-btn span span{font-size:13px}
+.folders{align-items:stretch}
+.folder{height:100%}
+.folder-open{display:flex;flex-direction:column;width:100%}
+.folder-body{flex:1;width:100%}
+.detail-row{height:62px;min-height:62px;padding:8px 14px!important;gap:10px}
+.detail-label{gap:7px;font-size:13px;white-space:nowrap}
+.detail-icon{width:30px;height:30px;border-radius:10px}
+.detail-row b{min-width:0;font-size:14px;overflow-wrap:anywhere}
+.website-row b{font-size:12.5px!important}
+@media(max-width:860px){[data-panel="products"] .toolbar #productSort{grid-column:1/-1}}
+/* Nav labels fully visible + order total top-right + customer pair */
+.mobile-nav{left:4px!important;right:4px!important;padding:6px!important;gap:2px!important}
+.mobile-nav button{overflow:visible!important;padding:7px 0 6px!important}
+.mobile-nav button span{width:auto!important;letter-spacing:-.04em!important}
+.order-card-head{display:grid!important;grid-template-columns:minmax(0,1fr) auto!important;align-items:start!important}
+.order-total{max-width:none!important;text-align:right!important}
+.customer-actions .btn{grid-column:auto!important;margin-top:0!important}
+.top-actions .btn{white-space:nowrap}
+.hero-actions .btn{width:auto}
+.detail-row{display:flex!important;justify-content:space-between;align-items:center}
+.website-row{flex-direction:column!important;align-items:flex-start!important;justify-content:center;gap:2px}
+.website-row b{text-align:left!important;white-space:nowrap;overflow-wrap:normal}
+@media(prefers-reduced-motion:reduce){
+  .hero,.stat,.folder,.customer,.order-card,.mobile-nav button{animation:none!important;transition:none!important}
+}
+</style>
+<script id="polish-2026-12-24-js">
+/* UI only: search clear buttons + empty-state actions. Existing render logic untouched. */
+(function(){
+  document.querySelectorAll(".search-wrap input[type='search']").forEach(function(input){
+    var wrap=input.closest(".search-wrap");if(!wrap)return;
+    var btn=document.createElement("button");
+    btn.type="button";btn.className="search-clear";btn.textContent="\u00d7";
+    btn.setAttribute("aria-label","Clear search");
+    wrap.appendChild(btn);
+    function sync(){wrap.classList.toggle("has-value",!!input.value)}
+    input.addEventListener("input",sync);sync();
+    btn.addEventListener("click",function(){
+      input.value="";sync();
+      input.dispatchEvent(new Event("input",{bubbles:true}));
+      input.focus();
+    });
+  });
+  document.addEventListener("click",function(e){
+    var b=e.target.closest("[data-empty-action]");if(!b)return;
+    var a=b.dataset.emptyAction;
+    if(a.indexOf("clear-")===0){
+      var input=document.getElementById(a.slice(6));
+      if(input){input.value="";input.dispatchEvent(new Event("input",{bubbles:true}))}
+      if(a==="clear-productSearch"){
+        var st=document.getElementById("productStatusFilter"),se=document.getElementById("productSectionFilter");
+        if(st)st.value="all";if(se)se.value="all";
+        if(input)input.dispatchEvent(new Event("input",{bubbles:true}));
+      }
+    }else if(a==="add-product"&&typeof startAddProduct==="function"){startAddProduct()}
+    else if(a==="refresh-orders"){var r=document.getElementById("refreshOrdersBtn");if(r)r.click()}
+  });
+})();
+</script>
+<style id="polish-round2-2026-12-24">
+/* A1 Admin polish round 2 (local preview, unpublished).
+   One spacing/type rhythm, equal cards/buttons, no clipped labels.
+   CSS only: auth, data, upload and order logic untouched. */
+
+/* ---------- rhythm: fewer sizes, one scale ---------- */
+:root{--r-card:26px;--r-inner:18px;--r-pill:999px;
+  --shadow-card:0 10px 30px rgba(120,20,75,.09);
+  --shadow-pop:0 18px 44px rgba(120,20,75,.18)}
+body{font-size:15px;line-height:1.5}
+.card{border-radius:var(--r-card)!important;padding:22px!important;margin-bottom:16px!important;box-shadow:var(--shadow-card)!important}
+.card h2{font-size:22px!important;line-height:1.2!important;letter-spacing:-.02em!important;margin:0 0 4px!important}
+.section-kicker{font-size:11px!important;letter-spacing:.14em!important;margin-bottom:5px!important}
+.muted,.card-head p{font-size:13.5px!important;line-height:1.5!important}
+.card-head{display:flex!important;flex-wrap:nowrap!important;align-items:flex-start!important;gap:14px!important;margin-bottom:16px!important}
+.card-head>div:first-child{flex:1 1 auto;min-width:0}
+.card-head>.btn{flex:0 0 auto!important;min-height:42px!important;padding:10px 16px!important;font-size:14px!important;white-space:nowrap!important}
+.btn{min-height:48px;padding:12px 20px;font-size:15px;line-height:1.2}
+.btn.small{min-height:44px;padding:10px 16px;font-size:14px}
+.btn.tiny{min-height:44px;padding:10px 14px;font-size:14px}
+.icon{width:21px;height:21px;stroke-width:2}
+.result-line{font-size:13px!important;margin:0 2px 12px!important}
+.result-line span:last-child{color:#a87b94;font-weight:600}
+
+/* ---------- brand / header: normal case, equal icon buttons ---------- */
+.brand b,.mobile-brand b{text-transform:none!important;letter-spacing:-.01em!important;font-weight:800!important}
+.brand>span:not(.logo-bg)>span,.mobile-brand>span:not(.logo-bg)>span{text-transform:none!important;letter-spacing:.01em!important;font-weight:600!important;opacity:.85!important}
+.mobile-top{padding:calc(10px + env(safe-area-inset-top)) 14px 10px!important;gap:10px!important;border-radius:0 0 24px 24px!important}
+.mobile-brand{gap:10px!important;min-width:0}
+.mobile-brand .logo-bg{width:54px!important;height:44px!important;border-radius:14px!important;flex:0 0 auto}
+.mobile-brand b{font-size:17px!important;line-height:1.15!important;white-space:nowrap}
+.mobile-brand>span:not(.logo-bg)>span{font-size:12px!important;margin-top:1px!important;white-space:nowrap}
+.mobile-account{gap:8px!important;flex:0 0 auto}
+#mobileAvatar{display:none!important}
+.mobile-account .icon-btn{width:44px!important;height:44px!important;min-width:44px;min-height:44px;border-radius:14px!important;display:grid!important;place-items:center!important;padding:0!important}
+.mobile-account .icon-btn .icon{width:21px;height:21px}
+.sidebar .logo-bg{width:58px!important;height:47px!important;border-radius:15px!important}
+.sidebar .brand b{font-size:18px!important}
+.sidebar .brand>span:not(.logo-bg)>span{font-size:12px!important}
+.nav button{min-height:50px!important;padding:12px 14px!important;font-size:15px!important;gap:12px!important;border-radius:16px!important}
+.nav button .icon{width:21px;height:21px}
+.side-account{border-radius:20px!important;padding:16px!important}
+.side-account .btn{min-height:46px!important}
+
+/* ---------- topbar: title + one compact primary, no full-width pill ---------- */
+.topbar{display:flex!important;align-items:center!important;gap:14px!important;margin-bottom:16px!important}
+.topbar>div:first-child{flex:1 1 auto;min-width:0}
+.topbar h1{font-size:34px!important;line-height:1.1!important;letter-spacing:-.03em!important}
+.topbar p{font-size:14px!important;margin-top:4px!important;line-height:1.45}
+.top-actions{display:flex!important;gap:10px!important;flex:0 0 auto;flex-wrap:nowrap!important}
+.top-actions .btn{min-height:48px!important;padding:12px 20px!important;font-size:15px!important;white-space:nowrap!important;flex:0 0 auto!important}
+@media(max-width:860px){
+  .main{padding:0 14px calc(112px + env(safe-area-inset-bottom))!important}
+  .mobile-top{margin:0 -14px 16px!important}
+  .topbar h1{font-size:28px!important}
+  .topbar p{font-size:13.5px!important}
+  .top-actions .btn-light{display:none!important}
+  .top-actions .btn{min-height:46px!important;padding:11px 16px!important;font-size:14px!important}
+  .card{padding:18px!important;border-radius:24px!important}
+  .card h2{font-size:20px!important}
+}
+
+/* ---------- dashboard stats: equal height, aligned, no orphan ---------- */
+.stats{display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr))!important;gap:12px!important;margin-bottom:16px!important;align-items:stretch!important}
+.stat{display:flex!important;flex-direction:column!important;align-items:flex-start!important;height:100%!important;
+  padding:18px!important;border-radius:var(--r-card)!important;box-shadow:var(--shadow-card)!important;text-align:left}
+.stat-icon{width:44px!important;height:44px!important;border-radius:15px!important;margin:0 0 14px!important;flex:0 0 auto}
+.stat-icon .icon{width:22px;height:22px}
+.stat b{font-size:32px!important;line-height:1!important;margin:0 0 7px!important;letter-spacing:-.03em}
+.stat .label{font-size:11px!important;letter-spacing:.09em!important;line-height:1.35!important;min-height:30px;display:block}
+.stat>span:last-child{font-size:13px!important;line-height:1.4!important;margin-top:auto;padding-top:5px}
+.stats .skeleton{min-height:196px;border-radius:var(--r-card)}
+.hero{border-radius:var(--r-card)!important;padding:26px!important;margin-bottom:16px!important;box-shadow:var(--shadow-pop)!important}
+.hero h2{font-size:32px!important;margin:12px 0 8px!important;line-height:1.12!important}
+.hero p{font-size:15px!important;line-height:1.55!important}
+.hero-actions{margin-top:18px!important}
+.hero-actions .btn{min-height:48px!important;padding:12px 20px!important;flex:0 0 auto!important}
+.hero-panel{border-radius:20px!important;padding:18px!important}
+.hero-panel strong{font-size:26px!important;line-height:1.15!important}
+.hero-mini{gap:10px!important;margin-top:14px!important}
+.hero-mini div{border-radius:16px!important;padding:12px 14px!important}
+.hero-mini b{font-size:19px!important;line-height:1.2}
+.hero-mini span{font-size:12.5px!important}
+.eyebrow{font-size:11px!important;letter-spacing:.12em!important;padding:7px 12px!important}
+@media(max-width:860px){
+  /* 5 cards: 2 + 3, every number above the fold, none full-width */
+  .stats{grid-template-columns:repeat(6,minmax(0,1fr))!important;gap:10px!important}
+  .stats .stat:nth-child(1),.stats .stat:nth-child(2){grid-column:span 3}
+  .stats .stat:nth-child(3),.stats .stat:nth-child(4),.stats .stat:nth-child(5){grid-column:span 2}
+  .stats .skeleton:nth-child(1),.stats .skeleton:nth-child(2){grid-column:span 3}
+  .stats .skeleton:nth-child(3),.stats .skeleton:nth-child(4),.stats .skeleton:nth-child(5){grid-column:span 2}
+  .stats .skeleton{min-height:128px}
+  .stat{padding:14px!important;border-radius:22px!important}
+  .stat-icon{width:38px!important;height:38px!important;border-radius:13px!important;margin-bottom:10px!important}
+  .stat-icon .icon{width:20px;height:20px}
+  .stat b{font-size:26px!important;margin-bottom:5px!important}
+  .stat .label{font-size:10.5px!important;letter-spacing:.05em!important;min-height:28px}
+  .stat>span:last-child{display:none!important}
+  .hero{padding:20px 18px!important;border-radius:24px!important}
+  .hero h2{font-size:25px!important}
+  .hero p{font-size:14px!important}
+  .hero-actions .btn{width:100%!important}
+}
+
+/* ---------- bottom nav: full labels, equal cells, no shift ---------- */
+@media(max-width:860px){
+  .mobile-nav{left:10px!important;right:10px!important;bottom:calc(8px + env(safe-area-inset-bottom))!important;
+    grid-template-columns:repeat(6,minmax(0,1fr))!important;gap:2px!important;padding:6px!important;
+    border-radius:24px!important;box-shadow:0 16px 40px rgba(120,20,75,.22)!important}
+  .mobile-nav button{min-height:56px!important;height:56px;padding:7px 1px 6px!important;gap:3px!important;
+    border-radius:18px!important;font-size:10px!important;font-weight:700!important;letter-spacing:-.02em!important;
+    display:grid!important;place-items:center!important;align-content:center!important;transform:none!important;overflow:visible!important}
+  .mobile-nav button span{font-size:10px!important;line-height:1.1!important;white-space:nowrap!important;width:auto!important;max-width:none!important}
+  .mobile-nav button .icon{width:21px!important;height:21px!important;transform:none!important}
+  .mobile-nav button.active{transform:none!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 6px 16px rgba(224,33,138,.30)!important}
+  .mobile-nav button.active .icon{transform:none!important}
+  .toast{bottom:calc(88px + env(safe-area-inset-bottom))!important}
+}
+
+/* ---------- toolbars / search / filters: one height ---------- */
+.toolbar{gap:10px!important;margin-bottom:14px!important;align-items:stretch!important}
+.search-wrap input,.toolbar select{height:52px!important;min-height:52px!important;border-radius:16px!important;font-size:15px!important;padding-top:0!important;padding-bottom:0!important}
+.search-wrap input{padding-left:46px!important;padding-right:46px!important}
+.search-wrap>.icon,.search-wrap>span{left:15px!important}
+.search-wrap .icon{width:20px;height:20px}
+.search-clear{width:34px;height:34px;min-height:34px;right:8px}
+.toolbar .btn{min-height:52px!important;height:52px}
+@media(max-width:860px){
+  [data-panel="products"] .toolbar{grid-template-columns:1fr 1fr!important}
+  [data-panel="products"] .toolbar .search-wrap{grid-column:1/-1}
+  [data-panel="products"] .toolbar #productSort{grid-column:1/-1}
+  .toolbar.toolbar-actions{grid-template-columns:1fr!important}
+  .toolbar.toolbar-actions .btn{width:100%!important}
+}
+
+/* ---------- folders: compact equal cards, delete aligned ---------- */
+.folders{gap:14px!important;align-items:stretch!important}
+.folder{display:flex!important;flex-direction:column!important;height:100%!important;border-radius:var(--r-card)!important;box-shadow:var(--shadow-card)!important}
+.folder-open{display:flex!important;flex-direction:column!important;flex:1;width:100%}
+.folder-photo{height:112px!important;aspect-ratio:auto!important;border-radius:0!important;flex:0 0 auto}
+.folder-icon-wrap{width:46px!important;height:46px!important;left:12px!important;bottom:12px!important;border-radius:15px!important}
+.folder-icon-wrap .icon{width:24px;height:24px}
+.folder-count{right:12px!important;bottom:12px!important;padding:6px 11px!important;font-size:12px!important;min-height:28px;display:inline-flex;align-items:center}
+.folder-body{flex:1!important;min-height:0!important;padding:14px 16px!important;align-items:flex-start!important;background:#fff5fa}
+.folder-copy{min-width:0}
+.folder-body b{font-size:16px!important;line-height:1.3!important;overflow-wrap:normal!important;word-break:normal!important}
+.folder-body span{font-size:13px!important;margin-top:3px!important;line-height:1.4}
+.folder-arrow{display:none!important}
+.folder-delete{margin:auto 14px 14px!important;width:calc(100% - 28px)!important;min-height:44px!important;
+  padding:10px 14px!important;font-size:14px!important;align-self:stretch!important;justify-content:center}
+.folder-delete .icon{width:17px;height:17px}
+@media(max-width:860px){
+  .folders{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:12px!important}
+  .folder{border-radius:22px!important}
+  .folder-photo{height:92px!important}
+  .folder-body{padding:13px 14px!important}
+  .folder-body b{font-size:15px!important}
+  .folder-delete{margin:auto 12px 12px!important;width:calc(100% - 24px)!important}
+}
+
+/* ---------- products: aligned rows, equal actions, delete apart ---------- */
+.products{gap:12px!important}
+.product{border-radius:var(--r-card)!important;padding:16px!important;gap:16px!important;align-items:center!important;box-shadow:var(--shadow-card)!important}
+.product-media,.product img,.thumb{width:92px!important;height:92px!important;border-radius:18px!important;flex:0 0 auto}
+.product-main h3{font-size:16.5px!important;line-height:1.32!important;margin:0 0 7px!important;overflow-wrap:normal!important;word-break:normal!important}
+.order-id{min-height:28px;padding:4px 11px!important;margin:0 0 7px!important}
+.order-id span{font-size:10.5px!important}
+.order-id b{font-size:14px!important}
+.product-meta{font-size:13px!important;line-height:1.45!important;overflow-wrap:normal!important}
+.product-price{font-size:18px!important;margin-top:6px!important;line-height:1.25}
+.badges{gap:6px!important;margin-top:9px!important}
+.badge{min-height:24px;padding:3px 10px!important;font-size:11px!important;align-items:center;line-height:1.3}
+.product .actions{display:grid!important;grid-template-columns:minmax(0,1.25fr) minmax(0,.85fr)!important;gap:20px!important;align-items:center!important}
+.product .actions .btn{width:100%!important;min-height:48px!important;height:48px;padding:10px 14px!important;font-size:14.5px!important}
+@media(max-width:860px){
+  .product{grid-template-columns:84px minmax(0,1fr)!important;gap:14px!important;padding:14px!important;border-radius:22px!important;align-items:start!important}
+  .product-media,.product img,.thumb{width:84px!important;height:84px!important;border-radius:16px!important}
+  .product .actions{grid-column:1/-1!important}
+}
+
+/* ---------- editor form: labels, equal fields, sticky save ---------- */
+.form{gap:16px!important}
+.field label{font-size:13.5px!important;margin-bottom:7px!important;line-height:1.35}
+.field input,.field select{height:54px!important;min-height:54px!important;border-radius:16px!important;padding:0 16px!important;font-size:16px!important}
+.field textarea{border-radius:16px!important;padding:14px 16px!important;font-size:16px!important;line-height:1.55!important;min-height:108px}
+.field-hint{font-size:12.5px!important;margin-top:6px!important}
+.grid2,.grid3{gap:14px!important}
+.section-choice{display:grid!important;grid-template-columns:1fr 1fr!important;gap:10px!important}
+.section-choice button{min-height:72px!important;height:100%;padding:13px 14px!important;border-radius:18px!important;font-size:15.5px!important;line-height:1.3}
+.section-choice button small{font-size:12px!important;line-height:1.4;margin-top:3px!important}
+.upload-box{border-radius:22px!important;padding:16px!important}
+.preview{border-radius:18px!important;margin-bottom:14px!important}
+.help-list{gap:10px!important;margin-top:14px!important}
+.help-list div{padding:13px 14px!important;border-radius:16px!important;font-size:13.5px!important}
+.error{font-size:13.5px!important;line-height:1.45}
+.error:empty{display:none!important}
+.form-actions{display:flex!important;gap:12px!important;flex-wrap:nowrap!important;
+  position:sticky;bottom:calc(84px + env(safe-area-inset-bottom));z-index:30;
+  padding:10px;border-radius:22px;background:rgba(255,247,251,.94);border:1px solid #f3c6dc;
+  box-shadow:0 14px 34px rgba(120,20,75,.16);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+.form-actions .btn{min-height:52px!important;height:52px;font-size:15px!important}
+.form-actions .btn-primary{flex:1 1 auto!important;min-width:0}
+.form-actions .btn-light{flex:0 0 auto!important}
+@media(min-width:861px){.form-actions{bottom:18px}}
+@media(max-width:860px){
+  .grid2,.grid3{grid-template-columns:1fr!important}
+  .editor-layout{gap:18px!important}
+}
+body.dark .form-actions{background:rgba(35,18,31,.94);border-color:#4a2940}
+
+/* ---------- orders: one structure, equal action grid ---------- */
+.order-card{border-radius:var(--r-card)!important;padding:18px!important;margin:0 0 14px!important;box-shadow:var(--shadow-card)!important}
+.order-card-head{display:grid!important;grid-template-columns:minmax(0,1fr) auto!important;gap:14px!important;align-items:start!important}
+.order-name-row{gap:9px!important}
+.order-name-row b{font-size:17px;line-height:1.3}
+.status-pill{min-height:26px;padding:3px 11px!important;font-size:11.5px!important;align-items:center;line-height:1.3}
+.order-head-copy .muted{font-size:13.5px!important;line-height:1.55!important;margin-top:3px}
+.order-total{font-size:19px!important;line-height:1.25;padding-top:1px}
+.order-items{gap:12px!important;margin:16px 0!important;padding-top:16px;border-top:1px solid #f7dbe9}
+.order-item{grid-template-columns:56px minmax(0,1fr) auto!important;gap:13px!important;align-items:center!important}
+.order-item img,.order-thumb-fallback{width:56px!important;height:56px!important;border-radius:16px!important}
+.order-item-name{font-size:15px;font-weight:700;line-height:1.35!important}
+.order-item-meta{font-size:13px!important;color:#756873;margin-top:2px!important}
+.order-actions{display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr))!important;gap:10px!important}
+.order-actions .btn{width:100%!important;min-height:48px!important;height:48px;padding:10px 8px!important;font-size:14px!important;white-space:nowrap!important}
+.order-actions [data-delete-order]{background:#fff1f0!important;color:#c81e12!important;border:1px solid #f2c6c1!important}
+@media(max-width:860px){
+  .order-card{padding:16px!important;border-radius:22px!important}
+  .order-actions{grid-template-columns:1fr 1fr!important;gap:10px!important}
+  .order-actions [data-delete-order]{grid-column:1/-1!important;margin-top:6px}
+  .order-item{grid-template-columns:52px minmax(0,1fr) auto!important}
+  .order-item img,.order-thumb-fallback{width:52px!important;height:52px!important}
+}
+body.dark .order-items{border-top-color:#4a2940}
+body.dark .order-item-meta{color:#e3c3d5!important}
+body.dark .order-actions [data-delete-order]{background:#3a1714!important;border-color:#7a2d24!important;color:#ffb3ab!important}
+
+/* ---------- customers / monthly ---------- */
+.monthly-big-btn{border-radius:24px!important;padding:17px 20px!important;margin-bottom:16px!important;min-height:76px;box-shadow:var(--shadow-pop)!important}
+.monthly-big-btn b{font-size:18px!important;line-height:1.25}
+.monthly-big-btn span span{font-size:13.5px!important}
+.monthly-arrow{font-size:26px!important;line-height:1}
+.customers{gap:14px!important;align-items:stretch!important}
+.customer{border-radius:var(--r-card)!important;padding:16px!important;gap:14px!important;height:100%;box-shadow:var(--shadow-card)!important;align-items:flex-start!important}
+.customer .avatar{width:52px!important;height:52px!important;border-radius:17px!important;font-size:17px!important;flex:0 0 auto}
+.customer b{font-size:16.5px!important;line-height:1.3;overflow-wrap:normal!important}
+.customer span{font-size:13.5px!important;line-height:1.5!important;margin-top:3px!important}
+.customer-actions{display:grid!important;grid-template-columns:1fr 1fr!important;gap:10px!important;width:100%;margin-top:14px}
+.customer-actions .btn{min-height:48px!important;height:48px;font-size:14.5px!important;width:100%!important}
+.month-toggle{gap:10px!important;margin-bottom:14px!important}
+.month-chip{min-height:48px!important;font-size:14.5px!important}
+#monthlyLogins .monthly-row{border-radius:20px!important;padding:15px 17px!important;margin-bottom:10px!important}
+.monthly-summary{gap:8px!important;margin-bottom:14px!important}
+.monthly-summary span{min-height:36px;display:inline-flex;align-items:center}
+@media(max-width:860px){.customer{border-radius:22px!important}}
+
+/* ---------- settings: flush cover, equal rows ---------- */
+.account-card{padding:0!important;overflow:hidden}
+.account-cover{border-radius:0!important;padding:20px!important}
+.account-details{padding:16px!important;gap:10px!important}
+.detail-row{min-height:58px!important;height:auto!important;padding:10px 14px!important;border-radius:18px!important;gap:12px!important}
+.detail-label{font-size:13.5px!important;gap:10px!important}
+.detail-icon{width:34px!important;height:34px!important;border-radius:12px!important}
+.detail-row b{font-size:14.5px!important;line-height:1.4}
+.setting-list{gap:10px!important}
+.setting-row{min-height:72px!important;padding:14px 16px!important;border-radius:20px!important;gap:14px!important}
+.setting-icon{width:46px!important;height:46px!important;border-radius:15px!important}
+.setting-copy b{font-size:15.5px!important;line-height:1.3}
+.setting-copy span{font-size:13px!important;line-height:1.45!important}
+.setting-actions{gap:10px!important;margin-top:14px!important}
+.setting-actions .btn{min-height:50px!important;height:50px;font-size:14.5px!important;padding:10px 8px!important}
+.change-password-btn{min-height:66px!important;border-radius:20px!important;padding:15px 18px!important;margin-top:12px!important;font-size:16px!important}
+.settings-grid{gap:16px!important}
+@media(max-width:860px){
+  .setting-actions{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+  .setting-actions .btn{font-size:13.5px!important;padding:10px 4px!important}
+}
+
+/* ---------- login: compact hero, card reachable ---------- */
+.login-hero .logo-bg{width:70px!important;height:57px!important;border-radius:17px!important}
+.login-hero .brand b{font-size:21px!important}
+.login-hero .brand>span:not(.logo-bg)>span{font-size:13px!important}
+.login-card{border-radius:28px!important;padding:30px!important}
+.login-card h2{font-size:28px!important;line-height:1.15!important}
+.login-card>p{font-size:15px!important;line-height:1.55!important;margin-bottom:20px!important}
+.login-card .btn{min-height:54px!important;font-size:16px!important}
+.secure-note{border-radius:16px!important;padding:13px 14px!important;font-size:13px!important;margin-top:16px!important}
+.secure-note .icon{width:20px;height:20px;flex:0 0 auto}
+.password-toggle{width:44px!important;height:44px!important;min-height:44px;border-radius:14px!important;right:6px!important}
+.password-toggle .icon{width:21px;height:21px}
+@media(max-width:860px){
+  .login-hero{padding:20px 20px 40px!important;gap:20px!important;border-radius:0 0 32px 32px!important}
+  .login-hero .logo-bg{width:60px!important;height:49px!important}
+  .login-copy h1{font-size:34px!important;line-height:1.08!important;margin:14px 0 10px!important}
+  .login-copy p{font-size:15px!important;line-height:1.55!important}
+  .login-side{margin-top:-22px!important;padding:0 14px 26px!important}
+  .login-card{padding:24px 20px!important;border-radius:26px!important}
+}
+
+/* ---------- dialogs / toast / empty / loading ---------- */
+.confirm-backdrop{padding:18px!important}
+.confirm-card{border-radius:28px!important;padding:28px 24px!important;box-shadow:0 30px 80px rgba(43,18,32,.35)!important}
+.confirm-icon{width:62px!important;height:62px!important;border-radius:20px!important;margin-bottom:16px!important}
+.confirm-icon .icon{width:28px;height:28px}
+.confirm-card h2{font-size:24px!important;line-height:1.25!important;margin-bottom:8px!important}
+.confirm-card p{font-size:14.5px!important;line-height:1.55!important;margin-bottom:20px!important}
+.confirm-card .field{text-align:left;margin-bottom:14px}
+.confirm-actions{display:grid!important;grid-template-columns:1fr 1fr!important;gap:12px!important}
+.confirm-actions .btn{min-height:52px!important;height:52px;font-size:15px!important;width:100%!important}
+.draft-dialog-actions{gap:10px!important;margin-top:18px!important}
+.draft-dialog-actions .btn{min-height:52px!important;height:52px}
+.toast{border-radius:18px!important;padding:14px 20px!important;font-size:14.5px!important;line-height:1.45;max-width:min(92vw,440px)!important}
+.empty{border-radius:24px!important;padding:36px 22px!important}
+.empty-icon{width:64px!important;height:64px!important;border-radius:20px!important;margin-bottom:14px!important}
+.empty-icon .icon{width:30px;height:30px}
+.empty h3{font-size:19px!important;line-height:1.3;margin-bottom:6px!important}
+.empty p{font-size:14px!important;line-height:1.55!important}
+.empty-cta{margin-top:16px!important;min-height:48px!important;padding:12px 22px!important}
+.skeleton{border-radius:22px!important}
+.draft-row{border-radius:20px!important;padding:14px 16px!important;gap:12px!important}
+.media-grid{gap:10px!important}
+.media-item{border-radius:18px!important}
+.media-item .media-actions button{min-height:36px!important;font-size:12px!important}
+
+/* ---------- dark: same rhythm, readable muted ---------- */
+body.dark .card,body.dark .stat,body.dark .folder,body.dark .product,body.dark .customer,body.dark .order-card{
+  box-shadow:0 10px 30px rgba(0,0,0,.35)!important}
+body.dark .folder-body{background:#2b1625!important}
+body.dark .result-line span:last-child{color:#c9a3b8}
+body.dark .mobile-nav{box-shadow:0 16px 40px rgba(0,0,0,.45)!important}
+body.dark .toast{background:#3a1d30!important;border:1px solid #5a3550}
+
+/* ---------- motion: instant tabs, no blink ---------- */
+[data-panel].panel-enter{animation:panelIn .28s ease both!important}
+.stat,.folder,.product,.customer,.order-card{animation:none!important}
+@media(prefers-reduced-motion:reduce){
+  [data-panel].panel-enter{animation:none!important}
+}
+
+.form-actions .btn-primary{font-size:14px!important;padding:10px 12px!important;white-space:nowrap!important}
+.form-actions .btn-light{padding:10px 18px!important;white-space:nowrap!important}
+body.dark .hero{background:linear-gradient(135deg,#8f0f56,#4a1733 75%)!important}
+@media(max-width:375px){.form-actions .btn-primary{font-size:13.5px!important}}
+/* round2 QA fixes */
+.topbar{flex-wrap:nowrap!important}
+.folder .folder-body .folder-arrow{display:none!important}
+.folder-open{flex:0 0 auto!important}
+.folder-body{flex:0 0 auto!important}
+.folder-delete{margin-top:auto!important;white-space:nowrap!important;font-size:13.5px!important;gap:7px}
+@media(max-width:860px){
+  .stats>button.stat:nth-child(1),.stats>button.stat:nth-child(2){grid-column:span 3!important}
+  .stats>button.stat:nth-child(3),.stats>button.stat:nth-child(4),.stats>button.stat:nth-child(5){grid-column:span 2!important}
+  .stats>button.stat:nth-child(1) .label,.stats>button.stat:nth-child(2) .label{min-height:15px}
+  .folder-photo{height:84px!important}
 }
 </style>
 </body></html>
