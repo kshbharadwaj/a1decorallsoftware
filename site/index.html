@@ -504,7 +504,7 @@ html{overflow-x:clip}body{overflow-x:clip}
   <aside class="hero-panel"><h3>Simple ordering</h3><ul><li>Choose a category folder</li><li>Add products to your cart</li><li>Send the order directly on WhatsApp</li><li>Store confirms availability and pickup or delivery</li></ul></aside>
 </div></section>
 
-<section class="trust-strip"><div><b id="trustProducts">153+</b><span>Products &amp; Decoration</span></div><div><b id="trustCats">23</b><span>Category folders</span></div><div><b>WhatsApp</b><span>Direct ordering</span></div><div><b>2 Stores</b><span>In Khatima</span></div></section><div class="section-switch-wrap"><div class="section-switch" role="group" aria-label="Choose section">
+<section class="trust-strip"><div><b id="trustProducts">—</b><span>Products &amp; Decoration</span></div><div><b id="trustCats">—</b><span>Category folders</span></div><div><b>WhatsApp</b><span>Direct ordering</span></div><div><b>2 Stores</b><span>In Khatima</span></div></section><div class="section-switch-wrap"><div class="section-switch" role="group" aria-label="Choose section">
 <button type="button" id="sectionProductBtn" class="active" aria-pressed="true" onclick="switchSection('product')">Products<small>Bags, stationery &amp; more</small></button>
 <button type="button" id="sectionDecorationBtn" aria-pressed="false" onclick="switchSection('decoration')">Decoration<small>Decor items &amp; setups</small></button>
 </div></div><main>
@@ -530,7 +530,7 @@ html{overflow-x:clip}body{overflow-x:clip}
 
 <footer><div class="footer-inner">
   <div><h4>A1 Gifts &amp; Decor</h4><p>Gifts, stationery, home decor and event decoration in Khatima.</p></div>
-  <div><h4>Contact</h4><a href="tel:+916396123180">Call: 63961 23180</a><a target="_blank" rel="noopener" href="https://wa.me/916396123180">WhatsApp: 63961 23180</a><a target="_blank" rel="noopener" href="https://www.instagram.com/a_one_decoration_khatima?evlk=MWF4NzVyZXE2dWo5dQ==">Instagram</a></div>
+  <div><h4>Contact</h4><div class="footer-contact-actions"><a class="footer-btn footer-call" href="tel:+916396123180" aria-label="Call A1 Gifts &amp; Decor on 63961 23180">Call: 63961 23180</a><a class="footer-btn footer-wa" target="_blank" rel="noopener" href="https://wa.me/916396123180" aria-label="Chat with A1 Gifts &amp; Decor on WhatsApp on 63961 23180">WhatsApp: 63961 23180</a></div><a target="_blank" rel="noopener" href="https://www.instagram.com/a_one_decoration_khatima?evlk=MWF4NzVyZXE2dWo5dQ==">Instagram</a></div>
   <div><h4>Visit Us</h4><p>Degree College Road, Khatima<br>Pilibhit Road, Khatima<br>10:00 AM&ndash;5:00 PM</p></div>
 </div><div class="footer-bottom"><span>A1 Gifts &amp; Decor &bull; Khatima</span><span>Degree College Road &bull; Pilibhit Road</span></div></footer>
 
@@ -664,24 +664,80 @@ let catSeq=0,prodSeq=0,lastProdSig="";
 /* Hero count = Products + Decoration total, auto-updated from live data.
    productTotal is the already-loaded Products sum; Decoration is fetched
    once (light categories call) and added. Falls back to Products only. */
-let trustTotalDone=false;
-async function updateTrustTotal(productTotal){
-  const tp=$("trustProducts");if(!tp||!(productTotal>0))return;
-  tp.textContent=productTotal+"+";
-  if(trustTotalDone)return;trustTotalDone=true;
+/* Counts come from the same displayed product list the customer sees.
+   Category API counts are only an interim fallback before that section's
+   products load; once products are in, folder counts, the All count, the
+   result count and the hero stats are all computed from allProducts, so
+   they cannot disagree. Empty folders (incl. empty test folders) are
+   excluded, and inactive/hidden items are never displayed or counted. */
+let productsLoadedFor="",decorationCountFromProducts=false;
+const sectionTotals={product:null,decoration:null};
+function isDisplayedProduct(p){
+  if(!p)return false;
+  if(p.active===false||p.is_active===false||p.visible===false)return false;
+  const s=String(p.status||"").toLowerCase();
+  return !(s==="inactive"||s==="hidden"||s==="draft"||s==="archived");
+}
+function updateTrustStrip(){
+  const tp=$("trustProducts");
+  if(tp){
+    const known=[sectionTotals.product,sectionTotals.decoration].filter(v=>v!==null);
+    if(known.length)tp.textContent=known.reduce((s,v)=>s+v,0)+(known.length<2?"+":"");
+  }
+}
+let trustDecoFetched=false;
+async function fetchDecorationTotal(){
+  if(trustDecoFetched||decorationCountFromProducts)return;trustDecoFetched=true;
   try{
     const d=await api("/api/categories?section=decoration");
-    const deco=(d.categories||[]).reduce((s,c)=>s+Number(c.product_count||0),0);
-    if(deco>0)tp.textContent=(productTotal+deco)+"+";
-  }catch(e){trustTotalDone=false}
+    if(decorationCountFromProducts)return;
+    sectionTotals.decoration=(d.categories||[]).filter(c=>Number(c.product_count)>0).reduce((s,c)=>s+Number(c.product_count||0),0);
+    updateTrustStrip();
+  }catch(e){trustDecoFetched=false}
 }
-async function loadCategories(){const seq=++catSeq,section=activeSection;try{const d=await api("/api/categories?section="+section);if(seq!==catSeq||section!==activeSection)return;categories=(d.categories||[]).filter(c=>Number(c.product_count)>0)}catch(e){if(seq!==catSeq)return;categories=[]}renderFolders()}
+function noteDisplayedCounts(){
+  if(productsLoadedFor!==activeSection)return;
+  sectionTotals[activeSection]=allProducts.length;
+  if(activeSection==="decoration")decorationCountFromProducts=true;
+  updateTrustStrip();
+  if(activeSection==="product")fetchDecorationTotal();
+}
+function visibleCategories(){
+  if(productsLoadedFor===activeSection){
+    const counts=new Map(),images=new Map();
+    allProducts.forEach(pr=>{
+      const name=String(pr.category||"").trim();if(!name)return;
+      counts.set(name,(counts.get(name)||0)+1);
+      if(!images.has(name)&&pr.image_data)images.set(name,pr.image_data);
+    });
+    const out=[],seen=new Set();
+    categories.forEach(c=>{
+      const name=String(c.name||"").trim();
+      if(!name||seen.has(name)||!(counts.get(name)>0))return;
+      seen.add(name);
+      out.push({...c,name,product_count:counts.get(name),image_data:c.image_data||images.get(name)||""});
+    });
+    counts.forEach((count,name)=>{
+      if(!seen.has(name))out.push({name,product_count:count,image_data:images.get(name)||""});
+    });
+    return out;
+  }
+  return categories.filter(c=>Number(c.product_count)>0);
+}
+async function loadCategories(){const seq=++catSeq,section=activeSection;try{const d=await api("/api/categories?section="+section);if(seq!==catSeq||section!==activeSection)return;categories=d.categories||[]}catch(e){if(seq!==catSeq)return;categories=[]}renderFolders()}
 function renderFolders(){
-  const total=categories.reduce((s,c)=>s+Number(c.product_count||0),0);
-  if(activeSection==="product"&&total>0){const tc=$("trustCats");if(tc)tc.textContent=categories.length;updateTrustTotal(total)}
-  const foldersSection=$("folders");if(foldersSection)foldersSection.style.display=(activeSection==="decoration"&&!categories.length)?"none":"";
-  const folders=[{name:"All",product_count:total,image_data:(categories.find(c=>c.image_data)||{}).image_data},...categories];
-  if(!categories.length){$("folderGrid").innerHTML='<div class="section-empty"><h3>'+(activeSection==="decoration"?"Decoration collection coming soon":"No categories yet")+'</h3><p>'+(activeSection==="decoration"?"Our decoration items will appear here very soon. For balloon setups, birthday decor, wedding decoration and custom themes, message us on WhatsApp and we will help you right away.":"Please check back soon or contact the store on WhatsApp.")+'</p><button class="btn btn-wa" onclick="whatsappEnquiry(\'Hello A1 Gifts & Decor, I would like information about decoration items and setups.\')">Ask on WhatsApp</button></div>';return}
+  const visible=visibleCategories();
+  const total=productsLoadedFor===activeSection?allProducts.length:visible.reduce((s,c)=>s+Number(c.product_count||0),0);
+  if(activeSection==="product"&&(productsLoadedFor==="product"||visible.length)){
+    const tc=$("trustCats");if(tc)tc.textContent=visible.length;
+    if(productsLoadedFor!=="product"&&sectionTotals.product===null){sectionTotals.product=total;updateTrustStrip();fetchDecorationTotal()}
+  }
+  if(activeCategory!=="All"&&productsLoadedFor===activeSection&&!visible.some(c=>c.name===activeCategory)){
+    activeCategory="All";if(allProducts.length)applyFilters();
+  }
+  const foldersSection=$("folders");if(foldersSection)foldersSection.style.display=(activeSection==="decoration"&&!visible.length)?"none":"";
+  const folders=[{name:"All",product_count:total,image_data:(visible.find(c=>c.image_data)||{}).image_data},...visible];
+  if(!visible.length){$("folderGrid").innerHTML='<div class="section-empty"><h3>'+(activeSection==="decoration"?"Decoration collection coming soon":"No categories yet")+'</h3><p>'+(activeSection==="decoration"?"Our decoration items will appear here very soon. For balloon setups, birthday decor, wedding decoration and custom themes, message us on WhatsApp and we will help you right away.":"Please check back soon or contact the store on WhatsApp.")+'</p><button class="btn btn-wa" onclick="whatsappEnquiry(\'Hello A1 Gifts & Decor, I would like information about decoration items and setups.\')">Ask on WhatsApp</button></div>';return}
   $("folderGrid").innerHTML=folders.map((c,i)=>'<button class="folder '+(c.name===activeCategory?"active":"")+'" aria-pressed="'+(c.name===activeCategory?"true":"false")+'" style="--delay:'+Math.min(i*45,450)+'ms" data-folder="'+esc(c.name)+'">'+(c.image_data?'<span class="folder-thumb"><img loading="lazy" decoding="async" width="260" height="172" src="'+esc(imageSrc(c))+'" alt=""></span>':'<span class="folder-icon">A1</span>')+'<b>'+esc(c.name==="All"?(activeSection==="decoration"?"All Decoration":"All Products"):c.name)+'</b><span>'+Number(c.product_count||0)+' item'+(Number(c.product_count)===1?"":"s")+'</span></button>').join("");
   document.querySelectorAll("[data-folder]").forEach(b=>b.onclick=()=>{activeCategory=b.dataset.folder;visibleCount=24;document.querySelectorAll("[data-folder]").forEach(x=>{const on=x.dataset.folder===activeCategory;x.classList.toggle("active",on);x.setAttribute("aria-pressed",on?"true":"false")});applyFilters();document.getElementById("shop").scrollIntoView({behavior:window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"})});
 }
@@ -706,15 +762,15 @@ function reconcileCart(){
 function prodSig(items){return items.length+":"+items.map(p=>[p.id,p.price,p.mrp,p.stock,p.name,p.category,p.updated_at||"",p.media_count||0,String(p.image_data||"").length,String(p.image_data||"").slice(-24)].join("|")).join(";")}
 async function loadProducts(){
   const seq=++prodSeq,section=activeSection,cacheKey="a1_products_"+section;
-  try{const c=JSON.parse(sessionStorage.getItem(cacheKey)||"null");if(c&&Date.now()-c.t<300000&&c.items&&c.items.length){allProducts=c.items;lastProdSig=prodSig(c.items);buildIndex();applyFilters();routeFromHash();}}catch(e){}
+  try{const c=JSON.parse(sessionStorage.getItem(cacheKey)||"null");if(c&&Date.now()-c.t<300000&&c.items&&c.items.length){allProducts=c.items.filter(isDisplayedProduct);productsLoadedFor=section;lastProdSig=prodSig(c.items);buildIndex();noteDisplayedCounts();renderFolders();applyFilters();routeFromHash();}}catch(e){}
   if(!allProducts.length)$("grid").innerHTML='<div class="loading">Loading live products...</div>';
   try{
     const d=await api("/api/products?section="+section);
     if(seq!==prodSeq||section!==activeSection)return;
-    const items=d.products||[],sig=prodSig(items);
+    const items=(d.products||[]).filter(isDisplayedProduct),sig=prodSig(items);
     try{const cacheItems=items.map(p=>{const main=String(p.image_data||"");return (p.media&&main&&!main.startsWith("data:")&&!main.startsWith("chunk:"))?{...p,media:p.media.map(m=>(m.src&&(String(m.src).startsWith("data:")||String(m.src).startsWith("chunk:")))?{...m,src:""}:m)}:p});sessionStorage.setItem(cacheKey,JSON.stringify({t:Date.now(),items:cacheItems}))}catch(e){}
-    if(sig===lastProdSig&&allProducts.length){reconcileCart();routeFromHash();return}
-    lastProdSig=sig;allProducts=items;buildIndex();reconcileCart();
+    if(sig===lastProdSig&&allProducts.length){productsLoadedFor=section;noteDisplayedCounts();renderFolders();reconcileCart();routeFromHash();return}
+    lastProdSig=sig;allProducts=items;productsLoadedFor=section;buildIndex();reconcileCart();noteDisplayedCounts();renderFolders();
     applyFilters();routeFromHash();
   }catch(e){if(seq!==prodSeq)return;if(!allProducts.length){$("grid").innerHTML='<div class="empty">We could not load the products. Please refresh the page.<br><br><button class="btn btn-maroon" onclick="loadProducts()">Try Again</button></div>';$("resultText").textContent="Unable to load products"}}
 }
@@ -992,9 +1048,28 @@ function renderAccount(){$("accountBtn").textContent=user?("Hi, "+String(user.na
 function authMessage(message){return message?'<div class="note">'+message+"</div>":""}
 function openAuth(mode="mobile",message="",mobile=""){
   if(user){showAccount();return}
-  $("authModal").classList.add("open");syncScrollLock();document.body.classList.add("auth-open");$("authTitle").textContent="Sign In";
-  $("authBody").innerHTML=authMessage(message)+'<form class="form" id="authContinueForm"><div class="field hidden" id="authNameField"><label for="authName">Your Name</label><input id="authName" name="name" autocomplete="name" placeholder="Your full name"></div><div class="field"><label for="authMobile">Mobile Number</label><input id="authMobile" name="mobile" inputmode="numeric" autocomplete="tel" maxlength="15" placeholder="10-digit mobile number" value="'+esc(mobile)+'" required></div><div class="field"><label for="authPassword">Password</label><div class="pw-wrap"><input id="authPassword" name="password" type="password" autocomplete="current-password" minlength="6" placeholder="Your password" required><button type="button" class="pw-toggle" aria-label="Show password" aria-pressed="false">Show</button></div></div><div class="error" id="authError" role="alert"></div><button class="btn btn-maroon" id="authContinueBtn">Continue</button><p class="sub" id="authHint">Enter your mobile number and password to sign in.</p></form>';
-  let creating=false;
+  $("authModal").classList.add("open");syncScrollLock();document.body.classList.add("auth-open");
+  $("authBody").innerHTML=authMessage(message)+'<div class="tabs auth-tabs" role="group" aria-label="Sign in or create account"><button type="button" id="authTabSignIn" aria-pressed="true">Sign In</button><button type="button" id="authTabSignUp" aria-pressed="false">Create Account</button></div><form class="form" id="authContinueForm"><div class="field hidden" id="authNameField"><label for="authName">Your Name</label><input id="authName" name="name" autocomplete="name" placeholder="Your full name"></div><div class="field"><label for="authMobile">Mobile Number</label><input id="authMobile" name="mobile" inputmode="numeric" autocomplete="tel" maxlength="15" placeholder="10-digit mobile number" value="'+esc(mobile)+'" required></div><div class="field"><label for="authPassword">Password</label><div class="pw-wrap"><input id="authPassword" name="password" type="password" autocomplete="current-password" minlength="6" placeholder="Your password" required><button type="button" class="pw-toggle" aria-label="Show password" aria-pressed="false">Show</button></div></div><div class="error" id="authError" role="alert"></div><button class="btn btn-maroon" id="authContinueBtn">Sign In</button><p class="sub" id="authHint">Enter your mobile number and password to sign in.</p><button type="button" class="auth-switch" id="authSwitchBtn">New here? Create account</button></form>';
+  let creating=(mode==="signup"||mode==="create");
+  function setAuthMode(signUp,hint){
+    creating=!!signUp;
+    $("authTitle").textContent=creating?"Create Your Account":"Sign In";
+    $("authNameField").classList.toggle("hidden",!creating);
+    const nameInput=$("authName");if(nameInput)nameInput.required=creating;
+    const pwInput=$("authPassword");
+    if(pwInput){pwInput.autocomplete=creating?"new-password":"current-password";pwInput.placeholder=creating?"Choose a password":"Your password"}
+    const btn=$("authContinueBtn");if(btn&&!btn.disabled)btn.textContent=creating?"Create Account & Sign In":"Sign In";
+    $("authHint").textContent=hint||(creating?"New here? Enter your name, mobile number and a password (at least 6 characters) to create your account.":"Enter your mobile number and password to sign in.");
+    $("authSwitchBtn").textContent=creating?"Already have an account? Sign in":"New here? Create account";
+    [["authTabSignIn",!creating],["authTabSignUp",creating]].forEach(([id,on])=>{
+      const tab=$(id);if(tab){tab.classList.toggle("active",on);tab.setAttribute("aria-pressed",on?"true":"false")}
+    });
+    const err=$("authError");if(err)err.textContent="";
+  }
+  $("authTabSignIn").onclick=()=>setAuthMode(false);
+  $("authTabSignUp").onclick=()=>setAuthMode(true);
+  $("authSwitchBtn").onclick=()=>{setAuthMode(!creating);const f=$(creating?"authName":"authMobile");if(f)f.focus()};
+  setAuthMode(creating);
   const pwToggle=document.querySelector(".pw-toggle");
   if(pwToggle)pwToggle.onclick=()=>{const inp=document.querySelector('#authContinueForm input[name="password"]');const show=inp.type==="password";inp.type=show?"text":"password";pwToggle.textContent=show?"Hide":"Show";pwToggle.setAttribute("aria-label",show?"Hide password":"Show password");pwToggle.setAttribute("aria-pressed",show?"true":"false");inp.focus()};
   $("authContinueForm").onsubmit=async e=>{
@@ -1016,13 +1091,10 @@ function openAuth(mode="mobile",message="",mobile=""){
       completeAuth(d,"Welcome back, "+d.user.name+".");
     }catch(err){
       if(err.code==="ACCOUNT_NOT_FOUND"&&!creating){
-        creating=true;
-        $("authNameField").classList.remove("hidden");
-        $("authTitle").textContent="Create Your Account";
-        $("authHint").textContent="No account exists for this mobile number yet. Enter your name and your account will be created automatically.";
-        btn.disabled=false;btn.textContent="Create Account & Sign In";
+        btn.disabled=false;
+        setAuthMode(true,"No account exists for this mobile number yet. Enter your name and tap Create Account & Sign In.");
         const nameInput=document.querySelector('#authNameField input');if(nameInput)nameInput.focus();
-      }else{$("authError").textContent=(err.code==="INVALID_CREDENTIALS"?"Incorrect mobile number or password. Please try again.":(err.message||"Something went wrong. Please try again."));btn.disabled=false;btn.textContent=creating?"Create Account & Sign In":"Continue"}
+      }else{$("authError").textContent=(err.code==="INVALID_CREDENTIALS"?"Incorrect mobile number or password. Please try again.":(err.message||"Something went wrong. Please try again."));btn.disabled=false;btn.textContent=creating?"Create Account & Sign In":"Sign In"}
     }
   };
 }
@@ -1256,29 +1328,90 @@ loadCategories();loadProducts();loadUser();renderCart();
     "Current Password":"मौजूदा पासवर्ड","New Password":"नया पासवर्ड","Update Password":"पासवर्ड अपडेट करें",
     "Enter your mobile number and password to sign in.":"साइन इन करने के लिए मोबाइल नंबर और पासवर्ड डालें।",
     "Create Account & Sign In":"अकाउंट बनाएँ और साइन इन करें","Account type:":"अकाउंट प्रकार:"
+    ,"A1 Gifts & Decor, Khatima • Open 10:00 AM–5:00 PM • Call / WhatsApp 63961 23180":"A1 Gifts & Decor, खटीमा • सुबह 10:00 – शाम 5:00 खुला • कॉल / WhatsApp 63961 23180",
+    "A1 Gifts & Decor • Khatima":"A1 Gifts & Decor • खटीमा","2 Stores":"2 दुकानें",
+    "Open 10:00 AM–5:00 PM":"सुबह 10:00 – शाम 5:00 खुला","10:00 AM–5:00 PM":"सुबह 10:00 – शाम 5:00",
+    "Degree College Road • Pilibhit Road":"डिग्री कॉलेज रोड • पीलीभीत रोड",
+    "Load More Products":"और प्रोडक्ट देखें","Try Again":"फिर कोशिश करें",
+    "We could not load the products. Please refresh the page.":"प्रोडक्ट लोड नहीं हो सके। कृपया पेज रिफ़्रेश करें।",
+    "Unable to load products":"प्रोडक्ट लोड नहीं हो सके","No categories yet":"अभी कोई कैटेगरी नहीं है",
+    "Please check back soon or contact the store on WhatsApp.":"कृपया जल्द फिर देखें या दुकान से WhatsApp पर संपर्क करें।",
+    "Our decoration items will appear here very soon. For balloon setups, birthday decor, wedding decoration and custom themes, message us on WhatsApp and we will help you right away.":"हमारे डेकोरेशन आइटम जल्द यहाँ आएँगे। बैलून सेटअप, बर्थडे डेकोर, शादी की सजावट और कस्टम थीम के लिए हमें WhatsApp पर संदेश भेजें, हम तुरंत मदद करेंगे।",
+    "Beautiful decoration items and ready setups are on the way. Till then, tell us your occasion on WhatsApp and we will plan your decoration personally.":"सुंदर डेकोरेशन आइटम और तैयार सेटअप जल्द आ रहे हैं। तब तक WhatsApp पर अपना कार्यक्रम बताएँ, हम आपकी सजावट की योजना खुद बनाएँगे।",
+    "← Back":"← पीछे","Share":"शेयर करें","Quantity":"मात्रा","Product Details":"प्रोडक्ट की जानकारी",
+    "Related Products":"मिलते-जुलते प्रोडक्ट",
+    "Order on WhatsApp and the store will confirm availability and delivery or pickup details.":"WhatsApp पर ऑर्डर करें, दुकान उपलब्धता और डिलीवरी या पिकअप की जानकारी की पुष्टि करेगी।",
+    "You will go directly to the A1 Gifts & Decor WhatsApp chat. The message includes your order link with product photos, name, Order ID and quantity. You can add your delivery address and a message on the next screen. The store will confirm availability and delivery or pickup details.":"आप सीधे A1 Gifts & Decor की WhatsApp चैट पर जाएँगे। संदेश में प्रोडक्ट फ़ोटो, नाम, Order ID और मात्रा के साथ आपका ऑर्डर लिंक होगा। अगले स्क्रीन पर आप डिलीवरी का पता और संदेश जोड़ सकते हैं। दुकान उपलब्धता और डिलीवरी या पिकअप की जानकारी की पुष्टि करेगी।",
+    "You will go":"आप सीधे","directly to the A1 Gifts & Decor WhatsApp chat":"A1 Gifts & Decor की WhatsApp चैट पर जाएँगे",
+    "(63961 23180). No need to search or save the number. Just press":"(63961 23180)। नंबर खोजने या सेव करने की ज़रूरत नहीं। WhatsApp में बस",
+    "Send":"भेजें","in WhatsApp. The message includes your order link, so the store can see the product photos.":"दबाएँ। संदेश में आपका ऑर्डर लिंक है, ताकि दुकान प्रोडक्ट की फ़ोटो देख सके।",
+    "Create Account":"अकाउंट बनाएँ","Create Your Account":"अपना अकाउंट बनाएँ","My Account":"मेरा अकाउंट",
+    "New here? Create account":"यहाँ नए हैं? अकाउंट बनाएँ",
+    "Already have an account? Sign in":"पहले से अकाउंट है? साइन इन करें",
+    "New here? Enter your name, mobile number and a password (at least 6 characters) to create your account.":"यहाँ नए हैं? अकाउंट बनाने के लिए अपना नाम, मोबाइल नंबर और पासवर्ड (कम से कम 6 अक्षर) डालें।",
+    "No account exists for this mobile number yet. Enter your name and tap Create Account & Sign In.":"इस मोबाइल नंबर पर अभी कोई अकाउंट नहीं है। अपना नाम डालें और 'अकाउंट बनाएँ और साइन इन करें' दबाएँ।",
+    "Please enter a valid 10-digit mobile number.":"कृपया सही 10 अंकों का मोबाइल नंबर डालें।",
+    "Please enter your name to create your account.":"अकाउंट बनाने के लिए कृपया अपना नाम डालें।",
+    "Incorrect mobile number or password. Please try again.":"मोबाइल नंबर या पासवर्ड गलत है। कृपया फिर कोशिश करें।",
+    "Something went wrong. Please try again.":"कुछ गड़बड़ हो गई। कृपया फिर कोशिश करें।",
+    "Please wait...":"कृपया प्रतीक्षा करें...",
+    "Please sign in to continue on WhatsApp.":"WhatsApp पर आगे बढ़ने के लिए कृपया साइन इन करें।",
+    "Please sign in to place your WhatsApp order.":"अपना WhatsApp ऑर्डर करने के लिए कृपया साइन इन करें।",
+    "Please sign in to order":"ऑर्डर करने के लिए कृपया साइन इन करें:","on WhatsApp.":"— WhatsApp पर।",
+    "Please sign in to add":"कार्ट में डालने के लिए कृपया साइन इन करें:","to your cart.":"— आपके कार्ट में।",
+    "You have been signed out.":"आप साइन आउट हो गए हैं।","Your password has been updated.":"आपका पासवर्ड अपडेट हो गया है।",
+    "This product could not be found.":"यह प्रोडक्ट नहीं मिला।","Product link copied.":"प्रोडक्ट लिंक कॉपी हो गया।",
+    "WhatsApp is opening. Press Send there to place your order.":"WhatsApp खुल रहा है। ऑर्डर करने के लिए वहाँ 'भेजें' दबाएँ।",
+    "Wishlist cleared.":"विशलिस्ट साफ़ हो गई।","Recently viewed cleared.":"हाल में देखे गए साफ़ हो गए।",
+    "This video format is not supported on this phone. Please try another device.":"यह वीडियो फ़ॉर्मेट इस फ़ोन पर नहीं चलता। कृपया दूसरा डिवाइस आज़माएँ।",
+    "This video has sound only, no picture. Please re-add it from the app.":"इस वीडियो में सिर्फ़ आवाज़ है, तस्वीर नहीं। कृपया इसे ऐप से फिर जोड़ें।"
   };
   var PLACEHOLDERS={
     "Search products or Order ID":"प्रोडक्ट या Order ID खोजें","Search decoration items":"डेकोरेशन आइटम खोजें",
     "House / street, area, Khatima — leave blank for store pickup":"मकान / गली, इलाक़ा, खटीमा — दुकान से लेने के लिए खाली छोड़ें",
     "Colour, gift packing, delivery time, anything else...":"रंग, गिफ्ट पैकिंग, डिलीवरी का समय, कुछ और...",
-    "Your full name":"आपका पूरा नाम","10-digit mobile number":"10 अंकों का मोबाइल नंबर","Your password":"आपका पासवर्ड"
+    "Your full name":"आपका पूरा नाम","10-digit mobile number":"10 अंकों का मोबाइल नंबर","Your password":"आपका पासवर्ड",
+    "Choose a password":"पासवर्ड चुनें"
   };
   var ARIA={
     "Search products or Order ID":"प्रोडक्ट या Order ID खोजें","Sort products":"प्रोडक्ट क्रमबद्ध करें",
     "Shopping cart":"शॉपिंग कार्ट","Close cart":"कार्ट बंद करें","Close account":"अकाउंट बंद करें",
     "Close order":"ऑर्डर बंद करें","Choose section":"सेक्शन चुनें","Main navigation":"मुख्य नेविगेशन",
     "Product page":"प्रोडक्ट पेज","Show password":"पासवर्ड दिखाएँ","Hide password":"पासवर्ड छिपाएँ",
-    "Decrease quantity":"मात्रा घटाएँ","Increase quantity":"मात्रा बढ़ाएँ"
+    "Decrease quantity":"मात्रा घटाएँ","Increase quantity":"मात्रा बढ़ाएँ",
+    "Previous photo":"पिछली फ़ोटो","Next photo":"अगली फ़ोटो","Loading video":"वीडियो लोड हो रहा है",
+    "Sign in or create account":"साइन इन करें या अकाउंट बनाएँ",
+    "Call A1 Gifts & Decor on 63961 23180":"A1 Gifts & Decor को 63961 23180 पर कॉल करें",
+    "Chat with A1 Gifts & Decor on WhatsApp on 63961 23180":"A1 Gifts & Decor से WhatsApp पर 63961 23180 पर बात करें"
   };
   var PATTERNS=[
     [/^Load More Products \((\d+) remaining\)$/,"और प्रोडक्ट देखें ($1 बाकी)"],
-    [/^(\d+) items? available in Products$/,"Products में $1 आइटम उपलब्ध"],
+    [/^(\d+) items? available in Products$/,"प्रोडक्ट्स में $1 आइटम उपलब्ध"],
     [/^(\d+) items? available in Decoration$/,"डेकोरेशन में $1 आइटम उपलब्ध"],
     [/^(\d+) items? found$/,"$1 आइटम मिले"],
+    [/^Order ID: (.+) • Qty (\d+)$/,"ऑर्डर ID: $1 • मात्रा $2"],
     [/^Order ID: (.+)$/,"ऑर्डर ID: $1"],
     [/^Qty (\d+)$/,"मात्रा $1"],
     [/^(\d+) photos\/videos$/,"$1 फ़ोटो/वीडियो"],
-    [/^Hi, (.+)$/,"नमस्ते, $1"]
+        [/^Hi, (.+)$/,"नमस्ते, $1"],
+    [/^(\d+) items?$/,"$1 आइटम"],
+    [/^Results for "(.+)"$/,'"$1" के परिणाम'],
+    [/^(\d+)% off$/,"$1% छूट"],
+    [/^▶ (\d+) photos\/videos$/,"▶ $1 फ़ोटो/वीडियो"],
+    [/^Call: (.+)$/,"कॉल: $1"],
+    [/^WhatsApp: (.+)$/,"WhatsApp: $1"],
+    [/^Mobile: (.+)$/,"मोबाइल: $1"],
+    [/^Account type: customer$/,"अकाउंट प्रकार: ग्राहक"],
+    [/^Account type: (.+)$/,"अकाउंट प्रकार: $1"],
+    [/^Welcome back, (.+)\.$/,"फिर स्वागत है, $1।"],
+    [/^Your account has been created\. Welcome, (.+)\.$/,"आपका अकाउंट बन गया है। स्वागत है, $1।"],
+    [/^(.+) has been added to your cart\.$/,"$1 आपके कार्ट में डाल दिया गया है।"],
+    [/^(.+) x(\d+) added to your cart\.$/,"$1 x$2 आपके कार्ट में डाल दिया गया है।"],
+    [/^(.+) saved to your wishlist\.$/,"$1 आपकी विशलिस्ट में सेव हो गया।"],
+    [/^(.+) removed from your wishlist\.$/,"$1 आपकी विशलिस्ट से हटा दिया गया।"],
+    [/^(\d+) sold-out items? (?:was|were) removed from your cart\.$/,"$1 बिके हुए आइटम आपके कार्ट से हटा दिए गए।"],
+    [/^Copy this link: (.+)$/,"यह लिंक कॉपी करें: $1"],
+    [/^Video could not load \((.+)\)\. Tap to try again\.$/,"वीडियो लोड नहीं हो सका ($1)। फिर कोशिश के लिए टैप करें।"]
   ];
   var lang="en";
   try{lang=localStorage.getItem("a1_lang")==="hi"?"hi":"en"}catch(e){}
@@ -1304,12 +1437,18 @@ loadCategories();loadProducts();loadUser();renderCart();
       node.nodeValue=rec.orig;
     }
   }
+  var ARIA_PATTERNS=[
+    [/^View photo (\d+)$/,"फ़ोटो $1 देखें"],[/^View video (\d+)$/,"वीडियो $1 देखें"],
+    [/^Add (.+) to wishlist$/,"$1 विशलिस्ट में डालें"],[/^Remove (.+) from wishlist$/,"$1 विशलिस्ट से हटाएँ"],
+    [/^View (.+)$/,"$1 देखें"]
+  ];
   function doAttr(el,attr,dict){
     var val=el.getAttribute(attr);if(val==null)return;
     var recs=attrRec.get(el)||{};var rec=recs[attr];
     if(lang==="hi"){
       if(rec&&val===rec.shown)return;
       var shown=dict[val]||val;
+      if(shown===val&&attr==="aria-label"){for(var i=0;i<ARIA_PATTERNS.length;i++){if(ARIA_PATTERNS[i][0].test(val)){shown=val.replace(ARIA_PATTERNS[i][0],ARIA_PATTERNS[i][1]);break}}}
       recs[attr]={orig:val,shown:shown};attrRec.set(el,recs);
       if(shown!==val)el.setAttribute(attr,shown);
     }else if(rec&&val===rec.shown){el.setAttribute(attr,rec.orig)}
@@ -1763,5 +1902,51 @@ img{image-orientation:from-image}
     animation-play-state:paused!important}
 }
 </style>
+
+<style id="glitch-fix-2026-12-24">
+/* Glitch fix (local preview, unpublished): sticky-header scroll offset,
+   product bottom-bar clearance, footer contact pills, auth toggle. */
+/* 1. Anchor/scrollIntoView landings clear the sticky header at any width.
+   --a1-header-h is measured from the real header by the script below;
+   fallbacks cover the first paint before it runs. */
+:root{--a1-header-h:92px}
+/* scroll-margin only: adding scroll-padding-top too would double the offset */
+#top,#folders,#shop,.rail-section,.visit,main section[id]{scroll-margin-top:calc(var(--a1-header-h) + 14px)}
+@media(max-width:700px){:root{--a1-header-h:132px}}
+/* 2. Auth toggle + switch line */
+.auth-tabs{margin-bottom:4px}
+.auth-tabs button{min-height:48px;font-size:15px}
+.auth-switch{border:0;background:transparent;color:var(--pink-dark);font-weight:750;text-decoration:underline;text-underline-offset:3px;padding:10px;min-height:44px;cursor:pointer}
+/* 4. Fixed product bottom bar never covers the end of the content */
+@media(max-width:820px){
+  .pp-wrap{padding-bottom:calc(132px + env(safe-area-inset-bottom))}
+  .pp-related{padding-bottom:calc(132px + env(safe-area-inset-bottom))}
+  #productPage:has(.pp-related) .pp-wrap{padding-bottom:28px}
+  .pp-desc{margin-bottom:8px}
+}
+/* 5. Footer Call/WhatsApp: equal full-width pills, big tap targets */
+.footer-contact-actions{display:grid;gap:10px;margin:2px 0 12px}
+footer a.footer-btn{display:flex;align-items:center;justify-content:center;width:100%;min-height:52px;padding:12px 16px;border-radius:999px;border:1.5px solid rgba(255,255,255,.7);font-weight:800;font-size:15px;line-height:1.2;text-align:center;color:#fff}
+footer a.footer-call{background:#fff;color:#b3125f;border-color:#fff}
+footer a.footer-wa{background:#128c4a;border-color:#128c4a;color:#fff}
+footer a.footer-btn:hover{text-decoration:none;opacity:.94}
+footer a.footer-btn:active{transform:scale(.98)}
+</style>
+<script>
+/* Measure the sticky header so scroll offset always matches its real
+   height (mobile header wraps to two rows; signed-in labels vary). */
+(function(){
+  var header=document.querySelector("header");if(!header)return;
+  var last=0;
+  function sync(){
+    var h=Math.ceil(header.getBoundingClientRect().height);
+    if(h&&h!==last){last=h;document.documentElement.style.setProperty("--a1-header-h",h+"px")}
+  }
+  sync();
+  if(window.ResizeObserver)new ResizeObserver(sync).observe(header);
+  window.addEventListener("resize",sync,{passive:true});
+  window.addEventListener("orientationchange",function(){setTimeout(sync,60)},{passive:true});
+})();
+</script>
 </body>
 </html>
