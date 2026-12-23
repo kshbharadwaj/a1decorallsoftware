@@ -902,8 +902,11 @@ $("stepPrice").addEventListener("click",function(){
 $("stepPdf").addEventListener("click",function(){ $("downloadBtn").click(); });
 function catalogueTitle(){ return activeType==="products" ? "Products Catalogue" : "Decoration Catalogue"; }
 function pdfFilename(){ return activeType==="products" ? "A1-Products-Catalogue.pdf" : "A1-Decoration-Catalogue.pdf"; }
+const framedPhotoCache=new Map();
 function framePhoto(dataUrl,targetRatio,cornerColor){
-  return new Promise(function(resolve){
+  const cacheKey=targetRatio+"|"+dataUrl;
+  if(framedPhotoCache.has(cacheKey)) return framedPhotoCache.get(cacheKey);
+  const job=new Promise(function(resolve){
     const img=new Image();
     img.onload=function(){
       const iw=img.naturalWidth, ih=img.naturalHeight;
@@ -912,8 +915,10 @@ function framePhoto(dataUrl,targetRatio,cornerColor){
       // it (centre crop, true proportions — never stretched/squished).
       // Corners are painted the page colour so the frame looks rounded in
       // the PDF while the image stays a small JPEG.
+      // 560px tall keeps the real detail of the 680px catalogue photos after
+      // the cover crop; bigger only upscaled and slowed every page down.
       const ratio=targetRatio||1;
-      const CH=900, CW=Math.round(CH*ratio);
+      const CH=560, CW=Math.round(CH*ratio);
       const c=document.createElement("canvas"); c.width=CW; c.height=CH;
       const ctx=c.getContext("2d");
       ctx.fillStyle=cornerColor||"#4a0a2a"; ctx.fillRect(0,0,CW,CH);
@@ -925,12 +930,26 @@ function framePhoto(dataUrl,targetRatio,cornerColor){
       ctx.lineTo(0,r); ctx.arcTo(0,0,r,0,r); ctx.closePath(); ctx.clip();
       const cover=Math.max(CW/iw,CH/ih), cw=iw*cover, ch=ih*cover;
       ctx.drawImage(img,(CW-cw)/2,(CH-ch)/2,cw,ch);
-      try{ resolve(c.toDataURL("image/jpeg",0.82)); }catch(e){ resolve(""); }
+      // Bytes straight to jsPDF: no base64 encode/decode round trip.
+      if(c.toBlob){
+        c.toBlob(function(blob){
+          if(!blob){ try{ resolve(c.toDataURL("image/jpeg",0.76)); }catch(e){ resolve(""); } return; }
+          blob.arrayBuffer().then(function(buf){ resolve(new Uint8Array(buf)); },
+            function(){ resolve(""); });
+        },"image/jpeg",0.76);
+      }else{
+        try{ resolve(c.toDataURL("image/jpeg",0.76)); }catch(e){ resolve(""); }
+      }
     };
     img.onerror=function(){ resolve(""); };
     setTimeout(function(){ resolve(""); },12000);
     img.src=dataUrl;
   });
+  framedPhotoCache.set(cacheKey,job);
+  // A failed photo should not stay cached; a good one makes the next
+  // download of the same catalogue near-instant.
+  job.then(function(v){ if(!v) framedPhotoCache.delete(cacheKey); });
+  return job;
 }
 let jsPdfPromise=null;
 function loadJsPdf(){
@@ -983,7 +1002,7 @@ async function buildPdf(){
   }
   function spaced(s){ return pdfText(s).toUpperCase().split("").join(" "); }
   function pageBg(seed){
-    const steps=40, sh=H/steps;
+    const steps=20, sh=H/steps;
     for(let i=0;i<steps;i++){ fill(lerp(wine,wine2,i/(steps-1))); doc.rect(0,i*sh,W,sh+0.3,"F"); }
     alpha(0.10,function(){ fill(pink); doc.circle(W-8,4,58,"F"); });
     alpha(0.08,function(){ fill(goldSoft); doc.circle(W-8,4,40,"F"); });
@@ -991,7 +1010,7 @@ async function buildPdf(){
     // fine gold dust
     let n=seed||987654;
     function rnd(){ n=(n*1103515245+12345)%2147483648; return n/2147483648; }
-    for(let i=0;i<70;i++){
+    for(let i=0;i<48;i++){
       const x=10+rnd()*(W-20), y=10+rnd()*(H-20), r=0.35+rnd()*0.75;
       alpha(0.35,function(){ fill(i%3?goldSoft:cream); doc.circle(x,y,r,"F"); });
     }
@@ -1038,7 +1057,7 @@ async function buildPdf(){
     text(goldSoft); doc.setFont("helvetica","bold"); doc.setFontSize(10);
     doc.text(spaced("Gifts  ·  Stationery  ·  Decor"),W/2,182,{align:"center"});
   }
-  async function itemPage(it,idx){
+  async function itemPage(it,idx,preframed){
     pageBg(555000+idx*7919);
     /* Photo frame, right side: shadow, gold border, white inner line,
        rounded corners, gold page badge overlapping the corner. */
@@ -1046,7 +1065,7 @@ async function buildPdf(){
     alpha(0.4,function(){ fill([15,0,9]); doc.roundedRect(px+2.4,py+2.8,pw,ph,pr,pr,"F"); });
     if(it.img){
       try{
-        const framed=await framePhoto(it.img,pw/ph,"#560c33");
+        const framed=(preframed!==undefined)?await preframed:await framePhoto(it.img,pw/ph,"#560c33");
         if(!framed) throw new Error("photo");
         doc.addImage(framed,"JPEG",px,py,pw,ph,undefined,"FAST");
       }catch(e){ fill(blush); doc.roundedRect(px,py,pw,ph,pr,pr,"F"); }
@@ -1152,13 +1171,24 @@ async function buildPdf(){
   }
   coverPage();
   const prog=document.getElementById("pdfProgress");
+  // Frame photos 12 at a time in the background (network + decode + JPEG
+  // encode overlap) while pages are drawn one by one, instead of waiting
+  // for each photo before starting the next page.
+  const FRAME_AHEAD=12, frameJobs=new Map();
+  function startFrame(i){
+    if(i<list.length && list[i].img && !frameJobs.has(i))
+      frameJobs.set(i,framePhoto(list[i].img,114/176,"#560c33"));
+  }
+  for(let k=0;k<FRAME_AHEAD;k++) startFrame(k);
   try{
     for(let idx=0; idx<list.length; idx++){
-      if(prog){ prog.style.display="block";
+      if(prog && (idx%8===0 || idx===list.length-1)){ prog.style.display="block";
         prog.textContent="Making PDF… page "+(idx+2)+" of "+(list.length+1); }
-      await new Promise(function(r){ setTimeout(r,0); });
+      if(idx%8===7) await new Promise(function(r){ setTimeout(r,0); });
       doc.addPage("a4","landscape");
-      await itemPage(list[idx],idx);
+      await itemPage(list[idx],idx,frameJobs.get(idx));
+      frameJobs.delete(idx);
+      startFrame(idx+FRAME_AHEAD);
     }
     if(prog) prog.textContent="PDF ready — "+(list.length+1)+" pages";
   }finally{
@@ -1235,6 +1265,8 @@ $("shareBtn").addEventListener("click",async function(){
 });
 render();
 manifestPromise=loadManifest();
+if(window.requestIdleCallback) requestIdleCallback(function(){ loadJsPdf().catch(function(){}); },{timeout:4000});
+else setTimeout(function(){ loadJsPdf().catch(function(){}); },1500);
 </script>
 <script id="ui-polish-2026-12-21-js">
 /* UI polish only: announce progress/status text and expose toggle state.
