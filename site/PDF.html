@@ -903,10 +903,36 @@ $("stepPdf").addEventListener("click",function(){ $("downloadBtn").click(); });
 function catalogueTitle(){ return activeType==="products" ? "Products Catalogue" : "Decoration Catalogue"; }
 function pdfFilename(){ return activeType==="products" ? "A1-Products-Catalogue.pdf" : "A1-Decoration-Catalogue.pdf"; }
 const framedPhotoCache=new Map();
+/* Framed photos also persist in Cache Storage (URL photos only), so on the
+   next visit the PDF is ready almost instantly. Versioned: bump to refresh. */
+const FRAME_CACHE_NAME="a1-pdf-frames-v2";
+function frameStoreKey(dataUrl,targetRatio){
+  if(!dataUrl || dataUrl.indexOf("data:")===0) return null;
+  try{ return new URL(dataUrl,location.href).href+"?frame="+targetRatio; }catch(e){ return null; }
+}
+async function frameFromStore(key){
+  if(!key || !window.caches) return null;
+  try{
+    const cache=await caches.open(FRAME_CACHE_NAME);
+    const hit=await cache.match(key);
+    if(!hit) return null;
+    return new Uint8Array(await hit.arrayBuffer());
+  }catch(e){ return null; }
+}
+function frameToStore(key,bytes){
+  if(!key || !window.caches || !bytes || typeof bytes==="string") return;
+  caches.open(FRAME_CACHE_NAME).then(function(cache){
+    return cache.put(key,new Response(bytes,{headers:{"Content-Type":"image/jpeg"}}));
+  }).catch(function(){});
+}
 function framePhoto(dataUrl,targetRatio,cornerColor){
   const cacheKey=targetRatio+"|"+dataUrl;
   if(framedPhotoCache.has(cacheKey)) return framedPhotoCache.get(cacheKey);
-  const job=new Promise(function(resolve){
+  const storeKey=frameStoreKey(dataUrl,targetRatio);
+  const job=(async function(){
+    const stored=await frameFromStore(storeKey);
+    if(stored && stored.length) return stored;
+    const framed=await new Promise(function(resolve){
     const img=new Image();
     img.onload=function(){
       const iw=img.naturalWidth, ih=img.naturalHeight;
@@ -933,18 +959,21 @@ function framePhoto(dataUrl,targetRatio,cornerColor){
       // Bytes straight to jsPDF: no base64 encode/decode round trip.
       if(c.toBlob){
         c.toBlob(function(blob){
-          if(!blob){ try{ resolve(c.toDataURL("image/jpeg",0.76)); }catch(e){ resolve(""); } return; }
+          if(!blob){ try{ resolve(c.toDataURL("image/jpeg",0.72)); }catch(e){ resolve(""); } return; }
           blob.arrayBuffer().then(function(buf){ resolve(new Uint8Array(buf)); },
             function(){ resolve(""); });
-        },"image/jpeg",0.76);
+        },"image/jpeg",0.72);
       }else{
-        try{ resolve(c.toDataURL("image/jpeg",0.76)); }catch(e){ resolve(""); }
+        try{ resolve(c.toDataURL("image/jpeg",0.72)); }catch(e){ resolve(""); }
       }
     };
     img.onerror=function(){ resolve(""); };
     setTimeout(function(){ resolve(""); },12000);
     img.src=dataUrl;
-  });
+    });
+    if(framed) frameToStore(storeKey,framed);
+    return framed;
+  })();
   framedPhotoCache.set(cacheKey,job);
   // A failed photo should not stay cached; a good one makes the next
   // download of the same catalogue near-instant.
@@ -967,12 +996,71 @@ function loadJsPdf(){
   }
   return jsPdfPromise;
 }
+let bgImagePromise=null;
+function makeBgImage(){
+  if(bgImagePromise) return bgImagePromise;
+  bgImagePromise=new Promise(function(resolve){
+    const S=6, CW=297*S, CH=210*S; /* 6px per mm, about 152 dpi */
+    const c=document.createElement("canvas"); c.width=CW; c.height=CH;
+    const x=c.getContext("2d");
+    const g=x.createLinearGradient(0,0,0,CH);
+    g.addColorStop(0,"rgb(58,8,34)"); g.addColorStop(1,"rgb(110,13,58)");
+    x.fillStyle=g; x.fillRect(0,0,CW,CH);
+    function glow(cx,cy,r,color,a){
+      const rg=x.createRadialGradient(cx*S,cy*S,0,cx*S,cy*S,r*S);
+      rg.addColorStop(0,"rgba("+color+","+a+")");
+      rg.addColorStop(1,"rgba("+color+",0)");
+      x.fillStyle=rg; x.fillRect(0,0,CW,CH);
+    }
+    glow(289,4,58,"233,30,99",0.28);
+    glow(289,4,40,"255,213,79",0.20);
+    glow(4,208,50,"233,30,99",0.24);
+    let n=987654;
+    function rnd(){ n=(n*1103515245+12345)%2147483648; return n/2147483648; }
+    for(let i=0;i<90;i++){
+      const px=(10+rnd()*277)*S, py=(10+rnd()*190)*S, r=(0.35+rnd()*0.75)*S;
+      x.globalAlpha=0.35;
+      x.fillStyle=i%3?"rgb(255,213,79)":"rgb(255,246,238)";
+      x.beginPath(); x.arc(px,py,r,0,6.2832); x.fill();
+    }
+    x.globalAlpha=1;
+    function rr(a,b,w,h,r){ x.beginPath();
+      x.moveTo((a+r)*S,b*S); x.lineTo((a+w-r)*S,b*S); x.arcTo((a+w)*S,b*S,(a+w)*S,(b+r)*S,r*S);
+      x.lineTo((a+w)*S,(b+h-r)*S); x.arcTo((a+w)*S,(b+h)*S,(a+w-r)*S,(b+h)*S,r*S);
+      x.lineTo((a+r)*S,(b+h)*S); x.arcTo(a*S,(b+h)*S,a*S,(b+h-r)*S,r*S);
+      x.lineTo(a*S,(b+r)*S); x.arcTo(a*S,b*S,(a+r)*S,b*S,r*S); x.closePath(); }
+    x.strokeStyle="rgb(212,175,55)"; x.lineWidth=0.65*S;
+    rr(6,6,285,198,4); x.stroke();
+    x.globalAlpha=0.55; x.strokeStyle="rgb(255,246,238)"; x.lineWidth=0.25*S;
+    rr(8.6,8.6,279.8,192.8,3.4); x.stroke();
+    x.globalAlpha=1; x.fillStyle="rgb(212,175,55)";
+    [[6,6],[291,6],[6,204],[291,204]].forEach(function(pt){
+      x.beginPath();
+      x.moveTo(pt[0]*S,(pt[1]-2.4)*S); x.lineTo((pt[0]+2.4)*S,pt[1]*S);
+      x.lineTo(pt[0]*S,(pt[1]+2.4)*S); x.lineTo((pt[0]-2.4)*S,pt[1]*S);
+      x.closePath(); x.fill();
+    });
+    if(c.toBlob){
+      c.toBlob(function(blob){
+        if(!blob){ resolve(""); return; }
+        blob.arrayBuffer().then(function(buf){ resolve(new Uint8Array(buf)); },
+          function(){ resolve(""); });
+      },"image/jpeg",0.92);
+    }else{
+      try{ resolve(c.toDataURL("image/jpeg",0.92)); }catch(e){ resolve(""); }
+    }
+  });
+  bgImagePromise.then(function(v){ if(!v) bgImagePromise=null; });
+  return bgImagePromise;
+}
 async function buildPdf(){
+  const bgReady=makeBgImage();
   await loadJsPdf();
+  const bgImage=await bgReady;
   /* Premium catalogue design (2026-12-23): deep wine background, gold
      double frame, serif display type, gold-bordered rounded photo frame.
      Landscape A4, one item per page. */
-  const doc=new window.jspdf.jsPDF({unit:"mm",format:"a4",orientation:"landscape",compress:true});
+  const doc=new window.jspdf.jsPDF({unit:"mm",format:"a4",orientation:"landscape",compress:true,floatPrecision:2});
   const W=297,H=210;
   const wine=[58,8,34],wine2=[110,13,58],pink=[233,30,99],deep=[173,20,87],
         cream=[255,246,238],gold=[212,175,55],goldSoft=[255,213,79],
@@ -1001,28 +1089,13 @@ async function buildPdf(){
     return out;
   }
   function spaced(s){ return pdfText(s).toUpperCase().split("").join(" "); }
-  function pageBg(seed){
-    const steps=20, sh=H/steps;
-    for(let i=0;i<steps;i++){ fill(lerp(wine,wine2,i/(steps-1))); doc.rect(0,i*sh,W,sh+0.3,"F"); }
-    alpha(0.10,function(){ fill(pink); doc.circle(W-8,4,58,"F"); });
-    alpha(0.08,function(){ fill(goldSoft); doc.circle(W-8,4,40,"F"); });
-    alpha(0.09,function(){ fill(pink); doc.circle(4,H-2,50,"F"); });
-    // fine gold dust
-    let n=seed||987654;
-    function rnd(){ n=(n*1103515245+12345)%2147483648; return n/2147483648; }
-    for(let i=0;i<48;i++){
-      const x=10+rnd()*(W-20), y=10+rnd()*(H-20), r=0.35+rnd()*0.75;
-      alpha(0.35,function(){ fill(i%3?goldSoft:cream); doc.circle(x,y,r,"F"); });
-    }
-    // double gold frame with corner diamonds
-    stroke(gold); doc.setLineWidth(0.65); doc.roundedRect(6,6,W-12,H-12,4,4,"S");
-    alpha(0.55,function(){ stroke(cream); doc.setLineWidth(0.25);
-      doc.roundedRect(8.6,8.6,W-17.2,H-17.2,3.4,3.4,"S"); });
-    [[6,6],[W-6,6],[6,H-6],[W-6,H-6]].forEach(function(pt){
-      fill(gold);
-      doc.triangle(pt[0],pt[1]-2.4,pt[0]+2.4,pt[1],pt[0],pt[1]+2.4,"F");
-      doc.triangle(pt[0],pt[1]-2.4,pt[0]-2.4,pt[1],pt[0],pt[1]+2.4,"F");
-    });
+  /* The wine/gold background is rendered ONCE to a canvas and the same
+     image is reused on every page. Drawing it as ~80 vector shapes with
+     transparency on all 154 pages made the PDF ~1.9 MB bigger and the
+     final assembly seconds slower; one shared image looks the same. */
+  function pageBg(){
+    try{ doc.addImage(bgImage,"JPEG",0,0,W,H,"a1bg","FAST"); }
+    catch(e){ fill(wine); doc.rect(0,0,W,H,"F"); }
   }
   function divider(cx,y,half){
     stroke(gold); doc.setLineWidth(0.55); doc.line(cx-half,y,cx-4,y); doc.line(cx+4,y,cx+half,y);
@@ -1038,7 +1111,7 @@ async function buildPdf(){
     try{ doc.addImage(LOGO_SRC,"PNG",cx-size/2+size*0.07,cy-size/2+size*0.07,size*0.86,size*0.86,"a1logo","FAST"); }catch(e){}
   }
   function coverPage(){
-    pageBg(123456);
+    pageBg();
     logoBadge(W/2,44,46);
     text(goldSoft); doc.setFont("helvetica","bold"); doc.setFontSize(11);
     doc.text(spaced("Welcome to"),W/2,80,{align:"center"});
@@ -1058,7 +1131,7 @@ async function buildPdf(){
     doc.text(spaced("Gifts  ·  Stationery  ·  Decor"),W/2,182,{align:"center"});
   }
   async function itemPage(it,idx,preframed){
-    pageBg(555000+idx*7919);
+    pageBg();
     /* Photo frame, right side: shadow, gold border, white inner line,
        rounded corners, gold page badge overlapping the corner. */
     const px=166,py=17,pw=114,ph=176,pr=6.3;
@@ -1174,7 +1247,7 @@ async function buildPdf(){
   // Frame photos 12 at a time in the background (network + decode + JPEG
   // encode overlap) while pages are drawn one by one, instead of waiting
   // for each photo before starting the next page.
-  const FRAME_AHEAD=12, frameJobs=new Map();
+  const FRAME_AHEAD=20, frameJobs=new Map();
   function startFrame(i){
     if(i<list.length && list[i].img && !frameJobs.has(i))
       frameJobs.set(i,framePhoto(list[i].img,114/176,"#560c33"));
@@ -1184,7 +1257,7 @@ async function buildPdf(){
     for(let idx=0; idx<list.length; idx++){
       if(prog && (idx%8===0 || idx===list.length-1)){ prog.style.display="block";
         prog.textContent="Making PDF… page "+(idx+2)+" of "+(list.length+1); }
-      if(idx%8===7) await new Promise(function(r){ setTimeout(r,0); });
+      if(idx%16===15) await new Promise(function(r){ setTimeout(r,0); });
       doc.addPage("a4","landscape");
       await itemPage(list[idx],idx,frameJobs.get(idx));
       frameJobs.delete(idx);
@@ -1263,10 +1336,38 @@ $("shareBtn").addEventListener("click",async function(){
     if(e && e.name!=="AbortError") toast("Share did not work. Use Download PDF instead.");
   }finally{ setPdfBusy(false); }
 });
+let prewarmStarted=false;
+function prewarmPdfPhotos(){
+  if(prewarmStarted) return;
+  const conn=navigator.connection;
+  if(conn && (conn.saveData || /(^|-)2g$/.test(conn.effectiveType||""))) return;
+  prewarmStarted=true;
+  const seen=new Set(), queue=[];
+  [items(), catalogue.decoration, catalogue.products].forEach(function(list){
+    (list||[]).forEach(function(it){
+      if(it && it.img && !seen.has(it.img)){ seen.add(it.img); queue.push(it.img); }
+    });
+  });
+  let next=0, active=0;
+  function pump(){
+    while(active<6 && next<queue.length){
+      const img=queue[next++]; active++;
+      framePhoto(img,114/176,"#560c33").then(function(){ active--; pump(); },
+        function(){ active--; pump(); });
+    }
+  }
+  pump();
+}
 render();
 manifestPromise=loadManifest();
-if(window.requestIdleCallback) requestIdleCallback(function(){ loadJsPdf().catch(function(){}); },{timeout:4000});
-else setTimeout(function(){ loadJsPdf().catch(function(){}); },1500);
+manifestPromise.then(function(){
+  setTimeout(function(){
+    if(window.requestIdleCallback) requestIdleCallback(prewarmPdfPhotos,{timeout:6000});
+    else prewarmPdfPhotos();
+  },600);
+});
+if(window.requestIdleCallback) requestIdleCallback(function(){ loadJsPdf().catch(function(){}); makeBgImage(); },{timeout:4000});
+else setTimeout(function(){ loadJsPdf().catch(function(){}); makeBgImage(); },1500);
 </script>
 <script id="ui-polish-2026-12-21-js">
 /* UI polish only: announce progress/status text and expose toggle state.
