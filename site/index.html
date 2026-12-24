@@ -497,7 +497,7 @@ html{overflow-x:clip}body{overflow-x:clip}
 <section class="hero" id="top"><div class="hero-inner">
   <div>
     <div class="eyebrow">A1 Gifts &amp; Decor &bull; Khatima</div>
-    <h1>A1 Gifts &amp; Decor, Khatima — gifts, stationery &amp; decor at simple prices.</h1>
+    <h1>Gifts, stationery &amp; decor — at simple prices.</h1>
     <p>Browse products by category folder, add items to your cart, and place your order directly on WhatsApp with the product Order ID.</p>
     <div class="hero-cta"><a class="btn btn-gold" href="#shop">Shop Products</a><button class="btn btn-wa" onclick="whatsappEnquiry('Hello A1 Gifts &amp; Decor, I would like information about a product.')">Order on WhatsApp</button></div>
   </div>
@@ -565,7 +565,8 @@ try{user=token?JSON.parse(localStorage.getItem("a1_user")||"null"):null}catch(e)
 function saveSession(){try{if(token){localStorage.setItem("a1_token",token);if(user)localStorage.setItem("a1_user",JSON.stringify(user))}else{localStorage.removeItem("a1_token");localStorage.removeItem("a1_user")}}catch(e){}}
 let products=[],allProducts=[],categories=[],activeCategory="All",searchText="",sortMode="new",visibleCount=24,activeSection="product",searchIndex=new Map(),renderedCount=0,currentArr=[];
 let cart=[];try{const _c=JSON.parse(localStorage.getItem("a1_cart")||"[]");if(Array.isArray(_c))cart=_c.filter(x=>x&&x.id&&Number(x.qty)>0).map(x=>({...x,qty:Math.max(1,Math.floor(Number(x.qty)||1))}))}catch(e){cart=[]}
-function toast(message){const t=$("toast");t.textContent=message;t.classList.add("show");clearTimeout(t._timer);t._timer=setTimeout(()=>t.classList.remove("show"),2800)}
+function toast(message,cartAction){const t=$("toast");t.innerHTML="";const m=document.createElement("span");m.className="toast-msg";m.textContent=message;t.appendChild(m);if(cartAction){const b=document.createElement("button");b.type="button";b.className="toast-cart-btn";b.textContent="Open Cart";b.onclick=function(){t.classList.remove("show");clearTimeout(t._timer);openCart()};t.appendChild(b)}t.classList.toggle("toast-cart",!!cartAction);t.classList.remove("show");void t.offsetWidth;t.classList.add("show");clearTimeout(t._timer);t._timer=setTimeout(()=>t.classList.remove("show"),cartAction?3400:2800)}
+function cartToast(){toast("Item added to your cart",true)}
 async function api(path,opts={}){const headers={"content-type":"application/json",...(opts.headers||{})};if(token)headers.authorization="Bearer "+token;let signal=opts.signal,timer=null;if(!signal&&"AbortController" in window){const c=new AbortController();signal=c.signal;timer=setTimeout(()=>c.abort(),20000)}let r;try{r=await fetch(API_BASE+path,{...opts,headers,signal})}catch(e){if(timer)clearTimeout(timer);throw new Error(e&&e.name==="AbortError"?"The connection is slow. Please try again.":"Network error. Please check your internet and try again.")}if(timer)clearTimeout(timer);const data=await r.json().catch(()=>({ok:false,error:"Server error"}));if(!r.ok){const err=new Error(data.error||"Something went wrong");err.code=data.code||"";err.status=r.status;throw err}return data}
 function orderId(p){if(p.sku)return p.sku;const m=String(p.description||"").match(/Order ID:\s*([^.\n]+)/i);return m?m[1].trim():"A1-"+p.id}
 function cleanDescription(p){return String(p.description||"").replace(/^Order ID:\s*[^.]+\.\s*/i,"")}
@@ -991,7 +992,7 @@ function renderProductPage(prod){
   renderGallery();
 }
 function ppQtyChange(d){const p=findProduct(ppId);const max=p?Math.max(1,p.stock||1):99;ppQty=Math.max(1,Math.min(max,ppQty+d));const el=$("ppQtyVal");if(el)el.textContent=ppQty}
-function addToCartQty(id){const p=findProduct(id);if(!p||p.stock<=0)return;if(!user){pendingCartProductId=id;pendingCartQty=ppQty;openAuth("mobile","Please sign in to add <b>"+esc(p.name)+"</b> to your cart.");return}addToCartInternal(id,ppQty);toast(p.name+" x"+ppQty+" added to your cart.")}
+function addToCartQty(id){const p=findProduct(id);if(!p||p.stock<=0)return;if(!user){pendingCartProductId=id;pendingCartQty=ppQty;openAuth("mobile","Please sign in to add <b>"+esc(p.name)+"</b> to your cart.");return}addToCartInternal(id,ppQty);cartToast()}
 function orderNowQty(id){const p=findProduct(id);if(!p||p.stock<=0)return;if(!user){requireSignInForWhatsApp({type:"product",id:id,qty:ppQty},"Please sign in to order <b>"+esc(p.name)+"</b> on WhatsApp.");return}openOrderShare([{...p,qty:ppQty}])}
 function shareProduct(){const p=findProduct(ppId);if(!ppId)return;const url=location.origin+location.pathname+"#/product/"+ppId;const text=p?(p.name+" (Order ID: "+orderId(p)+") at A1 Gifts & Decor, Khatima"):"A1 Gifts & Decor, Khatima";if(navigator.share)navigator.share({title:p?p.name:"A1 Gifts & Decor",text:text,url:url}).catch(()=>{});else if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(url).then(()=>toast("Product link copied.")).catch(()=>toast("Copy this link: "+url));else toast("Copy this link: "+url)}
 async function openProduct(id,fromHash){
@@ -1031,7 +1032,7 @@ function addToCartInternal(id,qty){
 function addToCart(id){
   const p=findProduct(id);if(!p||p.stock<=0)return;
   if(!user){pendingCartProductId=id;pendingCartQty=1;closeProduct();openAuth("mobile","Please sign in to add <b>"+esc(p.name)+"</b> to your cart.");return}
-  if(addToCartInternal(id))toast(p.name+" has been added to your cart.");
+  if(addToCartInternal(id))cartToast();
 }
 function changeQty(id,delta){const item=cart.find(x=>x.id===id);if(!item)return;item.qty+=delta;if(item.qty<=0)cart=cart.filter(x=>x.id!==id);else if(item.stock>0&&item.qty>item.stock)item.qty=item.stock;saveCart()}
 function renderCart(){
@@ -1054,7 +1055,7 @@ function authMessage(message){return message?'<div class="note">'+message+"</div
 function openAuth(mode="mobile",message="",mobile=""){
   if(user){showAccount();return}
   $("authModal").classList.add("open");syncScrollLock();document.body.classList.add("auth-open");
-  $("authBody").innerHTML=authMessage(message)+'<div class="tabs auth-tabs" role="group" aria-label="Sign in or create account"><button type="button" id="authTabSignIn" aria-pressed="true">Sign In</button><button type="button" id="authTabSignUp" aria-pressed="false">Create Account</button></div><form class="form" id="authContinueForm"><div class="field hidden" id="authNameField"><label for="authName">Your Name</label><input id="authName" name="name" autocomplete="name" placeholder="Your full name"></div><div class="field"><label for="authMobile">Mobile Number</label><input id="authMobile" name="mobile" inputmode="numeric" autocomplete="tel" maxlength="15" placeholder="10-digit mobile number" value="'+esc(mobile)+'" required></div><div class="field"><label for="authPassword">Password</label><div class="pw-wrap"><input id="authPassword" name="password" type="password" autocomplete="current-password" minlength="6" placeholder="Your password" required><button type="button" class="pw-toggle" aria-label="Show password" aria-pressed="false">Show</button></div><p class="sub auth-hint" id="authHint">Enter your mobile number and password to sign in.</p></div><div class="error" id="authError" role="alert"></div><button class="btn btn-maroon" id="authContinueBtn">Sign In</button><button type="button" class="auth-switch" id="authSwitchBtn">New here? Create account</button></form>';
+  $("authBody").innerHTML=authMessage(message)+'<div class="tabs auth-tabs" role="group" aria-label="Sign in or create account"><button type="button" id="authTabSignIn" aria-pressed="true">Sign In</button><button type="button" id="authTabSignUp" aria-pressed="false">Create Account</button></div><form class="form" id="authContinueForm"><div class="field hidden" id="authNameField"><label for="authName">Your Name</label><input id="authName" name="name" autocomplete="name" placeholder="Your full name"></div><div class="field"><label for="authMobile">Mobile Number</label><input id="authMobile" name="mobile" inputmode="numeric" autocomplete="tel" maxlength="15" placeholder="10-digit mobile number" value="'+esc(mobile)+'" required></div><div class="field"><label for="authPassword">Password</label><div class="pw-wrap"><input id="authPassword" name="password" type="password" autocomplete="current-password" minlength="6" placeholder="Your password" required><button type="button" class="pw-toggle" aria-label="Show password" aria-pressed="false">Show</button></div><p class="sub auth-hint" id="authHint">Enter your mobile number and password to sign in.</p></div><div class="error" id="authError" role="alert"></div><button class="btn btn-maroon" id="authContinueBtn">Sign In</button></form>';
   let creating=(mode==="signup"||mode==="create");
   function setAuthMode(signUp,hint){
     creating=!!signUp;
@@ -1065,7 +1066,6 @@ function openAuth(mode="mobile",message="",mobile=""){
     if(pwInput){pwInput.autocomplete=creating?"new-password":"current-password";pwInput.placeholder=creating?"Choose a password":"Your password"}
     const btn=$("authContinueBtn");if(btn&&!btn.disabled)btn.textContent=creating?"Create Account & Sign In":"Sign In";
     $("authHint").textContent=hint||(creating?"New here? Enter your name, mobile number and a password (at least 6 characters) to create your account.":"Enter your mobile number and password to sign in.");
-    $("authSwitchBtn").textContent=creating?"Already have an account? Sign in":"New here? Create account";
     [["authTabSignIn",!creating],["authTabSignUp",creating]].forEach(([id,on])=>{
       const tab=$(id);if(tab){tab.classList.toggle("active",on);tab.setAttribute("aria-pressed",on?"true":"false")}
     });
@@ -1073,7 +1073,6 @@ function openAuth(mode="mobile",message="",mobile=""){
   }
   $("authTabSignIn").onclick=()=>setAuthMode(false);
   $("authTabSignUp").onclick=()=>setAuthMode(true);
-  $("authSwitchBtn").onclick=()=>{setAuthMode(!creating);const f=$(creating?"authName":"authMobile");if(f)f.focus()};
   setAuthMode(creating);
   const pwToggle=document.querySelector(".pw-toggle");
   if(pwToggle)pwToggle.onclick=()=>{const inp=document.querySelector('#authContinueForm input[name="password"]');const show=inp.type==="password";inp.type=show?"text":"password";pwToggle.textContent=show?"Hide":"Show";pwToggle.setAttribute("aria-label",show?"Hide password":"Show password");pwToggle.setAttribute("aria-pressed",show?"true":"false");inp.focus()};
@@ -1114,7 +1113,7 @@ function completeAuth(d,successMessage){
     else if(pendingOrder.type==="cart"&&cart.length){openOrderShare(cart.map(x=>({...x})))}
     else if(pendingOrder.type==="enquiry"){window.open("https://wa.me/"+WA+"?text="+encodeURIComponent(pendingOrder.message),"_blank","noopener")}
   }
-  else if(pendingId&&addToCartInternal(pendingId,pendingCartQty)){pendingCartQty=1;const p=findProduct(pendingId);toast((p?p.name:"Product")+" has been added to your cart.");setTimeout(openCart,450)}
+  else if(pendingId&&addToCartInternal(pendingId,pendingCartQty)){pendingCartQty=1;cartToast();setTimeout(openCart,450)}
   else toast(successMessage);
 }
 function showAccount(){
@@ -1294,7 +1293,7 @@ loadCategories();loadProducts();loadUser();renderCart();
 (function(){
   var DICT={
     "Skip to products":"प्रोडक्ट्स पर जाएँ","Search":"खोजें","Sign In":"साइन इन","Cart":"कार्ट",
-    "A1 Gifts & Decor, Khatima — gifts, stationery & decor at simple prices.":"A1 Gifts & Decor, खटीमा — गिफ्ट, स्टेशनरी और डेकोर आसान दामों पर।",
+    "Gifts, stationery & decor — at simple prices.":"गिफ्ट, स्टेशनरी और डेकोर — आसान दामों पर।",
     "Browse products by category folder, add items to your cart, and place your order directly on WhatsApp with the product Order ID.":"कैटेगरी फोल्डर से प्रोडक्ट देखें, कार्ट में डालें और प्रोडक्ट के Order ID के साथ सीधे WhatsApp पर ऑर्डर करें।",
     "Shop by Category":"कैटेगरी से खरीदें","Shop Products":"प्रोडक्ट देखें","Sort:":"क्रम:","Remove":"हटाएँ","Clear search":"खोज साफ़ करें","Order on WhatsApp":"WhatsApp पर ऑर्डर करें",
     "Simple ordering":"आसान ऑर्डर","Choose a category folder":"कैटेगरी फोल्डर चुनें",
@@ -1313,7 +1312,7 @@ loadCategories();loadProducts();loadUser();renderCart();
     "Gifts, stationery, home decor and event decoration in Khatima.":"खटीमा में गिफ्ट, स्टेशनरी, होम डेकोर और इवेंट डेकोरेशन।",
     "Contact":"संपर्क","Visit Us":"दुकान पर आएँ","Home":"होम","Categories":"कैटेगरी","Account":"अकाउंट",
     "Your Cart":"आपका कार्ट","Welcome to A1 Gifts & Decor":"A1 Gifts & Decor में स्वागत है",
-    "Confirm Your Order":"अपना ऑर्डर पक्का करें","Add to Cart":"कार्ट में डालें","WhatsApp Order":"WhatsApp ऑर्डर",
+    "Confirm Your Order":"अपना ऑर्डर पक्का करें","Add to Cart":"कार्ट में डालें","Item added to your cart":"आइटम आपके कार्ट में डाल दिया गया है","Open Cart":"कार्ट खोलें","WhatsApp Order":"WhatsApp ऑर्डर",
     "In stock":"स्टॉक में है","Out of stock":"स्टॉक खत्म","Sold Out":"बिक गया",
     "Store confirms on WhatsApp":"दुकान WhatsApp पर पुष्टि करेगी",
     "Your Wishlist":"आपकी विशलिस्ट","Saved on this device only.":"सिर्फ़ इस डिवाइस पर सेव है।",
@@ -2395,6 +2394,72 @@ footer a.footer-btn{min-height:52px;font-size:14.5px}
   *,*:before,*:after{animation:none!important;transition:none!important}
   html{scroll-behavior:auto}
   .btn:active,.smallbtn:active,.iconbtn:active,.folder:active,.card:hover,.folder:hover{transform:none!important}
+}
+</style>
+
+<style id="ui-polish-round3-2026-12-24">
+/* Round 3 BMW minor fixes (local preview only, unpublished):
+   readable logo lockup, balanced WhatsApp stat, search room,
+   duplicate Create Account removed in markup above. */
+.logo{display:inline-flex;align-items:center;gap:9px;text-decoration:none;flex:0 0 auto}
+.logo .logo-bg{width:50px;height:50px;border-radius:15px;background-size:165% auto;background-position:center 4%;background-color:#fff;box-shadow:0 4px 14px rgba(173,20,87,.14)}
+.logo::after{content:"A1 Gifts\A& Decor";white-space:pre;font-size:16px;line-height:1.14;font-weight:850;letter-spacing:-.01em;color:#8e0e52}
+.auth-panda{width:66px;height:54px}
+/* WhatsApp stat balanced against the numbers */
+.trust-strip b{font-size:22px}
+.trust-strip>div:nth-child(3) b{font-size:15px;font-weight:800}
+.trust-strip>div:nth-child(4) b{font-size:18px}
+/* Search: more room for the typed text */
+.search input{padding-left:6px}
+.search input::placeholder{font-size:13.5px}
+@media(max-width:700px){
+  .logo{gap:7px}
+  .logo .logo-bg{width:44px;height:44px;border-radius:13px}
+  .logo::after{font-size:13.5px}
+  .iconbtn,#langBtn{font-size:12.5px;padding-inline:2px}
+  .search button[type="submit"]{min-width:80px;padding:0 12px}
+  .trust-strip b{font-size:18px;min-height:23px}
+  .trust-strip>div:nth-child(3) b{font-size:12px}
+  .trust-strip>div:nth-child(4) b{font-size:14.5px}
+  .hero h1{max-width:330px}
+}
+@media(max-width:380px){
+  .logo::after{font-size:12.5px}
+  .iconbtn,#langBtn{font-size:12px}
+  .trust-strip>div:nth-child(3) b{font-size:11.5px}
+}
+</style>
+
+<style id="cart-arc-toast-2026-12-24">
+/* Arc cart toast (local preview only, unpublished): small curved
+   pill, arc-in motion, Open Cart action, clear of the bottom nav. */
+.toast{display:flex;align-items:center;gap:12px;width:max-content;max-width:min(360px,calc(100vw - 24px));
+  padding:9px 10px 9px 18px;border-radius:999px;text-align:left;
+  background:linear-gradient(120deg,#3a1029,#7a1450 60%,#a80f5d);
+  box-shadow:0 16px 38px rgba(58,16,41,.38),inset 0 1px 0 rgba(255,255,255,.35);
+  transform-origin:50% 120%}
+.toast::before{content:"";position:absolute;inset:3px;border-radius:999px;pointer-events:none;
+  border-top:2px solid rgba(255,213,79,.75);border-left:2px solid rgba(255,213,79,.28);border-right:2px solid rgba(255,213,79,.28)}
+.toast-msg{font-size:14px;font-weight:700;line-height:1.3;white-space:nowrap}
+.toast-cart-btn{flex:0 0 auto;min-height:40px;padding:9px 16px;border:0;border-radius:999px;cursor:pointer;
+  background:#fff;color:#a80f5d;font:inherit;font-size:13.5px;font-weight:850;white-space:nowrap;
+  box-shadow:0 5px 14px rgba(0,0,0,.22);pointer-events:none;transition:transform .15s ease}
+.toast.show .toast-cart-btn{pointer-events:auto}
+.toast-cart-btn:active{transform:scale(.96)}
+@keyframes toastArc{
+  0%{translate:0 92px;rotate:-4deg;opacity:0}
+  55%{translate:0 -11px;rotate:1.4deg;opacity:1}
+  75%{translate:0 3px;rotate:-.5deg}
+  100%{translate:0 0;rotate:0deg;opacity:1}
+}
+.toast.show{animation:toastArc .55s cubic-bezier(.2,.9,.25,1.15) both}
+@media(max-width:700px){
+  .toast{bottom:calc(94px + env(safe-area-inset-bottom));padding-left:16px}
+  .toast-msg{font-size:13.5px}
+  .toast-cart-btn{min-height:40px;padding:9px 14px;font-size:13px}
+}
+@media(prefers-reduced-motion:reduce){
+  .toast.show{animation:none!important}
 }
 </style>
 </body>

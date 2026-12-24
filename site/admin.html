@@ -2233,4 +2233,31 @@ body.dark .hero{background:linear-gradient(135deg,#8f0f56,#4a1733 75%)!important
   .folder-photo{height:84px!important}
 }
 </style>
+
+<style id="admin-polish-round3-2026-12-24">
+/* Round 3 BMW minor fixes (local preview only, unpublished):
+   Dashboard nav label breathing room, stat cards fill their width,
+   readable logo sizes, search text room. */
+.mobile-brand .logo-bg{width:66px!important;height:54px!important;border-radius:16px!important}
+.sidebar .logo-bg{width:68px!important;height:55px!important}
+.login-hero .logo-bg{width:84px!important;height:68px!important}
+/* Stat cards: icon left, number right on the same row, label below.
+   No empty right side, equal heights kept. */
+.stat{display:grid!important;grid-template-columns:minmax(0,1fr) auto!important;align-items:center!important;column-gap:10px!important}
+.stat-icon{grid-column:1!important;margin:0!important}
+.stat b{grid-column:2!important;justify-self:end!important;margin:0!important;text-align:right}
+.stat .label{grid-column:1/-1!important;margin-top:12px!important;min-height:0!important}
+.stat>span:last-child{grid-column:1/-1!important}
+.search-wrap input{padding-right:40px!important}
+@media(max-width:860px){
+  .mobile-nav{gap:1px!important;padding:5px!important}
+  .mobile-nav button{padding:7px 0 6px!important;letter-spacing:-.03em!important}
+  .mobile-nav button span{font-size:9.5px!important}
+  .stat .label{margin-top:10px!important}
+  .login-hero .logo-bg{width:76px!important;height:62px!important}
+}
+@media(max-width:380px){
+  .mobile-nav button span{font-size:9px!important}
+}
+</style>
 </body></html>

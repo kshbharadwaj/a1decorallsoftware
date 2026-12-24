@@ -2424,5 +2424,38 @@ body.editing-open .edit-actions .btn{height:56px;font-size:15.5px}
   .gate-card,body.editing-open #editorPanel{animation:none!important}
 }
 </style>
+
+<style id="pdf-polish-round3-2026-12-24">
+/* Round 3 BMW minor fixes (local preview only, unpublished):
+   Edit/Delete clearance above the Download/Share bar, lighter
+   editor card spine/top, search text room, balanced Preview
+   button, readable logo. Catalogue/PDF design untouched. */
+body{padding-bottom:calc(132px + env(safe-area-inset-bottom))}
+html{scroll-padding-bottom:140px}
+.card{scroll-margin-bottom:140px;scroll-margin-top:calc(var(--header-h,112px) + 12px)}
+body:not(.view) .items{padding-bottom:30px}
+#showMore{margin-bottom:26px}
+.action-bar{padding:8px 12px calc(8px + env(safe-area-inset-bottom))}
+.action-bar #downloadBtn,.action-bar #shareBtn{min-height:52px;height:52px}
+/* Lighter editor card: slim spine, shorter light media top */
+body:not(.view) .card{border-color:#f3d3e2;box-shadow:0 6px 18px rgba(173,20,87,.10)}
+body:not(.view) .card::before{width:8px;background:linear-gradient(180deg,#d81b7a,#f06292);border-radius:0}
+body:not(.view) .card::after{left:8px;width:2px;background:#f2cf7e}
+body:not(.view) .card .media{aspect-ratio:16/10;background:linear-gradient(160deg,#fff5f9,#ffe9f3)}
+body:not(.view) .card-body{padding-left:26px}
+/* Search: more room for typed text before the clear button */
+.search-icon{left:13px;width:18px;height:18px}
+.sticky-tools .search-wrap input{padding:13px 46px 13px 40px;letter-spacing:-.01em}
+#searchClear{right:5px;width:36px;height:36px}
+/* Preview button balanced, not full-width tall */
+.view-row{justify-content:center}
+#viewToggle{width:min(340px,100%);min-height:50px;height:50px;font-size:15px;margin-inline:auto}
+/* Readable logo */
+.logo{width:54px;height:54px;border-radius:15px}
+.gate-logo{width:84px;height:84px}
+@media(min-width:641px){
+  body:not(.view) .card-body{padding-left:30px}
+}
+</style>
 </body>
 </html>
