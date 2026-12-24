@@ -586,6 +586,64 @@ async function ensureOrdersSchema(env) {
   }
   try { return await ordersSchemaReady; } catch (e) { ordersSchemaReady = null; throw e; }
 }
+
+let cartSchemaReady = null;
+async function ensureCartSchema(env) {
+  if (!cartSchemaReady) {
+    cartSchemaReady = (async () => {
+      await env.DB.prepare(`CREATE TABLE IF NOT EXISTS user_carts (
+        user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        items_json TEXT NOT NULL DEFAULT '[]',
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+      )`).run();
+    })();
+  }
+  try { return await cartSchemaReady; } catch (e) { cartSchemaReady = null; throw e; }
+}
+function normalizeCartItems(raw) {
+  const wanted = new Map();
+  for (const it of (Array.isArray(raw) ? raw : [])) {
+    const id = Math.round(Number(it && it.id));
+    const qty = Math.round(Number(it && it.qty) || 0);
+    if (!Number.isFinite(id) || id <= 0 || qty <= 0) continue;
+    wanted.set(id, Math.min(99, (wanted.get(id) || 0) + qty));
+    if (wanted.size > 50) break;
+  }
+  return [...wanted.entries()].map(([id, qty]) => ({ id, qty }));
+}
+async function enrichedCart(env, items) {
+  const clean = normalizeCartItems(items);
+  if (!clean.length) return [];
+  const ids = clean.map(x => x.id);
+  const placeholders = ids.map(() => "?").join(",");
+  const { results } = await env.DB.prepare(
+    "SELECT * FROM products WHERE status='active' AND id IN (" + placeholders + ")").bind(...ids).all();
+  const byId = new Map(results.map(r => [r.id, r]));
+  const out = [];
+  for (const x of clean) {
+    const r = byId.get(x.id);
+    if (!r || Number(r.stock || 0) <= 0) continue;
+    const snap = orderSnapshotItem(r, Math.min(x.qty, Number(r.stock)));
+    out.push({ ...snap, mrp: Number(r.mrp || 0), stock: Number(r.stock || 0), description: r.description || "" });
+  }
+  return out;
+}
+async function readUserCart(env, userId) {
+  await ensureCartSchema(env);
+  const row = await env.DB.prepare("SELECT items_json FROM user_carts WHERE user_id=?").bind(userId).first();
+  let items = [];
+  try { items = JSON.parse((row && row.items_json) || "[]"); } catch (e) { items = []; }
+  return enrichedCart(env, items);
+}
+async function writeUserCart(env, userId, rawItems) {
+  await ensureCartSchema(env);
+  const enriched = await enrichedCart(env, rawItems);
+  const stored = enriched.map(x => ({ id: x.id, qty: x.qty }));
+  await env.DB.prepare(`INSERT INTO user_carts(user_id,items_json,updated_at) VALUES(?,?,datetime('now'))
+    ON CONFLICT(user_id) DO UPDATE SET items_json=excluded.items_json, updated_at=datetime('now')`)
+    .bind(userId, JSON.stringify(stored)).run();
+  return enriched;
+}
 function newOrderCode() {
   const alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
   const bytes = crypto.getRandomValues(new Uint8Array(12));
@@ -824,10 +882,12 @@ async function handleApi(request, env, url) {
       return json({ok:false,error:"Please type DELETE to confirm."},401);
     }
     await ensureOrdersSchema(env);
+    await ensureCartSchema(env);
     await env.DB.batch([
       env.DB.prepare("DELETE FROM orders WHERE user_id=?").bind(user.id),
       env.DB.prepare("DELETE FROM sessions WHERE user_id=?").bind(user.id),
       env.DB.prepare("DELETE FROM auth_identities WHERE user_id=?").bind(user.id),
+      env.DB.prepare("DELETE FROM user_carts WHERE user_id=?").bind(user.id),
       env.DB.prepare("DELETE FROM users WHERE id=? AND role='customer'").bind(user.id)
     ]);
     return json({ok:true,deleted:true});
@@ -863,6 +923,19 @@ async function handleApi(request, env, url) {
   }
 
 
+
+  if (path === "/api/cart" && (request.method === "GET" || request.method === "PUT")) {
+    const user = await currentUser(request, env);
+    if (!user) return json({ok:false,error:"Please sign in to see your cart."},401);
+    if (request.method === "GET") {
+      const items = await readUserCart(env, user.id);
+      return json({ ok:true, items });
+    }
+    const body = await readJson(request); if (!body) return json({ok:false,error:"Invalid request"},400);
+    if (!(await checkRate(env, "cart:" + user.id, 120, 900))) return json({ok:false,error:"Too many cart updates. Please wait a few minutes."},429);
+    const items = await writeUserCart(env, user.id, body.items);
+    return json({ ok:true, items });
+  }
   if (path === "/api/orders" && request.method === "POST") {
     const user = await currentUser(request, env);
     if (!user) return json({ok:false,error:"Please sign in to place your order."},401);

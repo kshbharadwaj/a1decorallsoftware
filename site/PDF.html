@@ -851,7 +851,7 @@ function updateCount(all,list){
   let txt=all.length+" "+noun+catTxt+", "+added+"/"+all.length+" prices added";
   if(list && list.length!==all.length) txt+=" \u00b7 showing "+list.length;
   $("countLabel").textContent=txt;
-  if(cc) cc.textContent=all.length+" "+(activeType==="products"?noun:(all.length===1?"decoration item":"decoration items"))+catTxt;
+  if(cc) cc.textContent=(list&&list.length!==all.length?("Showing "+list.length+" of "+all.length+" "):all.length+" ")+(activeType==="products"?noun:(all.length===1?"decoration item":"decoration items"))+catTxt;
   if(dl) dl.textContent="Download PDF"; /* page count stays in Step 3, label never clips */
   /* Sticky progress: always visible in the header. */
   const pc=$("ppCount"),pl=$("ppLeft"),pf=$("ppFill");
