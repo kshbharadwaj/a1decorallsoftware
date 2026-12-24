@@ -9,7 +9,11 @@ function json(data, status = 200, cacheSeconds = 0) {
   return new Response(JSON.stringify(data), { status, headers });
 }
 function html(body, extraHeaders = {}) {
-  return new Response(body, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache", "x-content-type-options": "nosniff", "referrer-policy": "strict-origin-when-cross-origin", "x-frame-options": "SAMEORIGIN", "permissions-policy": "camera=(), microphone=(), geolocation=()", ...extraHeaders } });
+  return new Response(body, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache", "x-content-type-options": "nosniff", "referrer-policy": "strict-origin-when-cross-origin", "x-frame-options": "SAMEORIGIN", "permissions-policy": "camera=(), microphone=(), geolocation=()",
+    "strict-transport-security": "max-age=31536000; includeSubDomains",
+    "cross-origin-opener-policy": "same-origin-allow-popups",
+    "content-security-policy": "default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self' https://a1-decoration-store.bharadwajrudraksh22-f35.workers.dev https://accounts.google.com; frame-src https://accounts.google.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'",
+    ...extraHeaders } });
 }
 // CORS: this is a Bearer-token API (no cookies), so a wildcard origin cannot
 // leak a signed-in session by itself, but auth/order/admin responses should
@@ -466,6 +470,65 @@ async function checkRate(env, key, limit = 12, windowSeconds = 900) {
 }
 async function checkLoginRate(env, key) { return checkRate(env, key, 12, 900); }
 async function clearLoginRate(env, key) { await env.DB.prepare("DELETE FROM login_attempts WHERE attempt_key=?").bind(key).run(); }
+// ---- Admin gateway guard (StarPress-style restricted console) ----
+// Owner-friendly: NEVER a permanent lock. 5 wrong passwords from the same
+// username+IP pause that pair for 60s, then 2 min, then max 5 min.
+// A different IP (sir at the shop) is unaffected by an attacker elsewhere.
+const ADMIN_FAIL_LIMIT = 5;
+const ADMIN_LOCK_SECONDS = [60, 120, 300, 300];
+let adminGuardSchemaReady = null;
+async function ensureAdminGuardSchema(env) {
+  if (!adminGuardSchemaReady) adminGuardSchemaReady = (async () => {
+    await env.DB.prepare(`CREATE TABLE IF NOT EXISTS admin_login_guard (
+      guard_key TEXT PRIMARY KEY, fail_count INTEGER NOT NULL DEFAULT 0,
+      lock_level INTEGER NOT NULL DEFAULT 0, lock_until INTEGER NOT NULL DEFAULT 0,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')))`).run();
+    await env.DB.prepare(`CREATE TABLE IF NOT EXISTS admin_audit_log (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      event TEXT NOT NULL CHECK (event IN ('success','fail','lockout')),
+      username_attempt TEXT NOT NULL DEFAULT '', user_id INTEGER,
+      ip_hash TEXT NOT NULL DEFAULT '', user_agent TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')))`).run();
+    await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_admin_audit_created ON admin_audit_log(created_at)").run();
+  })();
+  try { return await adminGuardSchemaReady; } catch (e) { adminGuardSchemaReady = null; throw e; }
+}
+async function auditAdmin(env, request, event, usernameAttempt, userId) {
+  // Audit only: never store passwords. Never let logging break a login.
+  try {
+    await ensureAdminGuardSchema(env);
+    const ip = request.headers.get("cf-connecting-ip") || "unknown";
+    await env.DB.prepare("INSERT INTO admin_audit_log(event,username_attempt,user_id,ip_hash,user_agent) VALUES(?,?,?,?,?)")
+      .bind(event, cleanText(usernameAttempt, 80).toLowerCase(), userId || null,
+        await sha256Hex("ip:" + ip), cleanText(request.headers.get("user-agent") || "", 180)).run();
+  } catch (e) { console.error("admin audit", e); }
+}
+async function adminLockRemaining(env, guardKey) {
+  await ensureAdminGuardSchema(env);
+  const row = await env.DB.prepare("SELECT lock_until FROM admin_login_guard WHERE guard_key=?").bind(guardKey).first();
+  const now = Math.floor(Date.now()/1000);
+  return row && row.lock_until > now ? row.lock_until - now : 0;
+}
+async function recordAdminFailure(env, guardKey) {
+  await ensureAdminGuardSchema(env);
+  const now = Math.floor(Date.now()/1000);
+  const row = await env.DB.prepare("SELECT fail_count,lock_level,lock_until FROM admin_login_guard WHERE guard_key=?").bind(guardKey).first();
+  let fails = (row ? row.fail_count : 0) + 1;
+  let level = row ? row.lock_level : 0;
+  let lockUntil = 0, retryAfter = 0;
+  if (fails >= ADMIN_FAIL_LIMIT) {
+    retryAfter = ADMIN_LOCK_SECONDS[Math.min(level, ADMIN_LOCK_SECONDS.length - 1)];
+    lockUntil = now + retryAfter; level += 1; fails = 0;
+  }
+  await env.DB.prepare(`INSERT INTO admin_login_guard(guard_key,fail_count,lock_level,lock_until,updated_at)
+    VALUES(?,?,?,?,datetime('now')) ON CONFLICT(guard_key) DO UPDATE SET
+    fail_count=excluded.fail_count,lock_level=excluded.lock_level,lock_until=excluded.lock_until,updated_at=datetime('now')`)
+    .bind(guardKey, fails, level, lockUntil).run();
+  return { attemptsRemaining: retryAfter ? 0 : ADMIN_FAIL_LIMIT - fails, retryAfter };
+}
+async function clearAdminGuard(env, guardKey) {
+  try { await env.DB.prepare("DELETE FROM admin_login_guard WHERE guard_key=?").bind(guardKey).run(); } catch (e) {}
+}
 let loginSchemaReady = null;
 async function ensureLoginSchema(env) {
   if (!loginSchemaReady) {
@@ -841,21 +904,41 @@ async function handleApi(request, env, url) {
     const body = await readJson(request); if (!body) return json({ok:false,error:"Invalid request"},400);
     const identifierRaw = cleanText(body.identifier || body.mobile || body.username, 80);
     const password = String(body.password ?? "");
-    if (!identifierRaw || !password) return json({ok:false,error:"Enter mobile/username and password"},400);
+    const isAdminContext = body.context === "admin";
+    if (!identifierRaw || !password) return json({ok:false,error:isAdminContext ? "Enter the admin username and password." : "Enter mobile/username and password"},400);
     const ip = request.headers.get("cf-connecting-ip") || "unknown";
     const rateKey = await sha256Hex(ip + ":" + identifierRaw.toLowerCase());
-    if (!(await checkLoginRate(env, rateKey))) return json({ok:false,error:"Too many login attempts. Try again after 15 minutes."},429);
+    if (!isAdminContext && !(await checkLoginRate(env, rateKey))) return json({ok:false,error:"Too many login attempts. Try again after 15 minutes."},429);
+    let guardKey = "";
+    if (isAdminContext) {
+      guardKey = await sha256Hex("admin-guard:" + ip + ":" + identifierRaw.toLowerCase());
+      const remaining = await adminLockRemaining(env, guardKey);
+      if (remaining > 0) return json({ok:false,code:"ADMIN_PAUSED",retry_after:remaining,
+        error:"Too many wrong attempts. Please wait " + remaining + " seconds, then try again. / Bahut baar galat password dala gaya. " + remaining + " second ruk kar phir try karein."},429);
+    }
     const mobile = normalizeMobile(identifierRaw);
     let user = null;
-    if (validMobile(mobile)) user = await env.DB.prepare("SELECT * FROM users WHERE mobile=?").bind(mobile).first();
+    if (!isAdminContext && validMobile(mobile)) user = await env.DB.prepare("SELECT * FROM users WHERE mobile=?").bind(mobile).first();
     if (!user) user = await env.DB.prepare("SELECT * FROM users WHERE lower(username)=lower(?)").bind(identifierRaw).first();
+    const failAdmin = async () => {
+      const g = await recordAdminFailure(env, guardKey);
+      await auditAdmin(env, request, g.retryAfter ? "lockout" : "fail", identifierRaw, user && user.role === "admin" ? user.id : null);
+      if (g.retryAfter) return json({ok:false,code:"ADMIN_PAUSED",retry_after:g.retryAfter,
+        error:"Too many wrong attempts. Please wait " + g.retryAfter + " seconds, then try again. / Bahut baar galat password dala gaya. " + g.retryAfter + " second ruk kar phir try karein."},429);
+      return json({ok:false,code:"ADMIN_INVALID",attempts_remaining:g.attemptsRemaining,
+        error:"Incorrect username or password." + (g.attemptsRemaining <= 2 ? " " + g.attemptsRemaining + " attempt" + (g.attemptsRemaining === 1 ? "" : "s") + " left before a short pause." : "")},401);
+    };
     if (!user) {
+      if (isAdminContext) { await hashPassword(password, "AAAAAAAAAAAAAAAAAAAAAA=="); return failAdmin(); }
       if (validMobile(mobile)) return json({ok:false,code:"ACCOUNT_NOT_FOUND",error:"No account exists for this mobile number yet. Please create an account first."},404);
       return json({ok:false,error:"Invalid mobile/username or password"},401);
     }
     const { hash } = await hashPassword(password, user.password_salt);
-    if (!timingSafeEqual(hash, user.password_hash)) return json({ok:false,error:"Invalid mobile/username or password"},401);
+    const passwordOk = timingSafeEqual(hash, user.password_hash);
+    if (isAdminContext && (user.role !== "admin" || !passwordOk)) return failAdmin();
+    if (!passwordOk) return json({ok:false,error:"Invalid mobile/username or password"},401);
     await clearLoginRate(env, rateKey);
+    if (isAdminContext) { await clearAdminGuard(env, guardKey); await auditAdmin(env, request, "success", identifierRaw, user.id); }
     if (user.role === "admin") await recordAdminLogin(env, user);
     else await recordCustomerLogin(env, user, "login");
     const token = await createSession(env, user.id, user.role === "admin" ? SESSION_DAYS.admin : SESSION_DAYS.customer);

@@ -119,3 +119,18 @@ CREATE TABLE IF NOT EXISTS user_carts (
   items_json TEXT NOT NULL DEFAULT '[]',
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+-- Admin gateway guard + audit (worker also creates on demand).
+CREATE TABLE IF NOT EXISTS admin_login_guard (
+  guard_key TEXT PRIMARY KEY, fail_count INTEGER NOT NULL DEFAULT 0,
+  lock_level INTEGER NOT NULL DEFAULT 0, lock_until INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS admin_audit_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  event TEXT NOT NULL CHECK (event IN ('success','fail','lockout')),
+  username_attempt TEXT NOT NULL DEFAULT '', user_id INTEGER,
+  ip_hash TEXT NOT NULL DEFAULT '', user_agent TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_admin_audit_created ON admin_audit_log(created_at);

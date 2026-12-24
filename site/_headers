@@ -1,12 +1,14 @@
 # Cloudflare Pages response headers (copied into dist/ by build.mjs).
-# No CSP here on purpose: pages use inline scripts/styles, Google Fonts and
-# the workers.dev API, so a strict policy would break the store. Add CSP only
-# with a full browser test of store + admin + PDF + order pages.
+# CSP allows only the known origins: inline scripts/styles (single-file pages),
+# Google Fonts, Google Sign-In, cdnjs (jsPDF) and the workers.dev API.
 /*
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   X-Frame-Options: SAMEORIGIN
   Permissions-Policy: camera=(), microphone=(), geolocation=()
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  Cross-Origin-Opener-Policy: same-origin-allow-popups
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self' https://a1-decoration-store.bharadwajrudraksh22-f35.workers.dev https://accounts.google.com; frame-src https://accounts.google.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self' 
 
 # Catalogue photos are static files with stable names; new admin uploads are
 # served by the API, not from here, so a week of caching is safe.

@@ -408,7 +408,7 @@ main{padding-bottom:30px}
 <div class="gate-logo" aria-hidden="true"><img class="gate-panda" alt=""></div>
 <h1 id="adminGateTitle">Admin Sign In</h1>
 <p class="gate-sub">A1 Gifts &amp; Decor &middot; Catalogue PDF Maker</p>
-<p class="gate-hint">This editor is for the shop admin only. Sign in with the same username and password as the Admin Panel.</p>
+<p class="gate-hint">Restricted editor for authorized A1 admin only. Sign in with the same administrator username and security key as the Admin Panel. Attempts are logged.</p>
 <p id="adminGateStatus" role="status" aria-live="polite">Checking your admin sign-in&hellip;</p>
 <form id="adminLoginForm" class="hidden" onsubmit="return false">
 <label for="adminUsername">Admin username</label>
@@ -416,7 +416,7 @@ main{padding-bottom:30px}
 <label for="adminPassword">Password</label>
 <div class="pw-wrap"><input id="adminPassword" type="password" autocomplete="current-password" required placeholder="Enter password"><button type="button" id="togglePassword" aria-pressed="false" aria-label="Show password">Show</button></div>
 <div class="gate-error" id="adminLoginError" role="alert"></div>
-<button class="btn btn-primary" id="adminLoginBtn" type="submit" disabled>Sign In and Open Editor</button>
+<button class="btn btn-primary" id="adminLoginBtn" type="submit" disabled>Access Catalogue Editor</button>
 <button class="btn btn-ghost" id="adminRetryBtn" type="button" style="display:none">Try Saved Sign-In Again</button>
 </form>
 <p class="gate-note">Customers do not need this page. Please use the shop website to browse and order.</p>
@@ -1757,7 +1757,7 @@ async function adminApi(path,opts,token){
   const data=await r.json().catch(function(){ return {}; });
   if(!r.ok){
     const err=new Error(data.error||("Server error (HTTP "+r.status+"). Please try again."));
-    err.status=r.status;
+    err.status=r.status; err.retry_after=data.retry_after||0;
     throw err;
   }
   return data;
@@ -1808,10 +1808,10 @@ $("adminLoginForm").addEventListener("submit",async function(e){
   btn.textContent="Signing In\u2026";
   try{
     const d=await adminApi("/api/auth/login",
-      {method:"POST",body:JSON.stringify({identifier:identifier,password:password})},"");
+      {method:"POST",body:JSON.stringify({identifier:identifier,password:password,context:"admin"})},"");
     if(!d.user || d.user.role!=="admin"){
       if(d.token) adminApi("/api/auth/logout",{method:"POST",body:"{}"},d.token).catch(function(){});
-      throw new Error("This account does not have admin access.");
+      throw new Error("Incorrect username or password.");
     }
     if(!d.token) throw new Error("Sign-in did not complete. Please try again.");
     try{
@@ -1821,13 +1821,23 @@ $("adminLoginForm").addEventListener("submit",async function(e){
     pw.value="";
     openEditor(d.user);
   }catch(err){
-    $("adminLoginError").textContent=(err.status===401)
-      ? "Incorrect username or password. Please try again."
-      : (err.message||"Sign-in failed. Please try again.");
-  }finally{
     pw.value="";
-    btn.disabled=false;
-    btn.textContent="Sign In and Open Editor";
+    if(err.retry_after){
+      let left=Math.max(1,Math.round(err.retry_after)); btn.disabled=true;
+      const tick=function(){
+        $("adminLoginError").textContent="Too many wrong attempts. Please wait "+left+" seconds, then try again. / "+left+" second ruk kar phir try karein.";
+        btn.textContent="Wait "+left+"s";
+        if(left<=0){ clearInterval(window.__a1Pause); btn.disabled=false; btn.textContent="Access Catalogue Editor";
+          $("adminLoginError").textContent="You can try again now. / Ab phir try kar sakte hain."; }
+        left--;
+      };
+      tick(); clearInterval(window.__a1Pause); window.__a1Pause=setInterval(tick,1000);
+    }else{
+      $("adminLoginError").textContent=(err.status===401)
+        ? (err.message||"Incorrect username or password.")
+        : (err.message||"Sign-in failed. Please try again.");
+      btn.disabled=false; btn.textContent="Access Catalogue Editor";
+    }
   }
 });
 checkSavedAdminSignIn();
