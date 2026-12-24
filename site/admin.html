@@ -853,6 +853,72 @@ body.dark .empty h3{color:#ffb7d9}
 #loginView .secure-note{border:1px solid rgba(212,160,32,.4);background:linear-gradient(135deg,#fff7e6,#fff0f7)}
 #loginError{line-height:1.5}
 </style>
+
+<style id="a1-admin-mobile-animation-2026-12-24">
+/* Open-UI inspired mobile motion: transform/opacity only, no layout animation. */
+@media(max-width:860px){
+  :root{--a1m-spring:cubic-bezier(.22,1.35,.32,1);--a1m-out:cubic-bezier(.2,.85,.25,1)}
+  .mobile-nav{isolation:isolate;overflow:hidden}
+  .mobile-nav .a1m-dock-pill{position:absolute;z-index:0;top:6px;bottom:6px;left:0;width:calc((100% - 12px)/6);border-radius:22px;background:linear-gradient(145deg,#f24ba3,#cf1476);box-shadow:0 11px 24px rgba(224,33,138,.30);transform:translate3d(6px,0,0);transition:transform .46s var(--a1m-spring);pointer-events:none;will-change:transform}
+  .mobile-nav .a1m-dock-pill.a1m-stretch{animation:a1mPillStretch .46s var(--a1m-spring)}
+  .mobile-nav button{position:relative;z-index:1;background:transparent!important;box-shadow:none!important;transition:color .25s ease,transform .28s var(--a1m-spring)!important}
+  .mobile-nav button:active{transform:scale(.92)!important}
+  .mobile-nav button.active .icon{animation:a1mIconPop .48s var(--a1m-spring) both}
+  .mobile-nav button.active span{animation:a1mLabelPop .42s var(--a1m-spring) both}
+  [data-panel].a1m-panel-in{animation:a1mPanelIn .46s var(--a1m-out) both}
+  .stat,.folder,.product,.customer,.order-card{animation:a1mCardIn .52s var(--a1m-out) both;will-change:transform,opacity}
+  .stats>*:nth-child(2),.folders>*:nth-child(2),.products>*:nth-child(2),#customerList>*:nth-child(2),#orderList>*:nth-child(2){animation-delay:45ms}
+  .stats>*:nth-child(3),.folders>*:nth-child(3),.products>*:nth-child(3),#customerList>*:nth-child(3),#orderList>*:nth-child(3){animation-delay:90ms}
+  .stats>*:nth-child(4),.folders>*:nth-child(4),.products>*:nth-child(4),#customerList>*:nth-child(4),#orderList>*:nth-child(4){animation-delay:135ms}
+  .folders>*:nth-child(5),.products>*:nth-child(5),#customerList>*:nth-child(5),#orderList>*:nth-child(5){animation-delay:180ms}
+  .folders>*:nth-child(6),.products>*:nth-child(6),#customerList>*:nth-child(6),#orderList>*:nth-child(6){animation-delay:225ms}
+  .folder:active,.product:active,.customer:active,.order-card:active{transform:scale(.982)}
+  .folder-photo img,.product img,.order-item img{transition:transform .5s var(--a1m-out)}
+  .folder:active .folder-photo img,.product:active img{transform:scale(1.07)}
+  .search-wrap{transition:transform .32s var(--a1m-spring);transform-origin:50% 50%}
+  .search-wrap:focus-within{transform:scale(1.018)}
+  .search-wrap:focus-within>span,.search-wrap:focus-within>.icon{color:var(--pink);transform:translateY(-50%) scale(1.14) rotate(-6deg)}
+  .search-wrap>span,.search-wrap>.icon{transition:transform .32s var(--a1m-spring),color .25s}
+  .section-choice button,.month-chip{transition:transform .34s var(--a1m-spring),background .25s,color .25s,box-shadow .25s}
+  .section-choice button:active,.month-chip:active{transform:scale(.96)}
+  .section-choice button.active,.month-chip.active{animation:a1mSegmentPop .44s var(--a1m-spring) both}
+  .setting-row .switch{transition:background .3s ease,transform .3s var(--a1m-spring)}
+  .setting-row .switch:after{transition:transform .42s var(--a1m-spring)}
+  .setting-row:active .switch{transform:scale(.94)}
+  .setting-row[aria-checked="true"] .switch:after{transform:translateX(24px) scale(1.06)}
+  .confirm-backdrop:not(.hidden){animation:a1mBackdropIn .28s ease both;align-items:end;padding:14px 12px calc(14px + env(safe-area-inset-bottom))}
+  .confirm-backdrop:not(.hidden) .confirm-card{width:100%;max-width:560px;border-radius:30px;animation:a1mSheetIn .5s var(--a1m-spring) both;transform-origin:50% 100%}
+  .confirm-icon{animation:a1mIconPop .55s .08s var(--a1m-spring) both}
+  .toast{transform:translate(-50%,28px) scale(.9);transition:transform .48s var(--a1m-spring),opacity .25s,visibility .25s}
+  .toast.show{transform:translate(-50%,0) scale(1);animation:a1mToastPop .5s var(--a1m-spring) both}
+  .btn:active,.icon-btn:active,.monthly-big-btn:active,.change-password-btn:active{transform:scale(.965)}
+  .btn,.icon-btn,.monthly-big-btn,.change-password-btn{transition:transform .28s var(--a1m-spring),box-shadow .25s,background .25s}
+  .a1m-refresh-spin{animation:a1mRefreshSpin .72s var(--a1m-out) both}
+  .a1up.success .a1up-cloud-wrap{animation:a1mSuccessPop .68s var(--a1m-spring) both}
+  .empty-icon{animation:a1mEmptyFloat 2.8s ease-in-out infinite}
+  .hero{animation:a1mHeroIn .58s var(--a1m-out) both}
+  .mobile-top{animation:a1mTopIn .48s var(--a1m-out) both}
+  @keyframes a1mPillStretch{0%{scale:1 1}45%{scale:1.18 .92}100%{scale:1 1}}
+  @keyframes a1mIconPop{0%{transform:translateY(3px) scale(.72)}62%{transform:translateY(-3px) scale(1.18)}100%{transform:translateY(-1px) scale(1.08)}}
+  @keyframes a1mLabelPop{0%{transform:translateY(4px);opacity:.55}100%{transform:none;opacity:1}}
+  @keyframes a1mPanelIn{from{opacity:0;transform:translate3d(0,18px,0) scale(.992)}to{opacity:1;transform:none}}
+  @keyframes a1mCardIn{from{opacity:0;transform:translate3d(0,22px,0) scale(.97)}to{opacity:1;transform:none}}
+  @keyframes a1mSegmentPop{0%{transform:scale(.94)}58%{transform:scale(1.035)}100%{transform:scale(1)}}
+  @keyframes a1mBackdropIn{from{opacity:0}to{opacity:1}}
+  @keyframes a1mSheetIn{from{opacity:.4;transform:translate3d(0,72px,0) scale(.97)}to{opacity:1;transform:none}}
+  @keyframes a1mToastPop{0%{transform:translate(-50%,30px) scale(.88)}62%{transform:translate(-50%,-4px) scale(1.035)}100%{transform:translate(-50%,0) scale(1)}}
+  @keyframes a1mRefreshSpin{from{transform:rotate(0) scale(.96)}to{transform:rotate(360deg) scale(1)}}
+  @keyframes a1mSuccessPop{0%{transform:scale(.86)}58%{transform:scale(1.08)}100%{transform:scale(1)}}
+  @keyframes a1mEmptyFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px) rotate(-2deg)}}
+  @keyframes a1mHeroIn{from{opacity:0;transform:translateY(20px) scale(.98)}to{opacity:1;transform:none}}
+  @keyframes a1mTopIn{from{opacity:0;transform:translateY(-18px)}to{opacity:1;transform:none}}
+}
+@media(max-width:860px) and (prefers-reduced-motion:reduce){
+  .mobile-nav .a1m-dock-pill,.mobile-nav button,.search-wrap,.section-choice button,.month-chip,.setting-row .switch,.setting-row .switch:after,.toast{transition:none!important;animation:none!important}
+  [data-panel].a1m-panel-in,.stat,.folder,.product,.customer,.order-card,.confirm-backdrop:not(.hidden),.confirm-backdrop:not(.hidden) .confirm-card,.confirm-icon,.toast.show,.a1up.success .a1up-cloud-wrap,.empty-icon,.hero,.mobile-top{animation:none!important}
+}
+body.reduce-motion .a1m-dock-pill,body.reduce-motion .a1m-panel-in,body.reduce-motion .toast.show{transition:none!important;animation:none!important}
+</style>
 </head>
 <body>
 <div id="authSplash" role="status" aria-label="Opening your dashboard"><div class="splash-inner"><span class="logo-bg" role="img" aria-label="A-One Gifts and Decor logo"></span><b>A1 Gifts &amp; Decor</b><div class="splash-spin" aria-hidden="true"></div><span>Opening your dashboard…</span></div></div>
@@ -2754,6 +2820,41 @@ body.dark .a1up-hint{color:#ffb9d8}
     }catch(err){
       if(typeof toast==='function')toast('Drop is not supported in this browser. Please choose the photos and videos.');
     }
+  });
+})();
+</script>
+
+<script id="a1-admin-mobile-animation-js">
+(function(){
+  var nav=document.querySelector('.mobile-nav'); if(!nav)return;
+  var pill=document.createElement('span'); pill.className='a1m-dock-pill'; pill.setAttribute('aria-hidden','true'); nav.prepend(pill);
+  var buttons=[].slice.call(nav.querySelectorAll('button[data-tab]'));
+  function place(animate){
+    var i=buttons.findIndex(function(b){return b.classList.contains('active')}); if(i<0)i=0;
+    var w=(nav.clientWidth-12)/Math.max(buttons.length,1);
+    pill.style.width=w+'px';
+    pill.style.transform='translate3d('+(6+i*w)+'px,0,0)';
+    if(animate && !document.body.classList.contains('reduce-motion') && !window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+      pill.classList.remove('a1m-stretch'); void pill.offsetWidth; pill.classList.add('a1m-stretch');
+    }
+  }
+  buttons.forEach(function(b){b.addEventListener('click',function(){requestAnimationFrame(function(){place(true)})})});
+  new MutationObserver(function(){place(true)}).observe(nav,{subtree:true,attributes:true,attributeFilter:['class']});
+  window.addEventListener('resize',function(){place(false)},{passive:true});
+  window.addEventListener('orientationchange',function(){setTimeout(function(){place(false)},80)});
+  requestAnimationFrame(function(){place(false)});
+  document.querySelectorAll('[data-panel]').forEach(function(panel){
+    new MutationObserver(function(){
+      if(!panel.classList.contains('hidden')){
+        panel.classList.remove('a1m-panel-in'); void panel.offsetWidth; panel.classList.add('a1m-panel-in');
+        setTimeout(function(){panel.classList.remove('a1m-panel-in')},520);
+      }
+    }).observe(panel,{attributes:true,attributeFilter:['class']});
+  });
+  document.addEventListener('click',function(e){
+    var b=e.target.closest('#refreshDataBtn,#refreshOrdersBtn,[data-action="refresh"]');
+    if(!b)return; b.classList.remove('a1m-refresh-spin'); void b.offsetWidth; b.classList.add('a1m-refresh-spin');
+    setTimeout(function(){b.classList.remove('a1m-refresh-spin')},760);
   });
 })();
 </script>
