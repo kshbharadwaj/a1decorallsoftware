@@ -213,6 +213,107 @@ async function googleUserRow(env, userId) {
     FROM users u WHERE u.id=?`).bind(userId).first();
 }
 
+// ---- Email OTP (customer only) ----
+// The Apps Script sender URL is public; its secret lives ONLY in the
+// Cloudflare Worker secret OTP_SENDER_SECRET, never in code or chat.
+const OTP_SENDER_URL = "https://script.google.com/macros/s/AKfycbyWWls0cSkU_tVPhNagyRMdEfFPqtnpMlWpEuhxw43E4lCMk6RX9A0KEQYnMPT5e57V/exec";
+const EMAIL_OTP_TTL_SECONDS = 300;
+const EMAIL_OTP_RESEND_SECONDS = 60;
+const EMAIL_OTP_MAX_ATTEMPTS = 5;
+let emailOtpSchemaReady = null;
+async function ensureEmailOtpSchema(env) {
+  if (!emailOtpSchemaReady) emailOtpSchemaReady = (async () => {
+    await ensureGoogleSchema(env);
+    await env.DB.prepare(`CREATE TABLE IF NOT EXISTS email_otps (
+      email TEXT PRIMARY KEY,
+      name TEXT NOT NULL DEFAULT '',
+      google_sub TEXT NOT NULL DEFAULT '',
+      otp_hash TEXT NOT NULL,
+      expires_at INTEGER NOT NULL,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      last_sent_at INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )`).run();
+    await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_email_otps_expires ON email_otps(expires_at)").run();
+    // One customer account per email. If old duplicate emails exist this
+    // index creation fails safely and OTP verify still picks the oldest
+    // customer row; account cleanup can then add the index.
+    try {
+      await env.DB.prepare(`CREATE UNIQUE INDEX IF NOT EXISTS idx_users_customer_email_unique
+        ON users(lower(email)) WHERE role='customer' AND email IS NOT NULL AND email<>''`).run();
+    } catch (e) { /* duplicate legacy emails: do not break auth */ }
+  })();
+  try { return await emailOtpSchemaReady; } catch (e) { emailOtpSchemaReady = null; throw e; }
+}
+function normalizeEmail(v) { return cleanText(v, 160).toLowerCase(); }
+function validEmail(email) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email); }
+function randomOtp() {
+  const limit = 4294000000; // largest multiple of 1,000,000 below 2^32
+  const buf = new Uint32Array(1);
+  do { crypto.getRandomValues(buf); } while (buf[0] >= limit);
+  return String(buf[0] % 1000000).padStart(6, "0");
+}
+async function emailOtpHash(env, email, otp) {
+  return sha256Hex(email + ":" + otp + ":" + String(env.OTP_SENDER_SECRET || ""));
+}
+async function sendEmailOtp(env, email, otp) {
+  const secret = String(env.OTP_SENDER_SECRET || "");
+  if (!secret) return { ok:false, status:503, code:"OTP_SENDER_NOT_CONFIGURED",
+    error:"Email OTP is not configured yet. Please try again later." };
+  let res, data = null;
+  try {
+    res = await fetch(OTP_SENDER_URL, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ secret, email, otp })
+    });
+    try { data = await res.json(); } catch (e) { data = null; }
+  } catch (e) {
+    return { ok:false, status:502, code:"OTP_SEND_FAILED",
+      error:"We could not send the OTP email. Please try again in a moment." };
+  }
+  if (res.ok && data && data.ok === true) return { ok:true };
+  if (data && data.error === "daily_limit") return { ok:false, status:429, code:"OTP_DAILY_LIMIT",
+    error:"Today's OTP email limit is finished. Please try again tomorrow." };
+  return { ok:false, status:502, code:"OTP_SEND_FAILED",
+    error:"We could not send the OTP email. Please try again in a moment." };
+}
+async function createEmailOtpChallenge(env, request, name, email, googleSub) {
+  await ensureEmailOtpSchema(env);
+  const now = Math.floor(Date.now() / 1000);
+  const existing = await env.DB.prepare("SELECT last_sent_at FROM email_otps WHERE email=?").bind(email).first();
+  if (existing && now - Number(existing.last_sent_at || 0) < EMAIL_OTP_RESEND_SECONDS) {
+    const retryAfter = EMAIL_OTP_RESEND_SECONDS - (now - Number(existing.last_sent_at || 0));
+    return { ok:false, status:429, code:"OTP_RESEND_WAIT", retry_after:retryAfter,
+      error:"Please wait " + retryAfter + " seconds before asking for another OTP." };
+  }
+  const ip = request.headers.get("cf-connecting-ip") || "unknown";
+  if (!(await checkRate(env, await sha256Hex("email-otp-ip:" + ip), 10, 900)))
+    return { ok:false, status:429, code:"OTP_RATE_LIMITED", error:"Too many OTP requests. Try again after 15 minutes." };
+  if (!(await checkRate(env, await sha256Hex("email-otp-email:" + email), 5, 900)))
+    return { ok:false, status:429, code:"OTP_RATE_LIMITED", error:"Too many OTP requests for this email. Try again after 15 minutes." };
+  if (!String(env.OTP_SENDER_SECRET || ""))
+    return { ok:false, status:503, code:"OTP_SENDER_NOT_CONFIGURED",
+      error:"Email OTP is not configured yet. Please try again later." };
+  const otp = randomOtp();
+  const otpHash = await emailOtpHash(env, email, otp);
+  await env.DB.prepare(`INSERT INTO email_otps(email,name,google_sub,otp_hash,expires_at,attempts,last_sent_at)
+    VALUES(?,?,?,?,?,0,?)
+    ON CONFLICT(email) DO UPDATE SET
+      name=CASE WHEN excluded.name<>'' THEN excluded.name ELSE email_otps.name END,
+      google_sub=CASE WHEN excluded.google_sub<>'' THEN excluded.google_sub ELSE email_otps.google_sub END,
+      otp_hash=excluded.otp_hash, expires_at=excluded.expires_at,
+      attempts=0, last_sent_at=excluded.last_sent_at`)
+    .bind(email, name || "", googleSub || "", otpHash, now + EMAIL_OTP_TTL_SECONDS, now).run();
+  const sent = await sendEmailOtp(env, email, otp);
+  if (!sent.ok) {
+    // Do not leave a live challenge for an OTP that never reached the inbox.
+    try { await env.DB.prepare("DELETE FROM email_otps WHERE email=? AND otp_hash=?").bind(email, otpHash).run(); } catch (e) {}
+    return sent;
+  }
+  return { ok:true, email, retry_after:EMAIL_OTP_RESEND_SECONDS, expires_in:EMAIL_OTP_TTL_SECONDS };
+}
+
 let mediaSchemaReady = null;
 async function ensureMediaSchema(env) {
   if (!mediaSchemaReady) mediaSchemaReady = (async () => {
@@ -573,6 +674,15 @@ async function ensureCustomerLoginSchema(env) {
       )`).run();
       await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_customer_login_events_created ON customer_login_events(created_at)").run();
       await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_customer_login_events_user ON customer_login_events(user_id)").run();
+      await env.DB.prepare(`CREATE TABLE IF NOT EXISTS customer_auth_audit (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER,
+        mobile_last4 TEXT NOT NULL DEFAULT '',
+        event TEXT NOT NULL CHECK (event IN ('wrong_password','account_not_found','rate_limited')),
+        ip_hash TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      )`).run();
+      await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_customer_auth_audit_created ON customer_auth_audit(created_at)").run();
     })();
   }
   try { return await customerLoginSchemaReady; } catch (e) { customerLoginSchemaReady = null; throw e; }
@@ -588,6 +698,15 @@ async function recordCustomerLogin(env, user, eventType) {
     await env.DB.prepare("INSERT INTO customer_login_events(user_id,customer_name,mobile_last4,event_type) VALUES(?,?,?,?)")
       .bind(user.id, cleanText(user.name, 80), mobile.slice(-4), eventType === "register" ? "register" : "login").run();
   } catch (e) { console.error("customer login event", e); }
+}
+async function recordCustomerAuthFailure(env, request, event, mobile, userId) {
+  // Diagnosis only: never store passwords or full mobile numbers.
+  try {
+    await ensureCustomerLoginSchema(env);
+    const ip = request.headers.get("cf-connecting-ip") || "unknown";
+    await env.DB.prepare("INSERT INTO customer_auth_audit(user_id,mobile_last4,event,ip_hash) VALUES(?,?,?,?)")
+      .bind(userId || null, normalizeMobile(mobile).slice(-4), event, await sha256Hex(ip)).run();
+  } catch (e) { console.error("customer auth audit", e); }
 }
 let folderSchemaReady = null;
 async function ensureFolderSchema(env) {
@@ -788,6 +907,99 @@ async function handleApi(request, env, url) {
   if (path === "/api/auth/config" && request.method === "GET") {
     return json({ ok:true, google_client_id: GOOGLE_CLIENT_ID });
   }
+  if (path === "/api/auth/email-otp/request" && request.method === "POST") {
+    const origin = request.headers.get("origin") || "";
+    if (origin && !isAllowedOrigin(origin)) return json({ok:false,error:"This sign-in is not allowed from this site."},403);
+    const body = await readJson(request, 4096); if (!body) return json({ok:false,error:"Invalid request"},400);
+    const name = cleanText(body.name, 80);
+    const email = normalizeEmail(body.email);
+    if (name.length < 2) return json({ok:false,error:"Please enter your name."},400);
+    if (!validEmail(email)) return json({ok:false,error:"Please enter a valid email address."},400);
+    await ensureEmailOtpSchema(env);
+    const existing = await env.DB.prepare("SELECT id,role FROM users WHERE lower(email)=? ORDER BY id ASC").bind(email).first();
+    if (existing && existing.role === "admin")
+      return json({ok:false,error:"This email belongs to a store account. Please use the admin sign-in."},403);
+    const result = await createEmailOtpChallenge(env, request, name, email, "");
+    if (!result.ok) return json({ok:false,code:result.code,error:result.error,retry_after:result.retry_after||undefined}, result.status || 400);
+    return json({ ok:true, code:"OTP_SENT", email, retry_after:result.retry_after, expires_in:result.expires_in,
+      message:"We sent a 6-digit OTP to your email." });
+  }
+  if (path === "/api/auth/email-otp/verify" && request.method === "POST") {
+    const origin = request.headers.get("origin") || "";
+    if (origin && !isAllowedOrigin(origin)) return json({ok:false,error:"This sign-in is not allowed from this site."},403);
+    const body = await readJson(request, 4096); if (!body) return json({ok:false,error:"Invalid request"},400);
+    const email = normalizeEmail(body.email);
+    const otp = String(body.otp ?? "").trim();
+    if (!validEmail(email)) return json({ok:false,error:"Please enter a valid email address."},400);
+    if (!/^\d{6}$/.test(otp)) return json({ok:false,error:"Please enter the 6-digit OTP."},400);
+    const ip = request.headers.get("cf-connecting-ip") || "unknown";
+    if (!(await checkRate(env, await sha256Hex("email-otp-verify:" + ip + ":" + email), 20, 900)))
+      return json({ok:false,error:"Too many OTP attempts. Try again after 15 minutes."},429);
+    await ensureEmailOtpSchema(env);
+    const challenge = await env.DB.prepare("SELECT * FROM email_otps WHERE email=?").bind(email).first();
+    const now = Math.floor(Date.now() / 1000);
+    if (!challenge || Number(challenge.expires_at) <= now) {
+      if (challenge) await env.DB.prepare("DELETE FROM email_otps WHERE email=?").bind(email).run();
+      return json({ok:false,code:"OTP_EXPIRED",error:"This OTP has expired. Please ask for a new OTP."},401);
+    }
+    if (Number(challenge.attempts || 0) >= EMAIL_OTP_MAX_ATTEMPTS) {
+      await env.DB.prepare("DELETE FROM email_otps WHERE email=?").bind(email).run();
+      return json({ok:false,code:"OTP_TOO_MANY_ATTEMPTS",error:"Too many wrong OTP attempts. Please ask for a new OTP."},429);
+    }
+    const candidateHash = await emailOtpHash(env, email, otp);
+    if (!timingSafeEqual(candidateHash, String(challenge.otp_hash || ""))) {
+      const attempts = Number(challenge.attempts || 0) + 1;
+      if (attempts >= EMAIL_OTP_MAX_ATTEMPTS)
+        await env.DB.prepare("DELETE FROM email_otps WHERE email=?").bind(email).run();
+      else
+        await env.DB.prepare("UPDATE email_otps SET attempts=? WHERE email=?").bind(attempts, email).run();
+      return json({ok:false,code:"OTP_INVALID",error:"Incorrect OTP. Please check your email and try again.",
+        attempts_remaining:Math.max(0, EMAIL_OTP_MAX_ATTEMPTS - attempts)},401);
+    }
+    let customer = await env.DB.prepare("SELECT * FROM users WHERE lower(email)=? ORDER BY id ASC").bind(email).first();
+    if (customer && customer.role === "admin")
+      return json({ok:false,error:"This email belongs to a store account. Please use the admin sign-in."},403);
+    const googleSub = String(challenge.google_sub || "");
+    let identity = null;
+    if (googleSub) {
+      identity = await env.DB.prepare("SELECT * FROM auth_identities WHERE provider='google' AND provider_sub=?").bind(googleSub).first();
+      if (identity && customer && Number(identity.user_id) !== Number(customer.id))
+        return json({ok:false,code:"GOOGLE_LINKED_ELSEWHERE",error:"This Google account is already linked to another A1 account."},409);
+      if (identity && !customer) {
+        customer = await env.DB.prepare("SELECT * FROM users WHERE id=?").bind(identity.user_id).first();
+        if (!customer || customer.role !== "customer")
+          return json({ok:false,error:"Google sign-in is for customers only. Please use the admin sign-in."},403);
+      }
+    }
+    let created = false;
+    if (!customer) {
+      const randomPw = randomToken() + randomToken();
+      const { hash, salt } = await hashPassword(randomPw);
+      const displayName = cleanText(challenge.name, 80) || "Customer";
+      const inserted = await env.DB.prepare(
+        "INSERT INTO users(name,mobile,password_hash,password_salt,role,email,password_set) VALUES(?,NULL,?,?,'customer',?,0) RETURNING id")
+        .bind(displayName, hash, salt, email).first();
+      customer = await googleUserRow(env, inserted.id);
+      created = true;
+    } else {
+      await env.DB.prepare("UPDATE users SET email=? WHERE id=?").bind(email, customer.id).run();
+      customer = await googleUserRow(env, customer.id);
+    }
+    if (googleSub) {
+      if (identity) {
+        await env.DB.prepare("UPDATE auth_identities SET email=?,email_verified=1,last_login_at=datetime('now') WHERE provider='google' AND provider_sub=?")
+          .bind(email, googleSub).run();
+      } else {
+        await env.DB.prepare("INSERT INTO auth_identities(provider,provider_sub,user_id,email,email_verified,last_login_at) VALUES('google',?,?,?,?,datetime('now'))")
+          .bind(googleSub, customer.id, email, 1).run();
+      }
+      customer = await googleUserRow(env, customer.id);
+    }
+    await env.DB.prepare("DELETE FROM email_otps WHERE email=?").bind(email).run();
+    await recordCustomerLogin(env, customer, created ? "register" : "login");
+    const token = await createSession(env, customer.id, SESSION_DAYS.customer);
+    return json({ ok:true, token, user: publicUser(customer) }, created ? 201 : 200);
+  }
   if ((path === "/api/auth/google" || path === "/api/auth/google/link") && request.method === "POST") {
     const origin = request.headers.get("origin") || "";
     if (origin && !isAllowedOrigin(origin)) return json({ok:false,error:"This sign-in is not allowed from this site."},403);
@@ -797,10 +1009,10 @@ async function handleApi(request, env, url) {
       return json({ok:false,error:"Too many sign-in attempts. Try again after 15 minutes."},429);
     let claims = null;
     try { claims = await verifyGoogleIdToken(String(body.credential || "")); } catch (e) { claims = null; }
-    if (!claims) return json({ok:false,code:"GOOGLE_INVALID",error:"Google sign-in could not be verified. Please try again or sign in with your mobile number."},401);
-    await ensureGoogleSchema(env);
+    if (!claims) return json({ok:false,code:"GOOGLE_INVALID",error:"Google sign-in could not be verified. Please try again or sign in with email OTP."},401);
+    await ensureEmailOtpSchema(env);
     const sub = String(claims.sub);
-    const email = cleanText(claims.email, 160).toLowerCase();
+    const email = normalizeEmail(claims.email);
     const gName = cleanText(claims.name || "", 80) || "Customer";
     const identity = await env.DB.prepare("SELECT * FROM auth_identities WHERE provider='google' AND provider_sub=?").bind(sub).first();
     // Link flow: already signed-in customer connecting Google
@@ -818,97 +1030,37 @@ async function handleApi(request, env, url) {
       const linked = await googleUserRow(env, me.id);
       return json({ ok:true, user: publicUser(linked) });
     }
+    // Google proves the email; Rudra's flow still requires the email OTP
+    // before any customer session/account is created.
     if (identity) {
       const linkedUser = await googleUserRow(env, identity.user_id);
       if (!linkedUser || linkedUser.role !== "customer")
         return json({ok:false,error:"Google sign-in is for customers only. Please use the admin sign-in."},403);
-      await env.DB.prepare("UPDATE auth_identities SET email=?,email_verified=1,last_login_at=datetime('now') WHERE provider='google' AND provider_sub=?").bind(email, sub).run();
-      await recordCustomerLogin(env, linkedUser, "login");
-      const token = await createSession(env, linkedUser.id, SESSION_DAYS.customer);
-      return json({ ok:true, token, user: publicUser(linkedUser) });
     }
-    // New Google identity: WhatsApp mobile is required once
-    const mobile = normalizeMobile(body.mobile);
-    if (!validMobile(mobile)) {
-      return json({ ok:false, code:"GOOGLE_MOBILE_REQUIRED",
-        error:"Add your WhatsApp mobile number to finish signing in.",
-        google_name: gName, google_email: email }, 200);
-    }
-    const existing = await env.DB.prepare("SELECT * FROM users WHERE mobile=?").bind(mobile).first();
-    if (existing) {
-      if (existing.role !== "customer")
-        return json({ok:false,error:"This mobile number belongs to a store account. Please sign in with your mobile number and password."},403);
-      const password = String(body.password ?? "");
-      if (!password) {
-        return json({ ok:false, code:"LINK_PASSWORD_REQUIRED",
-          error:"This mobile number already has an A1 account. Enter its password once to link Google to it.",
-          google_name: gName, google_email: email }, 200);
-      }
-      if (!(await checkRate(env, await sha256Hex("google-link:" + ip + ":" + mobile), 12, 900)))
-        return json({ok:false,error:"Too many attempts. Try again after 15 minutes."},429);
-      const { hash } = await hashPassword(password, existing.password_salt);
-      if (!timingSafeEqual(hash, existing.password_hash))
-        return json({ok:false,code:"INVALID_CREDENTIALS",error:"Incorrect password for this mobile number. Please try again."},401);
-      await env.DB.prepare("INSERT INTO auth_identities(provider,provider_sub,user_id,email,email_verified,last_login_at) VALUES('google',?,?,?,?,datetime('now'))")
-        .bind(sub, existing.id, email, 1).run();
-      await env.DB.prepare("UPDATE users SET email=? WHERE id=? AND (email IS NULL OR email='')").bind(email, existing.id).run();
-      const linkedUser = await googleUserRow(env, existing.id);
-      await recordCustomerLogin(env, linkedUser, "login");
-      const token = await createSession(env, existing.id, SESSION_DAYS.customer);
-      return json({ ok:true, token, user: publicUser(linkedUser) });
-    }
-    // Brand-new customer: Google identity + mobile, random unusable password
-    const randomPw = randomToken() + randomToken();
-    const { hash, salt } = await hashPassword(randomPw);
-    const inserted = await env.DB.prepare(
-      "INSERT INTO users(name,mobile,password_hash,password_salt,role,email,password_set) VALUES(?,?,?,?,'customer',?,0) RETURNING id")
-      .bind(gName, mobile, hash, salt, email).first();
-    await env.DB.prepare("INSERT INTO auth_identities(provider,provider_sub,user_id,email,email_verified,last_login_at) VALUES('google',?,?,?,?,datetime('now'))")
-      .bind(sub, inserted.id, email, 1).run();
-    const newUser = await googleUserRow(env, inserted.id);
-    await recordCustomerLogin(env, newUser, "register");
-    const token = await createSession(env, inserted.id, SESSION_DAYS.customer);
-    return json({ ok:true, token, user: publicUser(newUser) }, 201);
+    const existing = await env.DB.prepare("SELECT id,role FROM users WHERE lower(email)=? ORDER BY id ASC").bind(email).first();
+    if (existing && existing.role === "admin")
+      return json({ok:false,error:"This email belongs to a store account. Please use the admin sign-in."},403);
+    const result = await createEmailOtpChallenge(env, request, gName, email, sub);
+    if (!result.ok) return json({ok:false,code:result.code,error:result.error,retry_after:result.retry_after||undefined}, result.status || 400);
+    return json({ ok:true, code:"OTP_REQUIRED", email, google_name:gName,
+      retry_after:result.retry_after, expires_in:result.expires_in,
+      message:"We sent a 6-digit OTP to your Gmail." });
   }
-  if (path === "/api/auth/mobile-check" && request.method === "POST") {
-    const body = await readJson(request); if (!body) return json({ok:false,error:"Invalid request"},400);
-    const mobile = normalizeMobile(body.mobile);
-    if (!validMobile(mobile)) return json({ok:false,error:"Enter a valid 10-digit mobile number"},400);
-    const ip = request.headers.get("cf-connecting-ip") || "unknown";
-    const rateKey = await sha256Hex("mobile-check:" + ip + ":" + mobile);
-    if (!(await checkLoginRate(env, rateKey))) return json({ok:false,error:"Too many attempts. Try again after 15 minutes."},429);
-    const existing = await env.DB.prepare("SELECT id FROM users WHERE mobile=? AND role='customer'").bind(mobile).first();
-    return json({ ok:true, exists: !!existing });
-  }
-  if (path === "/api/auth/signup" && request.method === "POST") {
-    const body = await readJson(request); if (!body) return json({ok:false,error:"Invalid request"},400);
-    const name = cleanText(body.name, 80);
-    const mobile = normalizeMobile(body.mobile);
-    const password = String(body.password ?? "");
-    if (name.length < 2) return json({ok:false,error:"Please enter your name"},400);
-    if (!validMobile(mobile)) return json({ok:false,error:"Enter a valid 10-digit mobile number"},400);
-    if (password.length < 6 || password.length > 128) return json({ok:false,error:"Password must be at least 6 characters"},400);
-    const signupIp = request.headers.get("cf-connecting-ip") || "unknown";
-    if (!(await checkRate(env, await sha256Hex("signup:" + signupIp), 20, 900)))
-      return json({ok:false,error:"Too many sign-up attempts. Try again after 15 minutes."},429);
-    const existing = await env.DB.prepare("SELECT id FROM users WHERE mobile=?").bind(mobile).first();
-    if (existing) return json({ok:false,code:"ACCOUNT_EXISTS",error:"This mobile number is already registered. Please login."},409);
-    const { hash, salt } = await hashPassword(password);
-    const inserted = await env.DB.prepare("INSERT INTO users(name,mobile,password_hash,password_salt,role) VALUES(?,?,?,?,'customer') RETURNING id,name,username,mobile,role,created_at")
-      .bind(name,mobile,hash,salt).first();
-    await recordCustomerLogin(env, inserted, "register");
-    const token = await createSession(env, inserted.id, SESSION_DAYS.customer);
-    return json({ ok:true, token, user: publicUser(inserted) }, 201);
+  if ((path === "/api/auth/mobile-check" || path === "/api/auth/signup") && request.method === "POST") {
+    return json({ok:false,code:"EMAIL_OTP_ONLY",
+      error:"Mobile number sign-up is closed. Please sign in with email OTP or Continue with Google."},410);
   }
   if (path === "/api/auth/login" && request.method === "POST") {
     const body = await readJson(request); if (!body) return json({ok:false,error:"Invalid request"},400);
     const identifierRaw = cleanText(body.identifier || body.mobile || body.username, 80);
     const password = String(body.password ?? "");
     const isAdminContext = body.context === "admin";
-    if (!identifierRaw || !password) return json({ok:false,error:isAdminContext ? "Enter the admin username and password." : "Enter mobile/username and password"},400);
+    if (!isAdminContext) return json({ok:false,code:"EMAIL_OTP_ONLY",
+      error:"Customer password sign-in is closed. Please sign in with email OTP or Continue with Google."},410);
+    if (!identifierRaw || !password) return json({ok:false,error:"Enter the admin username and password."},400);
     const ip = request.headers.get("cf-connecting-ip") || "unknown";
     const rateKey = await sha256Hex(ip + ":" + identifierRaw.toLowerCase());
-    if (!isAdminContext && !(await checkLoginRate(env, rateKey))) return json({ok:false,error:"Too many login attempts. Try again after 15 minutes."},429);
+    if (!isAdminContext && !(await checkLoginRate(env, rateKey))) { await recordCustomerAuthFailure(env, request, "rate_limited", identifierRaw, null); return json({ok:false,error:"Too many login attempts. Try again after 15 minutes."},429); }
     let guardKey = "";
     if (isAdminContext) {
       guardKey = await sha256Hex("admin-guard:" + ip + ":" + identifierRaw.toLowerCase());
@@ -917,9 +1069,7 @@ async function handleApi(request, env, url) {
         error:"Too many wrong attempts. Please wait " + remaining + " seconds, then try again. / Bahut baar galat password dala gaya. " + remaining + " second ruk kar phir try karein."},429);
     }
     const mobile = normalizeMobile(identifierRaw);
-    let user = null;
-    if (!isAdminContext && validMobile(mobile)) user = await env.DB.prepare("SELECT * FROM users WHERE mobile=?").bind(mobile).first();
-    if (!user) user = await env.DB.prepare("SELECT * FROM users WHERE lower(username)=lower(?)").bind(identifierRaw).first();
+    let user = await env.DB.prepare("SELECT * FROM users WHERE lower(username)=lower(?)").bind(identifierRaw).first();
     const failAdmin = async () => {
       const g = await recordAdminFailure(env, guardKey);
       await auditAdmin(env, request, g.retryAfter ? "lockout" : "fail", identifierRaw, user && user.role === "admin" ? user.id : null);
@@ -930,13 +1080,13 @@ async function handleApi(request, env, url) {
     };
     if (!user) {
       if (isAdminContext) { await hashPassword(password, "AAAAAAAAAAAAAAAAAAAAAA=="); return failAdmin(); }
-      if (validMobile(mobile)) return json({ok:false,code:"ACCOUNT_NOT_FOUND",error:"No account exists for this mobile number yet. Please create an account first."},404);
+      if (validMobile(mobile)) { await recordCustomerAuthFailure(env, request, "account_not_found", mobile, null); return json({ok:false,code:"ACCOUNT_NOT_FOUND",error:"No account exists for this mobile number yet. Please create an account first."},404); }
       return json({ok:false,error:"Invalid mobile/username or password"},401);
     }
     const { hash } = await hashPassword(password, user.password_salt);
     const passwordOk = timingSafeEqual(hash, user.password_hash);
     if (isAdminContext && (user.role !== "admin" || !passwordOk)) return failAdmin();
-    if (!passwordOk) return json({ok:false,error:"Invalid mobile/username or password"},401);
+    if (!passwordOk) { await recordCustomerAuthFailure(env, request, "wrong_password", user.mobile || mobile, user.id); return json({ok:false,error:"Invalid mobile/username or password"},401); }
     await clearLoginRate(env, rateKey);
     if (isAdminContext) { await clearAdminGuard(env, guardKey); await auditAdmin(env, request, "success", identifierRaw, user.id); }
     if (user.role === "admin") await recordAdminLogin(env, user);
@@ -975,6 +1125,23 @@ async function handleApi(request, env, url) {
     ]);
     return json({ok:true,deleted:true});
   }
+  if (path === "/api/auth/me/mobile" && (request.method === "PUT" || request.method === "POST")) {
+    const user = await currentUser(request, env);
+    if (!user) return json({ok:false,error:"Not logged in"},401);
+    if (user.role !== "customer") return json({ok:false,error:"Only customers can update a WhatsApp mobile number here."},403);
+    const body = await readJson(request, 4096); if (!body) return json({ok:false,error:"Invalid request"},400);
+    const mobile = normalizeMobile(body.mobile || body.customer_mobile);
+    if (!validMobile(mobile)) return json({ok:false,error:"Please enter a valid 10-digit WhatsApp mobile number."},400);
+    if (!(await checkRate(env, "mobile-update:" + user.id, 20, 900)))
+      return json({ok:false,error:"Too many updates. Please wait a few minutes and try again."},429);
+    try {
+      await env.DB.prepare("UPDATE users SET mobile=? WHERE id=? AND role='customer'").bind(mobile, user.id).run();
+    } catch (e) {
+      return json({ok:false,code:"MOBILE_IN_USE",error:"This mobile number is already used by another account."},409);
+    }
+    const updated = await googleUserRow(env, user.id);
+    return json({ ok:true, user: publicUser(updated || { ...user, mobile }) });
+  }
   if (path === "/api/auth/logout" && request.method === "POST") {
     const auth = request.headers.get("authorization") || "";
     if (auth.startsWith("Bearer ")) {
@@ -986,6 +1153,7 @@ async function handleApi(request, env, url) {
   if (path === "/api/auth/change-password" && request.method === "POST") {
     const user = await currentUser(request, env);
     if (!user) return json({ok:false,error:"Not logged in"},401);
+    if (user.role !== "admin") return json({ok:false,code:"EMAIL_OTP_ONLY",error:"Customer accounts sign in with email OTP, so there is no customer password to change."},403);
     if (Number(user.is_developer || 0) === 1) return json({ok:false,code:"DEVELOPER_PASSWORD_LOCKED",error:"The developer password cannot be changed from the admin panel."},403);
     const body = await readJson(request); if (!body) return json({ok:false,error:"Invalid request"},400);
     if (!(await checkRate(env, "pwcheck:" + user.id, 12, 900))) return json({ok:false,error:"Too many attempts. Try again after 15 minutes."},429);
@@ -1022,8 +1190,15 @@ async function handleApi(request, env, url) {
   if (path === "/api/orders" && request.method === "POST") {
     const user = await currentUser(request, env);
     if (!user) return json({ok:false,error:"Please sign in to place your order."},401);
-    if (!validMobile(normalizeMobile(user.mobile))) return json({ok:false,code:"MOBILE_REQUIRED",error:"Please add your WhatsApp mobile number in My Account before ordering."},400);
     const body = await readJson(request); if (!body) return json({ok:false,error:"Invalid request"},400);
+    const bodyMobile = normalizeMobile(body.customer_mobile || body.mobile);
+    const orderMobile = validMobile(bodyMobile) ? bodyMobile : normalizeMobile(user.mobile);
+    if (!validMobile(orderMobile)) return json({ok:false,code:"MOBILE_REQUIRED",error:"Please add your WhatsApp mobile number for this order."},400);
+    if (validMobile(bodyMobile) && bodyMobile !== normalizeMobile(user.mobile)) {
+      // Order-contact mobile only; it is never an account credential.
+      try { await env.DB.prepare("UPDATE users SET mobile=? WHERE id=? AND role='customer'").bind(bodyMobile, user.id).run(); }
+      catch (e) { /* number belongs to another legacy account: keep it on this order only */ }
+    }
     if (!(await checkRate(env, "order:" + user.id, 30, 900))) return json({ok:false,error:"Too many orders in a short time. Please wait a few minutes and try again."},429);
     const rawItems = Array.isArray(body.items) ? body.items : [];
     if (!rawItems.length || rawItems.length > 50) return json({ok:false,error:"Your cart is empty."},400);
@@ -1057,13 +1232,13 @@ async function handleApi(request, env, url) {
       try {
         await env.DB.prepare(`INSERT INTO orders(code,user_id,customer_name,customer_mobile,customer_address,customer_message,items_json,total)
           VALUES(?,?,?,?,?,?,?,?)`).bind(candidate, user.id, cleanText(user.name,80),
-          normalizeMobile(user.mobile), details.address, details.message,
+          orderMobile, details.address, details.message,
           JSON.stringify(items), total).run();
         code = candidate;
       } catch (e) { if (attempt === 4) throw e; }
     }
     return json({ ok:true, code, order_url:"https://aonegiftsanddecor.pages.dev/order?code=" + code, total, items,
-      customer_address:details.address, customer_message:details.message }, 201);
+      customer_mobile:orderMobile, customer_address:details.address, customer_message:details.message }, 201);
   }
   const orderMatch = path.match(/^\/api\/orders\/([A-Za-z0-9-]{6,40})$/);
   if (orderMatch && request.method === "GET") {
@@ -1093,9 +1268,15 @@ async function handleApi(request, env, url) {
     if (Number(row.user_id) !== Number(user.id) && user.role !== "admin")
       return json({ok:false,error:"This order belongs to another account."},403);
     const details = orderDetailsFrom(body);
-    await env.DB.prepare("UPDATE orders SET customer_address=?,customer_message=? WHERE code=?")
-      .bind(details.address, details.message, code).run();
-    return json({ ok:true, code, customer_address:details.address, customer_message:details.message });
+    const patchMobile = normalizeMobile(body.customer_mobile || body.mobile);
+    const orderMobile = validMobile(patchMobile) ? patchMobile : normalizeMobile(row.customer_mobile);
+    if (!validMobile(orderMobile)) return json({ok:false,code:"MOBILE_REQUIRED",error:"Please add your WhatsApp mobile number for this order."},400);
+    await env.DB.prepare("UPDATE orders SET customer_mobile=?,customer_address=?,customer_message=? WHERE code=?")
+      .bind(orderMobile, details.address, details.message, code).run();
+    if (validMobile(patchMobile) && Number(row.user_id) === Number(user.id)) {
+      try { await env.DB.prepare("UPDATE users SET mobile=? WHERE id=? AND role='customer'").bind(patchMobile, user.id).run(); } catch (e) {}
+    }
+    return json({ ok:true, code, customer_mobile:orderMobile, customer_address:details.address, customer_message:details.message });
   }
 
   if (path.startsWith("/api/admin/")) {

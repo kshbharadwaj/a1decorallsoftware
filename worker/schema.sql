@@ -6,6 +6,8 @@ CREATE TABLE IF NOT EXISTS users (
   password_hash TEXT NOT NULL,
   password_salt TEXT NOT NULL,
   role TEXT NOT NULL DEFAULT 'customer' CHECK (role IN ('customer','admin')),
+  email TEXT NOT NULL DEFAULT '',
+  password_set INTEGER NOT NULL DEFAULT 1,
   is_developer INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -134,3 +136,30 @@ CREATE TABLE IF NOT EXISTS admin_audit_log (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_admin_audit_created ON admin_audit_log(created_at);
+
+CREATE TABLE IF NOT EXISTS customer_auth_audit (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER,
+  mobile_last4 TEXT NOT NULL DEFAULT '',
+  event TEXT NOT NULL CHECK (event IN ('wrong_password','account_not_found','rate_limited')),
+  ip_hash TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_customer_auth_audit_created ON customer_auth_audit(created_at);
+
+-- Email OTP customer sign-in. Only the OTP hash is stored; the plain OTP
+-- is sent to the customer's Gmail and expires after 5 minutes.
+CREATE TABLE IF NOT EXISTS email_otps (
+  email TEXT PRIMARY KEY,
+  name TEXT NOT NULL DEFAULT '',
+  google_sub TEXT NOT NULL DEFAULT '',
+  otp_hash TEXT NOT NULL,
+  expires_at INTEGER NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  last_sent_at INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_email_otps_expires ON email_otps(expires_at);
+-- One customer account per email (admin emails are separate).
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_customer_email_unique
+  ON users(lower(email)) WHERE role='customer' AND email IS NOT NULL AND email<>'';
