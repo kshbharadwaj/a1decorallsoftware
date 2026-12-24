@@ -235,6 +235,8 @@ async function ensureEmailOtpSchema(env) {
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     )`).run();
     await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_email_otps_expires ON email_otps(expires_at)").run();
+    try { await env.DB.prepare("ALTER TABLE email_otps ADD COLUMN verified_at INTEGER NOT NULL DEFAULT 0").run(); } catch (e) {}
+    try { await env.DB.prepare("ALTER TABLE email_otps ADD COLUMN completion_hash TEXT NOT NULL DEFAULT ''").run(); } catch (e) {}
     // One customer account per email. If old duplicate emails exist this
     // index creation fails safely and OTP verify still picks the oldest
     // customer row; account cleanup can then add the index.
@@ -913,7 +915,6 @@ async function handleApi(request, env, url) {
     const body = await readJson(request, 4096); if (!body) return json({ok:false,error:"Invalid request"},400);
     const name = cleanText(body.name, 80);
     const email = normalizeEmail(body.email);
-    if (name.length < 2) return json({ok:false,error:"Please enter your name."},400);
     if (!validEmail(email)) return json({ok:false,error:"Please enter a valid email address."},400);
     await ensureEmailOtpSchema(env);
     const existing = await env.DB.prepare("SELECT id,role FROM users WHERE lower(email)=? ORDER BY id ASC").bind(email).first();
@@ -973,9 +974,21 @@ async function handleApi(request, env, url) {
     }
     let created = false;
     if (!customer) {
+      const suppliedName = cleanText(body.name, 80);
+      if (suppliedName.length < 2) {
+        // OTP is correct; ask the name next, then finish the account.
+        const completionToken = randomToken() + randomToken();
+        const completionHash = await sha256Hex(email + ":complete:" + completionToken + ":" + String(env.OTP_SENDER_SECRET || ""));
+        await env.DB.prepare("UPDATE email_otps SET verified_at=?,completion_hash=?,expires_at=?,attempts=0 WHERE email=?")
+          .bind(now, completionHash, now + 600, email).run();
+        return json({ ok:true, code:"NAME_REQUIRED", email,
+          suggested_name: cleanText(challenge.name, 80),
+          completion_token: completionToken, expires_in:600,
+          message:"OTP verified. Please enter your name to finish creating your account." });
+      }
       const randomPw = randomToken() + randomToken();
       const { hash, salt } = await hashPassword(randomPw);
-      const displayName = cleanText(challenge.name, 80) || "Customer";
+      const displayName = suppliedName;
       const inserted = await env.DB.prepare(
         "INSERT INTO users(name,mobile,password_hash,password_salt,role,email,password_set) VALUES(?,NULL,?,?,'customer',?,0) RETURNING id")
         .bind(displayName, hash, salt, email).first();
@@ -983,6 +996,70 @@ async function handleApi(request, env, url) {
       created = true;
     } else {
       await env.DB.prepare("UPDATE users SET email=? WHERE id=?").bind(email, customer.id).run();
+      customer = await googleUserRow(env, customer.id);
+    }
+    if (googleSub) {
+      if (identity) {
+        await env.DB.prepare("UPDATE auth_identities SET email=?,email_verified=1,last_login_at=datetime('now') WHERE provider='google' AND provider_sub=?")
+          .bind(email, googleSub).run();
+      } else {
+        await env.DB.prepare("INSERT INTO auth_identities(provider,provider_sub,user_id,email,email_verified,last_login_at) VALUES('google',?,?,?,?,datetime('now'))")
+          .bind(googleSub, customer.id, email, 1).run();
+      }
+      customer = await googleUserRow(env, customer.id);
+    }
+    await env.DB.prepare("DELETE FROM email_otps WHERE email=?").bind(email).run();
+    await recordCustomerLogin(env, customer, created ? "register" : "login");
+    const token = await createSession(env, customer.id, SESSION_DAYS.customer);
+    return json({ ok:true, token, user: publicUser(customer) }, created ? 201 : 200);
+  }
+
+  if (path === "/api/auth/email-otp/complete" && request.method === "POST") {
+    const origin = request.headers.get("origin") || "";
+    if (origin && !isAllowedOrigin(origin)) return json({ok:false,error:"This sign-in is not allowed from this site."},403);
+    const body = await readJson(request, 4096); if (!body) return json({ok:false,error:"Invalid request"},400);
+    const email = normalizeEmail(body.email);
+    const name = cleanText(body.name, 80);
+    const completionToken = String(body.completion_token ?? "");
+    if (!validEmail(email)) return json({ok:false,error:"Please enter a valid email address."},400);
+    if (name.length < 2) return json({ok:false,error:"Please enter your name."},400);
+    if (!completionToken) return json({ok:false,code:"OTP_EXPIRED",error:"This OTP has expired. Please ask for a new OTP."},401);
+    const ip = request.headers.get("cf-connecting-ip") || "unknown";
+    if (!(await checkRate(env, await sha256Hex("email-otp-complete:" + ip + ":" + email), 20, 900)))
+      return json({ok:false,error:"Too many attempts. Try again after 15 minutes."},429);
+    await ensureEmailOtpSchema(env);
+    const challenge = await env.DB.prepare("SELECT * FROM email_otps WHERE email=?").bind(email).first();
+    const now = Math.floor(Date.now() / 1000);
+    const candidateHash = await sha256Hex(email + ":complete:" + completionToken + ":" + String(env.OTP_SENDER_SECRET || ""));
+    if (!challenge || !Number(challenge.verified_at) || Number(challenge.expires_at) <= now ||
+        !timingSafeEqual(candidateHash, String(challenge.completion_hash || ""))) {
+      return json({ok:false,code:"OTP_EXPIRED",error:"This OTP has expired. Please ask for a new OTP."},401);
+    }
+    let customer = await env.DB.prepare("SELECT * FROM users WHERE lower(email)=? ORDER BY id ASC").bind(email).first();
+    if (customer && customer.role === "admin")
+      return json({ok:false,error:"This email belongs to a store account. Please use the admin sign-in."},403);
+    const googleSub = String(challenge.google_sub || "");
+    let identity = null;
+    if (googleSub) {
+      identity = await env.DB.prepare("SELECT * FROM auth_identities WHERE provider='google' AND provider_sub=?").bind(googleSub).first();
+      if (identity && customer && Number(identity.user_id) !== Number(customer.id))
+        return json({ok:false,code:"GOOGLE_LINKED_ELSEWHERE",error:"This Google account is already linked to another A1 account."},409);
+      if (identity && !customer) {
+        customer = await env.DB.prepare("SELECT * FROM users WHERE id=?").bind(identity.user_id).first();
+        if (!customer || customer.role !== "customer")
+          return json({ok:false,error:"Google sign-in is for customers only. Please use the admin sign-in."},403);
+      }
+    }
+    let created = false;
+    if (!customer) {
+      const randomPw = randomToken() + randomToken();
+      const { hash, salt } = await hashPassword(randomPw);
+      const inserted = await env.DB.prepare(
+        "INSERT INTO users(name,mobile,password_hash,password_salt,role,email,password_set) VALUES(?,NULL,?,?,'customer',?,0) RETURNING id")
+        .bind(name, hash, salt, email).first();
+      customer = await googleUserRow(env, inserted.id);
+      created = true;
+    } else {
       customer = await googleUserRow(env, customer.id);
     }
     if (googleSub) {

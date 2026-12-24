@@ -1161,24 +1161,21 @@ function openAuth(mode="email",message="",email=""){
   $("authTitle").textContent="Sign In";
   $("authBody").innerHTML=authMessage(message)+googleAuthBlock()
     +'<form class="form" id="emailOtpForm">'
-    +'<div class="field"><label for="authName">Your Name</label><input id="authName" name="name" autocomplete="name" placeholder="Your full name" required></div>'
     +'<div class="field"><label for="authEmail">Gmail Address</label><input id="authEmail" name="email" type="email" inputmode="email" autocomplete="email" placeholder="you@gmail.com" value="'+esc(email)+'" required></div>'
-    +'<p class="sub auth-hint">We will email a 6-digit OTP to this Gmail. Your account is created after you enter the OTP. No password needed.</p>'
+    +'<p class="sub auth-hint">We will email a 6-digit OTP to this Gmail. After the OTP, we will ask your name and finish your account. No password needed.</p>'
     +'<div class="error" id="authError" role="alert"></div>'
     +'<button class="btn btn-maroon" id="sendOtpBtn">Send OTP</button></form>';
   initGoogleButton();
   $("emailOtpForm").onsubmit=async e=>{
     e.preventDefault();
     const f=new FormData(e.target);
-    const name=String(f.get("name")||"").trim();
     const enteredEmail=String(f.get("email")||"").trim().toLowerCase();
     const err=$("authError");
-    if(name.length<2){err.textContent="Please enter your name.";return}
     if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(enteredEmail)){err.textContent="Please enter a valid Gmail address.";return}
     const btn=$("sendOtpBtn");btn.disabled=true;btn.textContent="Sending OTP...";err.textContent="";
     try{
-      const d=await api("/api/auth/email-otp/request",{method:"POST",body:JSON.stringify({name,email:enteredEmail})});
-      otpState={name,email:enteredEmail,google:false};
+      const d=await api("/api/auth/email-otp/request",{method:"POST",body:JSON.stringify({email:enteredEmail})});
+      otpState={name:"",email:enteredEmail,google:false};
       showOtpStep(d.retry_after||60);
       toast("OTP sent to your Gmail.");
     }catch(error){
@@ -1186,7 +1183,7 @@ function openAuth(mode="email",message="",email=""){
       btn.disabled=false;btn.textContent="Send OTP";
     }
   };
-  const nameInput=$("authName");if(nameInput&&!email)nameInput.focus();
+  const emailInput=$("authEmail");if(emailInput&&!email)emailInput.focus();
 }
 function showOtpStep(retryAfter){
   clearInterval(otpResendTimer);
@@ -1210,7 +1207,7 @@ function showOtpStep(retryAfter){
   resendBtn.onclick=async()=>{
     resendBtn.disabled=true;resendBtn.textContent="Sending OTP...";
     try{
-      const d=await api("/api/auth/email-otp/request",{method:"POST",body:JSON.stringify({name:otpState.name||"Customer",email:otpState.email})});
+      const d=await api("/api/auth/email-otp/request",{method:"POST",body:JSON.stringify({email:otpState.email})});
       toast("A new OTP has been sent to your Gmail.");
       showOtpStep(d.retry_after||60);
     }catch(error){
@@ -1228,6 +1225,7 @@ function showOtpStep(retryAfter){
     try{
       const d=await api("/api/auth/email-otp/verify",{method:"POST",body:JSON.stringify({email:otpState.email,otp})});
       clearInterval(otpResendTimer);googleCredential="";
+      if(d&&d.code==="NAME_REQUIRED"){showNameStep(d);return}
       completeAuth(d,"Welcome, "+d.user.name+".");
     }catch(error){
       err.textContent=error.message||"Incorrect OTP. Please try again.";
@@ -1235,6 +1233,32 @@ function showOtpStep(retryAfter){
     }
   };
   const otpInput=$("authOtp");if(otpInput)otpInput.focus();
+}
+
+function showNameStep(d){
+  clearInterval(otpResendTimer);
+  $("authTitle").textContent="Your Name";
+  const suggested=esc(d.suggested_name||otpState.name||"");
+  $("authBody").innerHTML='<div class="google-step-note">OTP verified for <b>'+esc(otpState.email)+'</b>. Enter your name to finish creating your account.</div>'
+    +'<form class="form" id="nameStepForm">'
+    +'<div class="field"><label for="authName">Your Name</label><input id="authName" name="name" autocomplete="name" placeholder="Your full name" value="'+suggested+'" required></div>'
+    +'<div class="error" id="nameError" role="alert"></div>'
+    +'<button class="btn btn-maroon" id="finishAccountBtn">Finish</button></form>';
+  $("nameStepForm").onsubmit=async e=>{
+    e.preventDefault();
+    const name=String(new FormData(e.target).get("name")||"").trim();
+    const err=$("nameError");
+    if(name.length<2){err.textContent="Please enter your name.";return}
+    const btn=$("finishAccountBtn");btn.disabled=true;btn.textContent="Please wait...";err.textContent="";
+    try{
+      const done=await api("/api/auth/email-otp/complete",{method:"POST",body:JSON.stringify({email:otpState.email,completion_token:d.completion_token,name})});
+      completeAuth(done,"Welcome, "+done.user.name+".");
+    }catch(error){
+      err.textContent=error.message||"We could not finish your account. Please try again.";
+      btn.disabled=false;btn.textContent="Finish";
+    }
+  };
+  const nameInput=$("authName");if(nameInput){nameInput.focus();nameInput.select()}
 }
 
 const GOOGLE_CLIENT_ID="496723515173-beo88qgijlblltjjsbsus6u9cofhreo3.apps.googleusercontent.com";
@@ -1600,7 +1624,7 @@ loadCategories();loadProducts();loadUser();renderCart();
     "Connect Google":"Google जोड़ें","Connected":"जुड़ा हुआ","Not connected":"नहीं जुड़ा","Google:":"Google:",
     "Set Password":"पासवर्ड सेट करें","Email:":"ईमेल:","Mobile:":"मोबाइल:",
     "Gmail Address":"Gmail पता","Send OTP":"OTP भेजें","Sending OTP...":"OTP भेजा जा रहा है...",
-    "We will email a 6-digit OTP to this Gmail. Your account is created after you enter the OTP. No password needed.":"हम इस Gmail पर 6 अंकों का OTP भेजेंगे। OTP डालने के बाद आपका अकाउंट बनेगा। पासवर्ड की ज़रूरत नहीं है।",
+    "We will email a 6-digit OTP to this Gmail. After the OTP, we will ask your name and finish your account. No password needed.":"हम इस Gmail पर 6 अंकों का OTP भेजेंगे। OTP डालने के बाद आपका अकाउंट बनेगा। पासवर्ड की ज़रूरत नहीं है।",
     "or sign in with email OTP":"या ईमेल OTP से साइन इन करें",
     "Continue with Google, then enter the OTP we email to your Gmail.":"Google से आगे बढ़ें, फिर अपने Gmail पर आया OTP डालें।",
     "Verify Email":"ईमेल सत्यापित करें","Enter OTP":"OTP डालें","Verify & Continue":"सत्यापित करें और आगे बढ़ें",
