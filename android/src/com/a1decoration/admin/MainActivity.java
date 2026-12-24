@@ -104,8 +104,8 @@ public class MainActivity extends Activity {
     private static final String IMAGE_BASE = "https://aonegiftsanddecor.pages.dev";
     private static final int REQ_PICK_PHOTO = 41;
     // Embedded app version: keep in sync with AndroidManifest.xml.
-    private static final String APP_VERSION = "9.2";
-    private static final int APP_VERSION_CODE = 92;
+    private static final String APP_VERSION = "9.3";
+    private static final int APP_VERSION_CODE = 93;
     // The GitHub release tag stays "v4.0"; the release NAME carries the
     // real version, e.g. "A1 Gifts & Decor Admin v9.1".
     private static final String UPDATE_API_URL =
@@ -1804,15 +1804,20 @@ public class MainActivity extends Activity {
                     canvas.drawPath(p, paint);
                     break;
                 case GEAR:
-                    canvas.drawCircle(12*u, 12*u, 3.2f*u, paint);
+                    // Proper gear: 8 trapezoid teeth + ring + centre hole
+                    // (old spoke lines looked like a sun).
                     for (int i = 0; i < 8; i++) {
-                        double a = i * Math.PI / 4;
-                        canvas.drawLine(
-                                (float) (12*u + Math.cos(a) * 6.2f * u),
-                                (float) (12*u + Math.sin(a) * 6.2f * u),
-                                (float) (12*u + Math.cos(a) * 9f * u),
-                                (float) (12*u + Math.sin(a) * 9f * u), paint);
+                        canvas.save();
+                        canvas.rotate(i * 45f, 12*u, 12*u);
+                        Path tooth = new Path();
+                        tooth.moveTo(10.2f*u, 6.4f*u); tooth.lineTo(10.7f*u, 2.8f*u);
+                        tooth.lineTo(13.3f*u, 2.8f*u); tooth.lineTo(13.8f*u, 6.4f*u);
+                        tooth.close();
+                        canvas.drawPath(tooth, paint);
+                        canvas.restore();
                     }
+                    canvas.drawCircle(12*u, 12*u, 5.6f*u, paint);
+                    canvas.drawCircle(12*u, 12*u, 2.2f*u, paint);
                     break;
                 case EYE:
                 case EYE_OFF:
@@ -1887,6 +1892,18 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** Panda head cropped from the logo (no baked-in text), so the
+     *  splash/header show one clean logo and the title once. */
+    private Bitmap pandaBitmap() {
+        Bitmap full = assetBitmap("logo_hires.webp", 1);
+        if (full == null) return null;
+        try {
+            float sx = full.getWidth() / 512f, sy = full.getHeight() / 512f;
+            return Bitmap.createBitmap(full, Math.round(108 * sx), Math.round(42 * sy),
+                    Math.round(310 * sx), Math.round(210 * sy));
+        } catch (Exception e) { return full; }
+    }
+
     // ================= splash / opening animation =================
     private void showSplash() {
         inMainShell = false;
@@ -1897,25 +1914,19 @@ public class MainActivity extends Activity {
                 dark ? new int[]{Color.parseColor("#3A0F2A"), cBg}
                      : new int[]{Color.parseColor("#FFD6EC"), Color.parseColor("#FFF5FA")});
         splash.setBackground(bg);
-        final ImageView splashFrames = new ImageView(this);
-        splashFrames.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        splash.addView(splashFrames, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        // Static splash frame (cached bitmap): flipping 36 frames at
-        // 65ms was a major blink source.
-        Bitmap splashBmp = assetBitmap("splash/frame_00.webp", 2);
-        if (splashBmp != null) splashFrames.setImageBitmap(splashBmp);
+        // No splash frame image: frame_00.webp has the logo baked in,
+        // which showed a second logo behind the centre logo.
         addLiveBackground(splash);
 
         LinearLayout center = column();
         center.setGravity(Gravity.CENTER_HORIZONTAL);
 
         final ImageView logo = new ImageView(this);
-        Bitmap hires = assetBitmap("logo_hires.webp", 2);
+        logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        Bitmap hires = pandaBitmap();
         if (hires != null) logo.setImageBitmap(hires);
         else try { logo.setImageDrawable(getDrawable(R.mipmap.ic_launcher)); } catch (Exception ignored) { }
-        squircleClip(logo, 38);
-        center.addView(logo, lp(dp(138), dp(138)));
+        center.addView(logo, lp(dp(168), dp(110)));
 
         // App name, letter by letter
         LinearLayout nameRow = row();
@@ -2250,9 +2261,11 @@ public class MainActivity extends Activity {
         LinearLayout header = row();
         header.setPadding(dp(16), dp(14), dp(16), dp(10));
         final ImageView logo = new ImageView(this);
-        try { logo.setImageDrawable(getDrawable(R.mipmap.ic_launcher)); } catch (Exception ignored) { }
-        squircleClip(logo, 18);
-        header.addView(logo, lp(dp(48), dp(48)));
+        logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        Bitmap pandaBmp = pandaBitmap();
+        if (pandaBmp != null) logo.setImageBitmap(pandaBmp);
+        else try { logo.setImageDrawable(getDrawable(R.mipmap.ic_launcher)); } catch (Exception ignored) { }
+        header.addView(logo, lp(dp(52), dp(48)));
         LinearLayout titles = column();
         titles.setPadding(dp(12), 0, 0, 0);
         titles.addView(text("A1 Gifts & Decor", 19, cText, true));
@@ -2374,12 +2387,12 @@ public class MainActivity extends Activity {
         pill.setBackground(gradient(cAccent, cPrimaryDark, 24));
         squircleClip(pill, 24);
         pill.setVisibility(View.INVISIBLE);
-        FrameLayout.LayoutParams pillLp = new FrameLayout.LayoutParams(dp(48), dp(54));
+        FrameLayout.LayoutParams pillLp = new FrameLayout.LayoutParams(dp(48), dp(48));
         pillLp.leftMargin = 0;
         // Pill is a child of wrap, items are children of nav (offset by
         // wrap padding). Coordinates must include that padding or the
         // pill sits 6dp left / 6dp high and clips the first label.
-        pillLp.topMargin = dp(9);
+        pillLp.topMargin = dp(12);
         wrap.addView(pill, pillLp);
         wrap.addView(nav, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(60)));
@@ -2447,8 +2460,8 @@ public class MainActivity extends Activity {
                 FrameLayout.LayoutParams pp =
                         (FrameLayout.LayoutParams) pill.getLayoutParams();
                 pp.width = pillW;
-                pp.height = dp(54);
-                pp.topMargin = nav.getTop() + dp(3);
+                pp.height = dp(48);
+                pp.topMargin = dp(12);
                 pill.setLayoutParams(pp);
                 float targetX = nav.getLeft() + activeItem.getLeft()
                         + (activeItem.getWidth() - pillW) / 2f;
