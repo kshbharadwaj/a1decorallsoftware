@@ -757,9 +757,10 @@ function renderFolders(){
     activeCategory="All";if(allProducts.length)applyFilters();
   }
   const foldersSection=$("folders");if(foldersSection)foldersSection.style.display=(activeSection==="decoration"&&!visible.length)?"none":"";
-  const folders=[{name:"All",product_count:total,image_data:(visible.find(c=>c.image_data)||{}).image_data},...visible];
+  const allCover=(visible.find(c=>c.image_data&&!/erasers/i.test(c.name))||visible.find(c=>c.image_data)||{}).image_data;
+  const folders=[{name:"All",product_count:total,image_data:allCover},...visible];
   if(!visible.length){$("folderGrid").innerHTML='<div class="section-empty"><h3>'+(activeSection==="decoration"?"Decoration collection coming soon":"No categories yet")+'</h3><p>'+(activeSection==="decoration"?"Our decoration items will appear here very soon. For balloon setups, birthday decor, wedding decoration and custom themes, message us on WhatsApp and we will help you right away.":"Please check back soon or contact the store on WhatsApp.")+'</p><button class="btn btn-wa" onclick="whatsappEnquiry(\'Hello A1 Gifts & Decor, I would like information about decoration items and setups.\')">Ask on WhatsApp</button></div>';return}
-  $("folderGrid").innerHTML=folders.map((c,i)=>'<button class="folder '+(c.name===activeCategory?"active":"")+'" aria-pressed="'+(c.name===activeCategory?"true":"false")+'" style="--delay:'+Math.min(i*45,450)+'ms" data-folder="'+esc(c.name)+'">'+(c.image_data?'<span class="folder-thumb"><img loading="lazy" decoding="async" width="260" height="172" src="'+esc(imageSrc(c))+'" alt=""></span>':'<span class="folder-icon">A1</span>')+'<b>'+esc(c.name==="All"?(activeSection==="decoration"?"All Decoration":"All Products"):c.name)+'</b><span>'+Number(c.product_count||0)+' item'+(Number(c.product_count)===1?"":"s")+'</span></button>').join("");
+  $("folderGrid").innerHTML=folders.map((c,i)=>'<button class="folder '+(c.name===activeCategory?"active":"")+'" aria-pressed="'+(c.name===activeCategory?"true":"false")+'" style="--delay:'+Math.min(i*45,450)+'ms" data-folder="'+esc(c.name)+'">'+(c.image_data?'<span class="folder-thumb"><img loading="lazy" decoding="async" width="260" height="172" src="'+esc(imageSrc(c))+'" alt="'+esc(c.name==="All"?"All products":c.name)+' category photo"></span>':'<span class="folder-icon">A1</span>')+'<b>'+esc(c.name==="All"?(activeSection==="decoration"?"All Decoration":"All Products"):c.name)+'</b><span>'+Number(c.product_count||0)+' item'+(Number(c.product_count)===1?"":"s")+'</span></button>').join("");
   document.querySelectorAll("[data-folder]").forEach(b=>b.onclick=()=>{activeCategory=b.dataset.folder;visibleCount=24;document.querySelectorAll("[data-folder]").forEach(x=>{const on=x.dataset.folder===activeCategory;x.classList.toggle("active",on);x.setAttribute("aria-pressed",on?"true":"false")});applyFilters();document.getElementById("shop").scrollIntoView({behavior:window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"})});
 }
 function buildIndex(){searchIndex=new Map(allProducts.map(p=>[p.id,((p.name||"")+" "+(p.category||"")+" "+orderId(p)+" "+(p.description||"")).toLowerCase().replace(/[^a-z0-9\u0900-\u097F]+/g," ")]))}
@@ -956,6 +957,7 @@ function applyMediaRatio(main,w,h,src){
   if(src)mediaRatioCache.set(src,ratio);
   main.style.setProperty("--media-ar",ratio+" / 1");
   main.style.setProperty("--media-ar-num",ratio);
+  const stage=main.closest(".pp-stage");if(stage){stage.style.setProperty("--media-ar",ratio+" / 1");stage.style.setProperty("--media-ar-num",ratio)}
 }
 function renderGallery(autoplay){
   const main=document.getElementById("galleryMain");if(!main||!galleryMedia.length)return;
@@ -963,7 +965,7 @@ function renderGallery(autoplay){
   main.innerHTML=m.type==="video"
     ?'<video src="'+esc(mediaSrc(m))+'"'+(posterSrc(galleryProduct)?' poster="'+esc(posterSrc(galleryProduct))+'"':"")+' controls playsinline webkit-playsinline preload="auto" style="width:100%;height:100%"></video><div class="video-loading"><div class="video-spinner" role="status" aria-label="Loading video"></div></div>'
     :'<img decoding="async" fetchpriority="high" src="'+esc(mediaSrc(m))+'" alt="'+esc(galleryProduct?galleryProduct.name:"Product photo")+'">';
-  const cached=mediaRatioCache.get(mediaSrc(m));if(cached)applyMediaRatio(main,cached,1,mediaSrc(m));else{main.style.removeProperty("--media-ar");main.style.removeProperty("--media-ar-num")}
+  const cached=mediaRatioCache.get(mediaSrc(m));if(cached)applyMediaRatio(main,cached,1,mediaSrc(m));else{main.style.removeProperty("--media-ar");main.style.removeProperty("--media-ar-num");const st=main.closest(".pp-stage");if(st){st.style.removeProperty("--media-ar");st.style.removeProperty("--media-ar-num")}}
   const vid=main.querySelector("video");
   if(vid){attachVideoLoading(vid);const fit=()=>applyMediaRatio(main,vid.videoWidth,vid.videoHeight,mediaSrc(m));if(vid.videoWidth)fit();vid.addEventListener("loadedmetadata",fit);vid.addEventListener("loadeddata",fit);
     if(autoplay){vid.muted=false;const pr=vid.play();if(pr&&pr.catch)pr.catch(()=>{vid.muted=true;vid.play().catch(()=>{})})}
@@ -983,7 +985,9 @@ let ppQty=1,ppId=null;
 function ppGallery(p){
   galleryMedia=mediaOf(p).filter(m=>m.src);galleryIndex=0;galleryProduct=p;
   if(!galleryMedia.length)return '<div class="pp-main"><div class="fallback">A1</div></div>';
-  return '<div class="pp-stage"><div class="pp-main" id="galleryMain"></div>'
+  const seedRatio=mediaRatioCache.get(mediaSrc(galleryMedia[0]));
+  const seedStyle=seedRatio?' style="--media-ar:'+seedRatio+' / 1;--media-ar-num:'+seedRatio+'"':"";
+  return '<div class="pp-stage"'+seedStyle+'><div class="pp-main" id="galleryMain"'+seedStyle+'></div>'
     +(galleryMedia.length>1?'<button type="button" class="gallery-arrow gallery-prev" onclick="galleryMove(-1)" aria-label="Previous photo">&#8249;</button><button type="button" class="gallery-arrow gallery-next" onclick="galleryMove(1)" aria-label="Next photo">&#8250;</button><span class="gallery-count" id="galleryCount"></span>':"")
     +'</div>'
     +(galleryMedia.length>1?'<div class="pp-thumbs">'+galleryMedia.map((m,i)=>'<button type="button" class="pp-thumb" data-gallery-thumb="'+i+'" onclick="galleryGo('+i+',true)" aria-label="View '+(m.type==="video"?"video":"photo")+' '+(i+1)+'">'+thumbHtml(p,m)+'</button>').join("")+'</div>':"");
@@ -1007,7 +1011,7 @@ function renderProductPage(prod){
   renderGallery();
 }
 function ppQtyChange(d){const p=findProduct(ppId);const max=p?Math.max(1,p.stock||1):99;ppQty=Math.max(1,Math.min(max,ppQty+d));const el=$("ppQtyVal");if(el)el.textContent=ppQty}
-function addToCartQty(id){const p=findProduct(id);if(!p||p.stock<=0)return;if(!user){pendingCartProductId=id;pendingCartQty=ppQty;openAuth("mobile","Please sign in to add <b>"+esc(p.name)+"</b> to your cart.");return}addToCartInternal(id,ppQty);cartToast()}
+function addToCartQty(id){const p=findProduct(id);if(!p||p.stock<=0)return;if(!user){pendingCartProductId=id;pendingCartQty=ppQty;toast("Please sign in to add this item to your cart.");openAuth("mobile","Please sign in to add <b>"+esc(p.name)+"</b> to your cart.");return}addToCartInternal(id,ppQty);cartToast()}
 function orderNowQty(id){const p=findProduct(id);if(!p||p.stock<=0)return;if(!user){requireSignInForWhatsApp({type:"product",id:id,qty:ppQty},"Please sign in to order <b>"+esc(p.name)+"</b> on WhatsApp.");return}openOrderShare([{...p,qty:ppQty}])}
 function shareProduct(){const p=findProduct(ppId);if(!ppId)return;const url=location.origin+location.pathname+"#/product/"+ppId;const text=p?(p.name+" (Order ID: "+orderId(p)+") at A1 Gifts & Decor, Khatima"):"A1 Gifts & Decor, Khatima";if(navigator.share)navigator.share({title:p?p.name:"A1 Gifts & Decor",text:text,url:url}).catch(()=>{});else if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(url).then(()=>toast("Product link copied.")).catch(()=>toast("Copy this link: "+url));else toast("Copy this link: "+url)}
 async function openProduct(id,fromHash){
@@ -1046,7 +1050,7 @@ function addToCartInternal(id,qty){
 }
 function addToCart(id){
   const p=findProduct(id);if(!p||p.stock<=0)return;
-  if(!user){pendingCartProductId=id;pendingCartQty=1;closeProduct();openAuth("mobile","Please sign in to add <b>"+esc(p.name)+"</b> to your cart.");return}
+  if(!user){pendingCartProductId=id;pendingCartQty=1;closeProduct();toast("Please sign in to add this item to your cart.");openAuth("mobile","Please sign in to add <b>"+esc(p.name)+"</b> to your cart.");return}
   if(addToCartInternal(id))cartToast();
 }
 function changeQty(id,delta){const item=cart.find(x=>x.id===id);if(!item)return;item.qty+=delta;if(item.qty<=0)cart=cart.filter(x=>x.id!==id);else if(item.stock>0&&item.qty>item.stock)item.qty=item.stock;saveCart()}
@@ -1316,7 +1320,7 @@ loadCategories();loadProducts();loadUser();renderCart();
     "Store confirms availability and pickup or delivery":"दुकान उपलब्धता और पिकअप या डिलीवरी की पुष्टि करेगी",
     "Products & Decoration":"प्रोडक्ट और डेकोरेशन","Category folders":"कैटेगरी फोल्डर","Category Folders":"कैटेगरी फोल्डर","Direct ordering":"सीधा ऑर्डर","Direct Ordering":"सीधा ऑर्डर","In Khatima":"खटीमा में","Confirmed on WhatsApp":"WhatsApp पर पुष्टि होगी",
     "Products":"प्रोडक्ट्स","Erasers & Sharpeners":"रबड़ और शार्पनर","Pencils":"पेंसिल","Pens":"पेन","Colours Markers & Colouring Books":"रंग, मार्कर और कलरिंग बुक","Journaling Kits":"जर्नलिंग किट","Diaries":"डायरी","Sticky Notes":"स्टिकी नोट्स","Staplers & Tape Cutters":"स्टेपलर और टेप कटर","Paper Cutters":"पेपर कटर","Correction Tapes":"करेक्शन टेप","Highlighters":"हाइलाइटर","Rulers":"रूलर (स्केल)","Calculators":"कैलकुलेटर","Stickers":"स्टिकर","Toothbrushes":"टूथब्रश","Bags":"बैग","Pencil Pouches":"पेंसिल पाउच","Other Items":"अन्य आइटम","Soft Toys":"सॉफ्ट टॉय","Ear Muffs":"कान के मफ","Mugs":"मग","Lunch Boxes":"लंच बॉक्स","Bottles & Sippers":"बोतल और सिपर","Bags, stationery & more":"बैग, स्टेशनरी और बहुत कुछ","Decoration":"डेकोरेशन",
-    "Decor items & setups":"डेकोर आइटम और सेटअप","Tap a category to see its products.":"प्रोडक्ट देखने के लिए कैटेगरी पर टैप करें।",
+    "Decor items & setups":"डेकोर आइटम और सेटअप","Coming soon":"जल्द आ रहा है","Please sign in to add this item to your cart.":"कार्ट में डालने के लिए कृपया साइन इन करें।","Tap a category to see its products.":"प्रोडक्ट देखने के लिए कैटेगरी पर टैप करें।",
     "All Products":"सभी प्रोडक्ट्स","All Decoration":"सभी डेकोरेशन","All Decoration Items":"सभी डेकोरेशन आइटम",
     "Loading products...":"प्रोडक्ट लोड हो रहे हैं...","Loading live products...":"लाइव प्रोडक्ट लोड हो रहे हैं...",
     "Loading category folders...":"कैटेगरी फोल्डर लोड हो रहे हैं...","Loading...":"लोड हो रहा है...",
@@ -2502,6 +2506,103 @@ body:has(.modal.open) .mobilebar,body:has(.drawer.open) .mobilebar,body.auth-ope
     if(d&&d.categories&&d.categories.length===0){var b=document.getElementById("sectionDecorationBtn");
       if(b){var sm=b.querySelector("small");if(sm)sm.textContent="Coming soon";}}
   }).catch(function(){})}catch(e){}
+})();
+</script>
+<style id="cycle2-product-media">
+/* Cycle 2 (Rudra screenshot): portrait video/photo must not become a huge
+   tall block covering category/name/price/quantity, and thumbnails must
+   sit cleanly below it without overlapping Product Details.
+   Root cause: safari-compat made .pp-gallery sticky on mobile too, so the
+   gallery+thumbs stuck over the info text while scrolling; the media box
+   was also capped only at 72vh tall. Now: mobile gallery is static, the
+   stage width is capped so media height <=50dvh (mobile) / 66dvh
+   (desktop) while keeping the original aspect ratio (object-fit:contain),
+   and arrows/counter stay inside the actual media box. */
+.pp-stage{--pp-media-maxh:min(66dvh,640px);position:relative;width:min(100%,calc(var(--pp-media-maxh) * var(--media-ar-num,1)));margin:0 auto}
+.pp-stage .pp-main{width:100%;max-height:var(--pp-media-maxh)}
+.pp-stage .gallery-arrow{top:50%}
+.pp-stage .gallery-count{right:10px;bottom:10px}
+.pp-thumbs{position:static;clear:both;margin-top:2px}
+@media(max-width:820px){
+  .pp-gallery{position:static!important;top:auto!important}
+  .pp-stage{--pp-media-maxh:min(50dvh,480px)}
+  .pp-thumbs{padding:10px 2px 4px}
+  .pp-thumb{flex-basis:64px;width:64px;height:64px}
+}
+</style>
+<style id="cycle2-home">
+/* Cycle 2 home hunt (Rudra + BMW list): no blur lag, no 100vw clip,
+   shorter pink footer band, reserved loading space, calmer aurora
+   sparks over hero text, tighter card name reserve. */
+header,nav,.mobilebar{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+header{background:#fff8fb!important}
+.mobilebar{background:#fff5fa!important}
+.modal-card{width:calc(100% - 16px)}
+.panel{width:min(440px,100%)}
+.hero .aurora .spark{opacity:.55;transform:scale(.72)}
+#folderGrid{min-height:196px}
+#grid{min-height:320px}
+.pname{min-height:72px}
+@media(max-width:700px){
+  .pname{min-height:68px}
+  .footer-inner{gap:16px;padding:24px 18px 14px}
+  footer a.footer-btn{min-height:48px}
+  .footer-bottom{padding:12px 18px calc(14px + env(safe-area-inset-bottom))}
+  footer{padding-bottom:0}
+}
+</style>
+<script>
+/* Cycle 2 home: cached trust stats (no dash flash on repeat visits),
+   bottom-nav highlight follows real section (not stuck on Categories
+   at footer/shop), sort + rails hidden on 0-result/decoration-empty. */
+(function(){
+  try{
+    var cached=JSON.parse(localStorage.getItem("a1_stats_cache")||"null");
+    if(cached){
+      var tp=document.getElementById("trustProducts"),tc=document.getElementById("trustCats");
+      if(tp&&cached.p)tp.textContent=cached.p;
+      if(tc&&cached.c)tc.textContent=cached.c;
+    }
+  }catch(e){}
+  function saveStats(){
+    var tp=document.getElementById("trustProducts"),tc=document.getElementById("trustCats");
+    if(tp&&tc&&/^\d+$/.test(tp.textContent.trim())&&/^\d+$/.test(tc.textContent.trim())){
+      try{localStorage.setItem("a1_stats_cache",JSON.stringify({p:tp.textContent.trim(),c:tc.textContent.trim()}))}catch(e){}
+    }
+  }
+  var bar=document.querySelector(".mobilebar");
+  var items=bar?Array.prototype.slice.call(bar.querySelectorAll("a,button")):[];
+  var navLockUntil=0;
+  items.forEach(function(el){el.addEventListener("click",function(){navLockUntil=Date.now()+900})});
+  function syncNav(){
+    if(!items.length||Date.now()<navLockUntil)return;
+    var folders=document.getElementById("folders"),shop=document.getElementById("shop");
+    if(!folders||!shop)return;
+    var y=scrollY+innerHeight*0.4;
+    var inFolders=y>=folders.offsetTop&&y<shop.offsetTop;
+    var active=inFolders?items[1]:items[0];
+    items.forEach(function(x){x.classList.toggle("active",x===active)});
+  }
+  function syncEmpty(){
+    var grid=document.getElementById("grid");
+    var empty=!!(grid&&grid.querySelector(".empty,.section-empty"));
+    var deco=(typeof activeSection!=="undefined"&&activeSection==="decoration"&&typeof products!=="undefined"&&products.length===0);
+    var sw=document.querySelector(".sort-wrap");
+    if(sw)sw.hidden=!!(empty||deco);
+    ["wishlistSection","recentSection"].forEach(function(id){
+      var el=document.getElementById(id);
+      if(el&&(empty||deco))el.style.display="none";
+      else if(el&&el.dataset.c2hidden){el.style.display="";delete el.dataset.c2hidden}
+      if(el&&(empty||deco))el.dataset.c2hidden="1";
+    });
+  }
+  var ticking=false;
+  addEventListener("scroll",function(){
+    if(ticking)return;ticking=true;
+    requestAnimationFrame(function(){ticking=false;syncNav()});
+  },{passive:true});
+  setInterval(function(){saveStats();syncEmpty();syncNav()},700);
+  syncNav();syncEmpty();
 })();
 </script>
 </body>
