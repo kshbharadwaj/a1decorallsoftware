@@ -3664,5 +3664,32 @@ footer{padding-bottom:28px}
 .a1auth-brand{white-space:nowrap}.a1auth-steplabel{white-space:nowrap}
 @media(max-width:760px){#authModal .modal-card:has(.a1auth){width:min(460px,96vw)!important}.a1stage{min-height:252px}.a1card{top:52px}}
 </style>
+<style id="a1-account-glitch-fix">
+/* My Account / delete-account (non-a1auth) modal: restore padding + safe width.
+   Signup card keeps padding:0 via :has(.a1auth) rules. */
+#authModal .modal-card:not(:has(.a1auth)){width:min(460px,calc(100vw - 24px))!important;max-width:calc(100vw - 24px);box-sizing:border-box;padding:20px!important;margin:max(12px,env(safe-area-inset-top)) auto calc(12px + env(safe-area-inset-bottom));max-height:calc(100dvh - 24px);overflow:auto;overscroll-behavior:contain;border-radius:28px}
+#authModal .modal-card:not(:has(.a1auth)) .auth-head{display:flex;align-items:center;gap:12px}
+#authModal .modal-card:not(:has(.a1auth)) .auth-head h2{flex:1;min-width:0}
+#authModal .modal-card:not(:has(.a1auth)) #authBody{margin-top:14px!important}
+#authModal .modal-card:not(:has(.a1auth)) .form{margin-top:0;min-width:0}
+#authModal .modal-card:not(:has(.a1auth)) .field,#authModal .modal-card:not(:has(.a1auth)) .note{min-width:0;overflow-wrap:anywhere}
+#authModal .modal-card:not(:has(.a1auth)) .field label{white-space:normal;overflow:visible;text-overflow:clip}
+#authModal .modal-card:not(:has(.a1auth)) .btn{width:100%;box-sizing:border-box;white-space:normal}
+/* +91 prefix: align centre with the number text (input text sits below floating label) */
+.a1field.has-prefix input{line-height:20px}
+.a1field-prefix{top:34px;transform:translateY(-50%);line-height:20px;display:flex;align-items:center;height:20px}
+/* Checkout order modal: same safe width/padding on small phones */
+#orderShareModal .modal-card{width:min(560px,calc(100vw - 24px))!important;max-width:calc(100vw - 24px);box-sizing:border-box;margin:max(12px,env(safe-area-inset-top)) auto calc(12px + env(safe-area-inset-bottom));max-height:calc(100dvh - 24px);overflow:auto;overscroll-behavior:contain}
+@media(max-width:420px){
+  #authModal .modal-card:not(:has(.a1auth)){padding:18px 16px!important;border-radius:24px}
+  #orderShareModal .modal-card{padding:18px 16px}
+}
+/* BMW hunt safeguards: drawer/panel/toast/sticky safe padding */
+.panel{width:min(440px,calc(100vw - 12px));max-width:calc(100vw - 12px);box-sizing:border-box}
+.drawer .panel{padding-right:max(16px,env(safe-area-inset-right))}
+.toast{max-width:calc(100vw - 24px);box-sizing:border-box;text-align:center}
+.modal-card .field label,.modal-card h2{overflow-wrap:anywhere}
+@media(max-width:420px){.panel{width:calc(100vw - 12px)}}
+</style>
 </body>
 </html>
