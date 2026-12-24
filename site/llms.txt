@@ -19,6 +19,32 @@
 - Sign-in is email OTP only: enter Gmail or Continue with Google, then enter the OTP emailed to that Gmail. New accounts add name and WhatsApp mobile number.
 - The store confirms availability, price, pickup or delivery on WhatsApp.
 
+## Categories
+
+- Bags
+- Bottles & Sippers
+- Calculators
+- Colours Markers & Colouring Books
+- Correction Tapes
+- Diaries
+- Ear Muffs
+- Erasers & Sharpeners
+- Highlighters
+- Journaling Kits
+- Lunch Boxes
+- Mugs
+- Other Items
+- Paper Cutters
+- Pencil Pouches
+- Pencils
+- Pens
+- Rulers
+- Soft Toys
+- Staplers & Tape Cutters
+- Stickers
+- Sticky Notes
+- Toothbrushes
+
 ## Links
 
 - [Online store](https://aonegiftsanddecor.pages.dev/): A1 Gifts & Decor Khatima product catalogue and WhatsApp ordering
