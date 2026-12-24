@@ -3743,5 +3743,24 @@ footer{padding-bottom:28px}
 .modal-card .field label,.modal-card h2{overflow-wrap:anywhere}
 @media(max-width:420px){.panel{width:calc(100vw - 12px)}}
 </style>
+<style id="a1-signin-button-fix">
+/* Sign-in: Send OTP fully visible at 375/390, safe bottom padding, scroll if needed */
+#authModal .modal-card:has(.a1auth){max-height:calc(100dvh - 24px);margin:max(12px,env(safe-area-inset-top)) auto calc(12px + env(safe-area-inset-bottom));overflow-y:auto;overscroll-behavior:contain;scroll-padding-bottom:calc(24px + env(safe-area-inset-bottom))}
+.a1auth-form{padding-bottom:calc(30px + env(safe-area-inset-bottom))}
+@media(max-width:760px){
+  .a1stage{min-height:176px;margin:8px 8px 0}
+  .a1card{top:38px}.a1card-cover{height:46px}.a1card-body{padding:34px 16px 10px}
+  .a1avatar{width:54px;height:54px;top:-27px}.a1verified{left:60px}
+  .a1card-name{font-size:16px;min-height:20px}
+  .a1auth-form{padding:16px 20px calc(20px + env(safe-area-inset-bottom))}
+  .a1auth h3{margin-top:12px;font-size:26px;line-height:32px}
+  .a1auth-sub{margin-bottom:12px}
+  .a1auth-stepper{margin:4px 0 14px}
+  .a1auth .auth-divider{margin:10px 0}
+  .a1auth .google-privacy{margin-top:6px}
+  .a1auth-note{margin-top:10px;padding:10px 12px}
+  .a1auth-foot{padding-top:14px}
+}
+</style>
 </body>
 </html>
