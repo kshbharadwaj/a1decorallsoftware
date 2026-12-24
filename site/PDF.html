@@ -650,14 +650,17 @@ $("photoInput").addEventListener("change", async function(e){
   const f=e.target.files[0]; e.target.value=""; if(!f) return;
   const seq=++photoPickSeq, prevLabel=$("photoLabel").textContent;
   $("photoLabel").textContent="Preparing photo…";
+  const photoAnim=window.A1UploadAnimation;
+  if(photoAnim){photoAnim.start([f],{title:"Uploading photo",subtitle:"Your catalogue photo is being prepared. Please keep this page open.",pill:"Preparing photo…"});photoAnim.fileStart(0,"Preparing photo…")}
   try{
     const img=await compressImage(f);
     if(seq!==photoPickSeq) return;
+    if(photoAnim){photoAnim.fileDone(0,true,"Photo ready.");photoAnim.finish("Photo is ready.")}
     pendingPhoto=img;
     $("photoPreview").innerHTML='<img src="'+pendingPhoto+'" alt="Chosen photo">';
     $("photoPreview").style.display="block";
     $("photoLabel").textContent="Photo chosen — tap to change";
-  }catch(err){ if(seq===photoPickSeq) $("photoLabel").textContent=prevLabel;
+  }catch(err){ if(seq===photoPickSeq){$("photoLabel").textContent=prevLabel;if(photoAnim){photoAnim.fileDone(0,false,"That photo could not be read.");photoAnim.finish("That photo could not be read. Try another one.")}}
     toast("That photo could not be read. Try another one."); }
 });
 function cleanPhotoName(filename,index,total){
@@ -679,24 +682,30 @@ async function importManyPhotos(files){
   const btn=$("bulkBtn"), label=$("bulkLabel"), prog=$("importProgress");
   btn.classList.add("busy"); label.textContent="Importing photos…";
   prog.style.display="block";
+  const bulkAnim=window.A1UploadAnimation;
+  if(bulkAnim)bulkAnim.start(files,{title:"Uploading catalogue photos",subtitle:files.length+(files.length===1?" photo":" photos")+" selected"+(skippedExtra?". Only the first 40 will be imported now.":".")+" Please keep this page open.",pill:"Importing photos…"});
   const typeAtStart=activeType, list=catalogue[typeAtStart];
-  const added=[]; let failed=0;
+  const added=[]; const addedIndexes=[]; let failed=0;
   const bulkMax=files.length>10?900:1000, bulkQuality=files.length>10?0.78:0.82;
   for(let i=0;i<files.length;i++){
     prog.textContent="Importing "+(i+1)+" of "+files.length+"…";
+    if(bulkAnim)bulkAnim.fileStart(i,"Importing photo "+(i+1)+" of "+files.length+"…");
     await new Promise(function(r){ setTimeout(r,0); });
     const f=files[i];
-    if(f.type && f.type.indexOf("image/")!==0 && !/\.(heic|heif)$/i.test(f.name||"")){ failed++; continue; }
+    if(f.type && f.type.indexOf("image/")!==0 && !/\.(heic|heif)$/i.test(f.name||"")){ failed++; if(bulkAnim)bulkAnim.fileDone(i,false,"Only photos are allowed here."); continue; }
     try{
       const img=await compressImage(f,bulkMax,bulkQuality);
       const it={ id:"i"+Date.now().toString(36)+Math.random().toString(36).slice(2,7)+i,
         name:cleanPhotoName(f.name,i,files.length), price:"", orderId:"", details:"", img:img };
-      list.push(it); added.push(it);
-    }catch(err){ failed++; }
+      list.push(it); added.push(it); addedIndexes.push(i);
+      if(bulkAnim)bulkAnim.fileDone(i,true,"Photo imported.");
+    }catch(err){ failed++; if(bulkAnim)bulkAnim.fileDone(i,false,"Photo could not be read."); }
   }
   let unsaved=0;
   while(added.length && !trySave()){
-    list.splice(list.indexOf(added.pop()),1); unsaved++;
+    const removed=added.pop(); const removedIndex=addedIndexes.pop();
+    list.splice(list.indexOf(removed),1); unsaved++;
+    if(bulkAnim)bulkAnim.fileDone(removedIndex,false,"Phone storage is full. This photo was not saved.");
   }
   const saved=added.length;
   importing=false;
@@ -708,6 +717,7 @@ async function importManyPhotos(files){
   if(skippedExtra) msg+=(msg?" ":"")+"Only the first 40 photos were imported — import the rest next.";
   if(!msg) msg="No photos were imported. Try again.";
   prog.textContent=msg;
+  if(bulkAnim)bulkAnim.finish(msg);
   searchQuery=""; const si=$("searchInput"); if(si) si.value=""; syncSearchClear();
   renderLimit=100000;
   toast(saved ? saved+" photos imported." : "Import finished — see the message above.");
@@ -2535,6 +2545,330 @@ main{padding-bottom:110px}
     }
   }
   setInterval(sync,800);sync();
+})();
+</script>
+<!-- A1 upload animation: adapted from the supplied file-upload-web component.
+     Vanilla CSS/JS version for the existing admin pages: glossy cloud, liquid
+     progress, file tiles feeding into the cloud, queue rows and a success check.
+     Progress values are supplied by the real preparation/upload code. -->
+<style id="a1-upload-animation-style">
+.a1up{--a1up-accent:#e0218a;--a1up-accent2:#ff7ab8;--a1up-gold:#f3c969;--a1up-ok:#22c55e;--a1up-danger:#ef4444;--a1up-ink:#2b1020;--a1up-muted:#7a5a6b;--a1up-card:#fffafc;--a1up-row:#fff1f7;--a1up-line:rgba(224,33,138,.16);position:fixed;inset:0;z-index:9999;display:grid;place-items:center;padding:12px;background:rgba(43,8,28,.58);opacity:0;pointer-events:none;transition:opacity .24s ease;font-family:inherit}
+.a1up.open{opacity:1;pointer-events:auto}
+.a1up-card{width:min(430px,100%);max-height:calc(100dvh - 24px);overflow:auto;border-radius:30px;background:linear-gradient(180deg,#fff 0%,var(--a1up-card) 58%,#fff1f7 100%);color:var(--a1up-ink);box-shadow:0 30px 80px -24px rgba(43,8,28,.65),0 0 0 1px rgba(255,255,255,.75) inset;transform:translateY(14px) scale(.98);transition:transform .34s cubic-bezier(.22,1,.36,1);scrollbar-width:none}
+.a1up-card::-webkit-scrollbar{display:none}
+.a1up-card:focus{outline:none}
+.a1up.open .a1up-card{transform:none}
+.a1up-head{display:flex;align-items:flex-start;gap:12px;padding:20px 20px 12px}
+.a1up-head-main{min-width:0;flex:1}
+.a1up-title{font-size:21px;line-height:1.15;font-weight:850;letter-spacing:-.02em}
+.a1up-sub{margin-top:4px;font-size:13px;line-height:1.4;color:var(--a1up-muted);overflow-wrap:anywhere}
+.a1up-hide{flex:0 0 auto;border:1px solid var(--a1up-line);background:#fff;color:var(--a1up-accent);border-radius:999px;padding:8px 13px;font:inherit;font-size:13px;font-weight:800;cursor:pointer}
+.a1up-hide:active{transform:scale(.97)}
+.a1up-hide:focus-visible{outline:3px solid rgba(224,33,138,.35);outline-offset:2px}
+.a1up.success #a1upLiquidGrad stop:nth-child(1){stop-color:#86efac}
+.a1up.success #a1upLiquidGrad stop:nth-child(2){stop-color:#22c55e}
+.a1up.success #a1upLiquidGrad stop:nth-child(3){stop-color:#15803d}
+.a1up-well{position:relative;height:252px;margin:2px 18px 0;border-radius:26px;overflow:hidden;isolation:isolate;background:radial-gradient(75% 58% at 50% 28%,rgba(255,255,255,.98),rgba(255,255,255,0) 72%),radial-gradient(90% 62% at 50% 108%,rgba(224,33,138,.20),transparent 70%),linear-gradient(170deg,#fff7fb,#ffe7f2);box-shadow:inset 0 2px 6px rgba(120,20,75,.08),inset 0 -1px 0 #fff}
+.a1up-ring{position:absolute;inset:1px;border:1.8px dashed rgba(224,33,138,.38);border-radius:25px;pointer-events:none;transition:border-color .25s ease,box-shadow .25s ease}
+.a1up.busy .a1up-ring{border-color:rgba(224,33,138,.72);box-shadow:inset 0 0 0 4px rgba(224,33,138,.05)}
+.a1up.success .a1up-ring{border-color:rgba(34,197,94,.65)}
+.a1up-cloud-shadow{position:absolute;left:50%;top:128px;width:132px;height:18px;border-radius:50%;background:radial-gradient(closest-side,rgba(190,24,110,.30),transparent);filter:blur(5px);transform:translateX(-50%);z-index:1}
+.a1up-cloud-wrap{position:absolute;left:50%;top:16px;width:178px;height:118px;margin-left:-89px;z-index:4;transform-origin:50% 100%;filter:drop-shadow(0 14px 18px rgba(190,24,110,.20))}
+.a1up-cloud-wrap svg{display:block;width:100%;height:100%;overflow:visible}
+.a1up-liquid{transition:transform .45s cubic-bezier(.22,1,.36,1)}
+.a1up-arrow,.a1up-check{transition:stroke-dashoffset .45s ease}
+.a1up-check{stroke-dasharray:1;stroke-dashoffset:1}
+.a1up.success .a1up-arrow{stroke-dashoffset:-1}
+.a1up.success .a1up-check{stroke-dashoffset:0}
+.a1up-cloud-wrap.gulp{animation:a1up-gulp .52s ease}
+.a1up-cloud-wrap.pop{animation:a1up-pop .68s ease}
+@keyframes a1up-gulp{0%{transform:scale(1)}35%{transform:scale(1.06,.91)}62%{transform:scale(.975,1.04)}82%{transform:scale(1.01,.99)}100%{transform:scale(1)}}
+@keyframes a1up-pop{0%{transform:scale(1)}35%{transform:scale(1.09,.87)}62%{transform:scale(.95,1.07)}82%{transform:scale(1.02,.985)}100%{transform:scale(1)}}
+.a1up-sweep{opacity:0}
+.a1up.processing .a1up-sweep{opacity:1;animation:a1up-sweep 1.05s ease-in-out infinite}
+@keyframes a1up-sweep{from{transform:translateX(-120px) skewX(-18deg)}to{transform:translateX(250px) skewX(-18deg)}}
+.a1up-stack,.a1up-active{position:absolute;left:50%;top:128px;width:64px;height:82px;margin-left:-32px;z-index:3}
+.a1up-stack{z-index:2}
+.a1up-tile{position:relative;width:64px;height:82px;border-radius:13px;overflow:hidden;background:linear-gradient(180deg,#fff,#fff1f7);box-shadow:0 0 0 1px rgba(90,20,60,.10),0 14px 24px -12px rgba(90,20,60,.45)}
+.a1up-tile img{width:100%;height:100%;display:block;object-fit:cover}
+.a1up-tile::after{content:"";position:absolute;inset:0;background:linear-gradient(155deg,rgba(255,255,255,.52),rgba(255,255,255,.06) 38%,transparent 58%);pointer-events:none}
+.a1up-tile-doc{padding:13px 9px;background:linear-gradient(180deg,#fff,#fff7fb)}
+.a1up-tile-doc i{display:block;height:4px;border-radius:99px;background:#d9b8ca;margin-bottom:6px}
+.a1up-tile-doc i:first-child{width:30px;background:#5b2942}.a1up-tile-doc i:nth-child(2){width:40px}.a1up-tile-doc i:nth-child(3){width:34px}
+.a1up-video-tile{background:linear-gradient(160deg,#4a102e,#e0218a 62%,#ff9ac4)}
+.a1up-play{position:absolute;left:50%;top:42%;width:28px;height:28px;margin:-14px 0 0 -14px;border-radius:50%;background:rgba(255,255,255,.30);box-shadow:inset 0 0 0 1px rgba(255,255,255,.65)}
+.a1up-play::after{content:"";position:absolute;left:11px;top:8px;border-left:9px solid #fff;border-top:6px solid transparent;border-bottom:6px solid transparent}
+.a1up-ext{position:absolute;left:6px;bottom:6px;z-index:2;padding:2px 6px;border-radius:6px;background:rgba(43,8,28,.55);color:#fff;font-size:8.5px;font-weight:850;letter-spacing:.05em}
+.a1up-waiting{position:absolute;left:0;top:0;transition:transform .4s ease,opacity .3s ease}
+.a1up-active{transition:transform .38s cubic-bezier(.22,1,.36,1),opacity .25s ease}
+.a1up-hint{position:absolute;left:16px;right:16px;bottom:9px;z-index:5;text-align:center;font-size:13px;font-weight:750;color:#8a3b63;overflow-wrap:anywhere}
+.a1up-sparks{position:absolute;left:50%;top:76px;width:0;height:0;z-index:6;pointer-events:none}
+.a1up-spark{position:absolute;left:-3px;top:-3px;width:6px;height:6px;border-radius:50%;background:var(--a1up-ok);box-shadow:0 0 8px rgba(34,197,94,.65);animation:a1up-spark .78s ease-out forwards}
+.a1up-spark:nth-child(even){background:radial-gradient(circle at 35% 30%,#fff,var(--a1up-accent))}
+@keyframes a1up-spark{0%{transform:translate(0,0) scale(.2);opacity:1}70%{opacity:1}100%{transform:translate(var(--x),var(--y)) scale(.25);opacity:0}}
+.a1up-queue{max-height:206px;overflow:auto;padding:14px 18px 4px;scrollbar-width:none}
+.a1up-queue::-webkit-scrollbar{display:none}
+.a1up-row{position:relative;display:flex;align-items:center;gap:11px;min-height:56px;margin-bottom:8px;padding:8px 11px;border-radius:18px;background:var(--a1up-row);box-shadow:inset 0 0 0 1px var(--a1up-line);overflow:hidden;animation:a1up-row-in .38s cubic-bezier(.22,1,.36,1) both}
+@keyframes a1up-row-in{from{opacity:0;transform:translateY(12px) scale(.98)}to{opacity:1;transform:none}}
+.a1up-row::before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(224,33,138,.06),rgba(224,33,138,.15));transform:scaleX(var(--p,0));transform-origin:0 50%;transition:transform .35s ease}
+.a1up-row.done::before{transform:scaleX(0)}
+.a1up-row.failed{background:#fff1f2;box-shadow:inset 0 0 0 1px rgba(239,68,68,.28)}
+.a1up-mini{position:relative;flex:0 0 32px;width:32px;height:41px;border-radius:8px;overflow:hidden;background:#fff;box-shadow:0 0 0 1px rgba(90,20,60,.10);display:grid;place-items:center;font-size:8px;font-weight:900;color:var(--a1up-accent)}
+.a1up-mini img{width:100%;height:100%;object-fit:cover;display:block}
+.a1up-row-main{position:relative;min-width:0;flex:1}
+.a1up-name{font-size:13.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.a1up-meta{margin-top:2px;font-size:11.5px;color:var(--a1up-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.a1up-row.failed .a1up-meta{color:#b91c1c}
+.a1up-state{position:relative;flex:0 0 auto;min-width:42px;text-align:right;font-size:14px;font-weight:850;color:var(--a1up-accent);font-variant-numeric:tabular-nums}
+.a1up-state.done,.a1up-state.failed{display:grid;place-items:center;min-width:28px;width:28px;height:28px;border-radius:50%;color:#fff;background:radial-gradient(circle at 35% 30%,#6ee7a0,var(--a1up-ok) 62%,#15a34a);box-shadow:0 5px 12px -5px rgba(34,197,94,.75)}
+.a1up-state.failed{background:radial-gradient(circle at 35% 30%,#fca5a5,var(--a1up-danger) 62%,#b91c1c)}
+.a1up-foot{padding:8px 18px 20px}
+.a1up-pill{position:relative;height:52px;border-radius:999px;overflow:hidden;background:#ffe0ef;box-shadow:inset 0 0 0 1px var(--a1up-line)}
+.a1up-pill-fill{position:absolute;inset:0;background:linear-gradient(90deg,#c91872,var(--a1up-accent),#ff7ab8);transform:scaleX(0);transform-origin:0 50%;transition:transform .42s cubic-bezier(.22,1,.36,1)}
+.a1up.processing .a1up-pill-fill{transform:scaleX(1);background:linear-gradient(110deg,#c91872 0%,#ff7ab8 45%,#c91872 90%);background-size:220% 100%;animation:a1up-processing 1.15s linear infinite}
+@keyframes a1up-processing{to{background-position:-220% 0}}
+.a1up-pill-label{position:relative;z-index:1;height:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 18px;font-size:14px;font-weight:850;color:#7c174f}
+.a1up-pill-label b{font-variant-numeric:tabular-nums}
+.a1up.success .a1up-pill-fill{background:linear-gradient(90deg,#16a34a,var(--a1up-ok))}
+.a1up.success .a1up-pill-label{color:#fff}
+body.dark .a1up{--a1up-ink:#fff5fa;--a1up-muted:#d8a9c2;--a1up-card:#2a1220;--a1up-row:#35172a;--a1up-line:rgba(255,122,184,.22)}
+body.dark .a1up-card{background:linear-gradient(180deg,#33182a,#24101e 62%,#2d1324)}
+body.dark .a1up-hide{background:#35172a}
+body.dark .a1up-well{background:radial-gradient(75% 58% at 50% 28%,rgba(255,255,255,.12),transparent 72%),radial-gradient(90% 62% at 50% 108%,rgba(224,33,138,.28),transparent 70%),linear-gradient(170deg,#35172a,#24101e)}
+body.dark .a1up-hint{color:#ffb9d8}
+@media(max-width:420px){.a1up{padding:8px}.a1up-card{border-radius:26px;max-height:calc(100dvh - 16px)}.a1up-head{padding:17px 16px 10px}.a1up-well{height:238px;margin-inline:14px}.a1up-queue{padding-inline:14px}.a1up-foot{padding-inline:14px}.a1up-title{font-size:19px}}
+@media(prefers-reduced-motion:reduce){.a1up,.a1up-card,.a1up-liquid,.a1up-active,.a1up-waiting,.a1up-pill-fill{transition:none!important}.a1up-cloud-wrap.gulp,.a1up-cloud-wrap.pop,.a1up-spark,.a1up-row{animation:none!important}}
+</style>
+<div class="a1up" id="a1UploadAnimation" aria-hidden="true">
+  <div class="a1up-card" id="a1upCard" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="a1upTitle">
+    <div class="a1up-head">
+      <div class="a1up-head-main">
+        <div class="a1up-title" id="a1upTitle">Uploading files</div>
+        <div class="a1up-sub" id="a1upSub">Preparing your files…</div>
+      </div>
+      <button class="a1up-hide" id="a1upHide" type="button">Hide</button>
+    </div>
+    <div class="a1up-well">
+      <div class="a1up-ring"></div>
+      <div class="a1up-cloud-shadow"></div>
+      <div class="a1up-stack" id="a1upStack" aria-hidden="true"></div>
+      <div class="a1up-active" id="a1upActive" aria-hidden="true"></div>
+      <div class="a1up-cloud-wrap" id="a1upCloud" aria-hidden="true">
+        <svg viewBox="0 0 170 112" role="img" aria-label="Upload cloud">
+          <defs>
+            <clipPath id="a1upCloudClip"><path d="M42 110 A30 30 0 1 1 42.05 50.00 A42 42 0 0 1 124.79 42.01 A34 34 0 0 1 124.00 110.00 Z"/></clipPath>
+            <clipPath id="a1upGlyphAbove"><rect id="a1upGlyphAboveRect" x="-10" y="-10" width="190" height="124"/></clipPath>
+            <linearGradient id="a1upCloudBody" x1="0" y1="0" x2=".25" y2="1">
+              <stop offset="0" stop-color="#ffffff"/><stop offset=".55" stop-color="#ffe3f0"/><stop offset="1" stop-color="#f7a8ca"/>
+            </linearGradient>
+            <linearGradient id="a1upLiquidGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#ff9ac4"/><stop offset=".52" stop-color="#e0218a"/><stop offset="1" stop-color="#a41363"/>
+            </linearGradient>
+            <linearGradient id="a1upSweepGrad" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".62"/><stop offset="1" stop-color="#fff" stop-opacity="0"/>
+            </linearGradient>
+          </defs>
+          <g clip-path="url(#a1upCloudClip)">
+            <rect x="-6" y="-6" width="182" height="124" fill="url(#a1upCloudBody)"/>
+            <g class="a1up-liquid" id="a1upLiquid" transform="translate(0 114)">
+              <rect x="-6" y="0" width="182" height="124" fill="url(#a1upLiquidGrad)"/>
+              <ellipse cx="85" cy="1" rx="92" ry="5" fill="#ffffff" opacity=".42"/>
+            </g>
+            <ellipse cx="82" cy="25" rx="60" ry="22" fill="#ffffff" opacity=".55"/>
+            <ellipse cx="58" cy="31" rx="27" ry="10" fill="#ffffff" opacity=".88" transform="rotate(-16 58 31)"/>
+            <ellipse cx="50" cy="30" rx="10" ry="4.4" fill="#ffffff" opacity=".96" transform="rotate(-26 50 30)"/>
+            <g class="a1up-sweep"><rect x="-70" y="-20" width="68" height="160" fill="url(#a1upSweepGrad)"/></g>
+          </g>
+          <path d="M42 110 A30 30 0 1 1 42.05 50.00 A42 42 0 0 1 124.79 42.01 A34 34 0 0 1 124.00 110.00 Z" fill="none" stroke="#7c174f" stroke-opacity=".13"/>
+          <path d="M12 80 A30 30 0 0 1 42.05 50.00 A42 42 0 0 1 124.79 42.01 A34 34 0 0 1 158.00 76.00" fill="none" stroke="#ffffff" stroke-opacity=".9" stroke-width="2.2" stroke-linecap="round"/>
+          <g fill="none" stroke="#ffffff" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round" style="filter:drop-shadow(0 1px 1.5px rgba(90,10,55,.28))">
+            <path class="a1up-arrow" d="M85 85 L85 50" pathLength="1" stroke-dasharray="1 1"/>
+            <path class="a1up-arrow" d="M71.5 63 L85 49.5 L98.5 63" pathLength="1" stroke-dasharray="1 1"/>
+            <path class="a1up-check" d="M68.5 68 L80 79.5 L102 56.5" pathLength="1"/>
+          </g>
+          <g clip-path="url(#a1upGlyphAbove)" fill="none" stroke="#e0218a" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round">
+            <path class="a1up-arrow" d="M85 85 L85 50" pathLength="1" stroke-dasharray="1 1"/>
+            <path class="a1up-arrow" d="M71.5 63 L85 49.5 L98.5 63" pathLength="1" stroke-dasharray="1 1"/>
+          </g>
+        </svg>
+      </div>
+      <div class="a1up-sparks" id="a1upSparks" aria-hidden="true"></div>
+      <div class="a1up-hint" id="a1upHint">Files will rise into the cloud one by one.</div>
+    </div>
+    <div class="a1up-queue" id="a1upQueue" aria-live="polite"></div>
+    <div class="a1up-foot">
+      <div class="a1up-pill" role="progressbar" aria-label="Upload progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="a1upProgress">
+        <div class="a1up-pill-fill" id="a1upPillFill"></div>
+        <div class="a1up-pill-label"><span id="a1upPillText">Preparing…</span><b id="a1upPillPct">0%</b></div>
+      </div>
+    </div>
+  </div>
+</div>
+<script id="a1-upload-animation-script">
+(function(){
+  if(window.A1UploadAnimation)return;
+  var root=document.getElementById('a1UploadAnimation');
+  if(!root)return;
+  var titleEl=document.getElementById('a1upTitle'),subEl=document.getElementById('a1upSub'),hintEl=document.getElementById('a1upHint');
+  var queueEl=document.getElementById('a1upQueue'),stackEl=document.getElementById('a1upStack'),activeEl=document.getElementById('a1upActive');
+  var cloudEl=document.getElementById('a1upCloud'),liquidEl=document.getElementById('a1upLiquid'),sparksEl=document.getElementById('a1upSparks');
+  var hideBtn=document.getElementById('a1upHide'),progressEl=document.getElementById('a1upProgress'),cardEl=document.getElementById('a1upCard'),glyphAboveEl=document.getElementById('a1upGlyphAboveRect');
+  var pillFill=document.getElementById('a1upPillFill'),pillText=document.getElementById('a1upPillText'),pillPct=document.getElementById('a1upPillPct');
+  var items=[],activeIndex=-1,mode='prepare',finished=false,hidden=false,closeTimer=0,lastFocus=null;
+  function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+  function fmtSize(n){n=Number(n)||0;if(n>=1048576)return (n/1048576).toFixed(1)+' MB';if(n>=1024)return Math.max(1,Math.round(n/1024))+' KB';return n+' B'}
+  function extOf(name){var p=String(name||'').split('.');return p.length>1?p.pop().toUpperCase().slice(0,4):'FILE'}
+  function kindOf(file){var t=(file&&file.type)||'',e=extOf(file&&file.name).toLowerCase();if(t.indexOf('image/')===0||['jpg','jpeg','png','webp','gif','heic','heif'].indexOf(e)>=0)return'image';if(t.indexOf('video/')===0||['mp4','mov','m4v','webm','mkv','3gp'].indexOf(e)>=0)return'video';return'file'}
+  function tileHTML(item){
+    if(item.kind==='image'&&item.thumb)return '<div class="a1up-tile"><img src="'+esc(item.thumb)+'" alt=""><span class="a1up-ext">'+esc(item.ext)+'</span></div>';
+    if(item.kind==='video')return '<div class="a1up-tile a1up-video-tile"><span class="a1up-play"></span><span class="a1up-ext">'+esc(item.ext)+'</span></div>';
+    return '<div class="a1up-tile a1up-tile-doc"><i></i><i></i><i></i><span class="a1up-ext" style="background:#e0218a">'+esc(item.ext)+'</span></div>';
+  }
+  function miniHTML(item){
+    if(item.kind==='image'&&item.thumb)return '<img src="'+esc(item.thumb)+'" alt="">';
+    return esc(item.ext);
+  }
+  function revokeThumbs(){items.forEach(function(it){if(it.thumb&&it.thumb.indexOf('blob:')===0){try{URL.revokeObjectURL(it.thumb)}catch(e){}}})}
+  function counts(){var done=0,failed=0,processed=0;items.forEach(function(it){if(it.status==='done'){done++;processed++}else if(it.status==='failed'){failed++;processed++}});return{done:done,failed:failed,processed:processed,total:items.length}}
+  function render(){
+    var c=counts(),active=items[activeIndex];
+    var activePart=active&&active.status==='uploading'?Math.max(0,Math.min(100,active.progress||0))/100:0;
+    var processedPct=c.total?Math.round(((c.processed+activePart)/c.total)*100):0;
+    var liquidFill=c.total?Math.min(1,(c.done+activePart)/c.total):0;
+    if(mode==='saving'&&!finished){processedPct=0;liquidFill=.58}
+    if(finished&&c.failed===0&&c.total)liquidFill=1;
+    liquidEl.setAttribute('transform','translate(0 '+(114-liquidFill*112).toFixed(1)+')');
+    if(glyphAboveEl)glyphAboveEl.setAttribute('height',String(Math.max(0,124-liquidFill*112)));
+    pillFill.style.transform='scaleX('+(mode==='saving'&&!finished?1:processedPct/100)+')';
+    pillPct.textContent=mode==='saving'&&!finished?'':processedPct+'%';
+    progressEl.setAttribute('aria-valuenow',String(processedPct));
+    queueEl.innerHTML=items.map(function(it,i){
+      var state=it.status==='done'?'<span class="a1up-state done" aria-label="Done">✓</span>':it.status==='failed'?'<span class="a1up-state failed" aria-label="Failed">!</span>':'<span class="a1up-state">'+(it.status==='uploading'?Math.round(it.progress||0)+'%':'')+'</span>';
+      var meta=it.message||(fmtSize(it.size)+' · '+(it.status==='done'?'Ready':it.status==='failed'?'Could not be added':it.status==='uploading'?'Preparing…':'Up next'));
+      return '<div class="a1up-row '+esc(it.status)+'" style="--p:'+((it.progress||0)/100)+';animation-delay:'+Math.min(i,8)*45+'ms"><div class="a1up-mini">'+miniHTML(it)+'</div><div class="a1up-row-main"><div class="a1up-name">'+esc(it.name)+'</div><div class="a1up-meta">'+esc(meta)+'</div></div>'+state+'</div>';
+    }).join('');
+    var waiting=items.filter(function(it){return it.status==='waiting'}).slice(0,3);
+    stackEl.innerHTML=waiting.map(function(it,i){
+      var x=[14,-14,6][i]||0,r=[8,-9,4][i]||0,y=[3,5,8][i]||0;
+      return '<div class="a1up-waiting" style="transform:translate('+x+'px,'+y+'px) rotate('+r+'deg);opacity:'+(1-i*.18)+'">'+tileHTML(it)+'</div>';
+    }).join('');
+    if(active&&active.status==='uploading'){
+      var p=Math.max(0,Math.min(100,active.progress||0))/100;
+      activeEl.innerHTML=tileHTML(active);
+      activeEl.style.opacity='1';
+      activeEl.style.transform='translateY('+(-p*62).toFixed(1)+'px) scale('+(1-p*.08).toFixed(3)+')';
+    }else{
+      activeEl.innerHTML='';activeEl.style.opacity='0';activeEl.style.transform='translateY(8px)';
+    }
+    hideBtn.textContent=finished?'Close':'Hide';
+  }
+  function open(){
+    hidden=false;lastFocus=document.activeElement;
+    root.classList.add('open');root.setAttribute('aria-hidden','false');
+    document.documentElement.style.overflow='hidden';
+    setTimeout(function(){try{cardEl.focus({preventScroll:true})}catch(e){}},60);
+  }
+  function close(){
+    clearTimeout(closeTimer);root.classList.remove('open','busy','success','processing');root.setAttribute('aria-hidden','true');
+    document.documentElement.style.overflow='';finished=false;hidden=false;
+    setTimeout(revokeThumbs,260);
+    if(lastFocus&&document.contains(lastFocus)){try{lastFocus.focus({preventScroll:true})}catch(e){}}
+  }
+  function gulp(){cloudEl.classList.remove('gulp');void cloudEl.offsetWidth;cloudEl.classList.add('gulp');setTimeout(function(){cloudEl.classList.remove('gulp')},560)}
+  function burst(){
+    sparksEl.innerHTML='';
+    for(var i=0;i<16;i++){
+      var s=document.createElement('span');s.className='a1up-spark';
+      var a=(i/16)*Math.PI*2,d=92+((i*17)%38);
+      s.style.setProperty('--x',Math.cos(a)*d+'px');s.style.setProperty('--y',(Math.sin(a)*d*.72+10)+'px');
+      sparksEl.appendChild(s);
+    }
+    cloudEl.classList.remove('pop');void cloudEl.offsetWidth;cloudEl.classList.add('pop');
+    setTimeout(function(){sparksEl.innerHTML='';cloudEl.classList.remove('pop')},900);
+  }
+  function makeItems(files){
+    return Array.prototype.slice.call(files||[]).map(function(file){
+      var kind=kindOf(file),thumb='';
+      if(kind==='image'&&window.URL&&URL.createObjectURL){try{thumb=URL.createObjectURL(file)}catch(e){}}
+      return{name:file.name||'File',size:file.size||0,kind:kind,ext:extOf(file.name),thumb:thumb,status:'waiting',progress:0,message:''};
+    });
+  }
+  function start(files,opts){
+    opts=opts||{};clearTimeout(closeTimer);revokeThumbs();
+    items=makeItems(files);activeIndex=-1;mode='prepare';finished=false;
+    root.classList.remove('success','processing');root.classList.add('busy');
+    titleEl.textContent=opts.title||'Uploading files';
+    subEl.textContent=opts.subtitle||(items.length+(items.length===1?' file':' files')+' selected. Please keep this page open.');
+    hintEl.textContent=opts.hint||'Files will rise into the cloud one by one.';
+    pillText.textContent=opts.pill||'Preparing files…';
+    render();open();
+  }
+  function startSaving(labels,opts){
+    opts=opts||{};clearTimeout(closeTimer);revokeThumbs();
+    items=(labels&&labels.length?labels:['Product media']).map(function(label,i){
+      return{name:String(label),size:0,kind:'file',ext:'A1',thumb:'',status:i===0?'uploading':'waiting',progress:i===0?58:0,message:i===0?'Saving to the live store…':'Up next'};
+    });
+    activeIndex=0;mode='saving';finished=false;
+    root.classList.remove('success');root.classList.add('busy','processing');
+    titleEl.textContent=opts.title||'Saving to live store';
+    subEl.textContent=opts.subtitle||'Your product and media are being saved. Please keep this page open.';
+    hintEl.textContent='The cloud is saving everything safely.';
+    pillText.textContent='Saving…';render();open();
+  }
+  function fileStart(index,message){
+    var it=items[index];if(!it)return;activeIndex=index;it.status='uploading';it.progress=Math.max(it.progress||0,6);it.message=message||'';
+    hintEl.textContent='Preparing '+it.name+'…';render();
+  }
+  function progress(index,pct,message){
+    var it=items[index];if(!it)return;activeIndex=index;it.status='uploading';
+    it.progress=Math.max(it.progress||0,Math.max(0,Math.min(99,Number(pct)||0)));
+    if(message)it.message=message;
+    render();
+  }
+  function fileDone(index,ok,message){
+    var it=items[index];if(!it)return;
+    it.status=ok?'done':'failed';it.progress=ok?100:0;it.message=message||'';
+    if(activeIndex===index)activeIndex=-1;
+    if(ok)gulp();
+    render();
+  }
+  function unfinished(message){
+    items.forEach(function(it){
+      if(it.status==='waiting'||it.status==='uploading'){it.status='failed';it.progress=0;it.message=message||'This file was not added.'}
+    });
+    activeIndex=-1;render();
+  }
+  function finish(message){
+    finished=true;activeIndex=-1;root.classList.remove('busy','processing');
+    var c=counts(),allOk=c.total>0&&c.failed===0;
+    root.classList.toggle('success',allOk);
+    titleEl.textContent=allOk?'All files ready':'Upload finished';
+    subEl.textContent=message||(allOk?c.done+(c.done===1?' file is':' files are')+' ready.':c.done+' ready, '+c.failed+' could not be added.');
+    hintEl.textContent=allOk?'Everything is safely in the cloud.':'Please check the files marked with !.';
+    pillText.textContent=allOk?'Done':'Finished';
+    render();
+    if(hidden&&!allOk)open();
+    if(allOk){burst();closeTimer=setTimeout(close,1550)}
+  }
+  function finishSaving(ok,message){
+    finished=true;activeIndex=-1;root.classList.remove('busy','processing');root.classList.toggle('success',!!ok);
+    items.forEach(function(it){it.status=ok?'done':'failed';it.progress=ok?100:0;it.message=ok?'Saved to the live store.':(message||'Could not save.')});
+    titleEl.textContent=ok?'Saved to live store':'Save could not finish';
+    subEl.textContent=message||(ok?'Your product and media are now live.':'Please check the message on the form and try again.');
+    hintEl.textContent=ok?'Everything is safely in the cloud.':'Your form is still here. Nothing was removed.';
+    pillText.textContent=ok?'Done':'Not saved';render();
+    if(hidden&&!ok)open();
+    if(ok){burst();closeTimer=setTimeout(close,1250)}
+  }
+  hideBtn.addEventListener('click',function(){
+    if(finished){close();return}
+    hidden=true;root.classList.remove('open');root.setAttribute('aria-hidden','true');document.documentElement.style.overflow='';
+  });
+  root.addEventListener('click',function(e){if(e.target===root&&finished)close()});
+  document.addEventListener('keydown',function(e){
+    if(e.key==='Escape'&&root.classList.contains('open'))hideBtn.click();
+  });
+  window.A1UploadAnimation={start:start,startSaving:startSaving,fileStart:fileStart,progress:progress,fileDone:fileDone,unfinished:unfinished,finish:finish,finishSaving:finishSaving,close:close};
 })();
 </script>
 </body>
