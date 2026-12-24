@@ -481,70 +481,151 @@ html{overflow-x:clip}body{overflow-x:clip}
 <style id="safari-compat">/* Safari/iOS/macOS compatibility (local, unpublished) */html{-webkit-text-size-adjust:100%;text-size-adjust:100%}body{-webkit-tap-highlight-color:transparent}input,select,textarea{font-size:16px!important}input[type="search"]{-webkit-appearance:none;appearance:none;border-radius:999px}input[type="search"]::-webkit-search-decoration,input[type="search"]::-webkit-search-cancel-button{-webkit-appearance:none;appearance:none}input[type="date"],input[type="time"],input[type="datetime-local"]{-webkit-appearance:none;appearance:none;min-height:52px;text-align:left}input[type="date"]::-webkit-date-and-time-value{text-align:left}input[type="file"]{max-width:100%;font-size:16px}input[type="file"]::-webkit-file-upload-button{-webkit-appearance:none;appearance:none;border:0;border-radius:999px;padding:10px 16px;margin-right:10px;background:#e0218a;color:#fff;font:inherit;font-weight:700;cursor:pointer}select{-webkit-appearance:none;appearance:none;min-height:52px}select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23c91872' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center;background-size:16px;padding-right:42px}button,a,input,select,textarea,label{-webkit-tap-highlight-color:transparent;touch-action:manipulation}video{max-width:100%}@supports (-webkit-touch-callout:none){input,select,textarea{font-size:16px!important}}.backdrop{-webkit-backdrop-filter:none}header{-webkit-backdrop-filter:none!important}.hero-panel{-webkit-backdrop-filter:none}/* Auth performance fix */
 .modal{-webkit-backdrop-filter:none!important}.modal,.drawer,.sheet{-webkit-backdrop-filter:none!important}.mobile-nav,nav,header{-webkit-backdrop-filter:blur(22px) saturate(180%)!important}.detail-actions{position:-webkit-sticky;position:sticky}.pp-gallery{position:-webkit-sticky;position:sticky}.pp-top{position:-webkit-sticky;position:sticky}header{position:-webkit-sticky;position:sticky}@supports not (height:100dvh){body{min-height:100vh}.modal-card{max-height:calc(100vh - 24px);max-height:calc(100vh - 16px)}.panel{height:100vh}}@supports not (aspect-ratio:1/1){.preview,.media-item,.folder-photo,.pimg,.gallery-main,.pp-main,.card .media,.thumb-preview img,.product-modal img{min-height:180px}.pp-main,.gallery-main{min-height:300px}.media-item{min-height:120px}}@supports not (gap:1px){.btn>*+*{margin-left:8px}}</style><script>/* Safari polyfills: Promise.allSettled (Safari<13), Element.replaceChildren fallback not needed */if(window.Promise&&!Promise.allSettled){Promise.allSettled=function(ps){return Promise.all(ps.map(function(p){return Promise.resolve(p).then(function(v){return{status:"fulfilled",value:v}},function(r){return{status:"rejected",reason:r}})}))}}if(!window.AbortController){window.AbortController=function(){this.signal={aborted:false};this.abort=function(){this.signal.aborted=true}}}</script>
 <style id="a1-signup-otp-design">
-/* Starloom signup-flow-web + otp-twofold, vanilla adaptation for A1 */
-#authModal .modal-card{width:min(460px,94vw)!important;padding:0!important;overflow:hidden;border-radius:30px}
-#authModal .auth-head{padding:16px 18px 0}
-#authBody{margin-top:0!important;padding:14px 18px 20px}
-.a1auth{position:relative}
-.a1auth-hero{position:relative;overflow:hidden;border-radius:24px;padding:18px 18px 16px;margin-bottom:16px;color:#fff;background:linear-gradient(135deg,#7c0d4e,#c2187a 55%,#ff4fa3);box-shadow:0 16px 34px -18px rgba(168,15,93,.65)}
-.a1auth-hero:before{content:"";position:absolute;inset:-40% -20% auto auto;width:220px;height:220px;border-radius:50%;background:radial-gradient(circle,rgba(255,215,130,.55),transparent 65%);animation:a1authGlow 5s ease-in-out infinite alternate}
-.a1auth-hero:after{content:"";position:absolute;left:-30px;bottom:-70px;width:170px;height:170px;border-radius:50%;border:22px solid rgba(255,255,255,.14)}
-@keyframes a1authGlow{from{transform:translate(0,0) scale(1)}to{transform:translate(-18px,14px) scale(1.12)}}
-.a1auth-brand{position:relative;z-index:1;display:flex;align-items:center;gap:12px}
-.a1auth-brand .logo-bg{width:58px;height:46px;flex:0 0 auto;background-color:rgba(255,255,255,.92);border-radius:16px}
-.a1auth-brand b{display:block;font-size:19px;line-height:1.2;letter-spacing:-.02em}
-.a1auth-brand span{display:block;font-size:12.5px;opacity:.88;margin-top:2px}
-.a1auth-steps{position:relative;z-index:1;display:flex;gap:7px;margin-top:16px}
-.a1auth-steps i{height:5px;flex:1;border-radius:99px;background:rgba(255,255,255,.32);overflow:hidden;position:relative}
-.a1auth-steps i.on{background:linear-gradient(90deg,#ffd782,#fff)}
-.a1auth-rise{animation:a1authRise .5s cubic-bezier(.22,1,.36,1) both}
-.a1auth-rise:nth-child(2){animation-delay:.05s}.a1auth-rise:nth-child(3){animation-delay:.1s}.a1auth-rise:nth-child(4){animation-delay:.15s}
-@keyframes a1authRise{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
-.a1auth h3{margin:2px 0 6px;font-size:23px;letter-spacing:-.025em;color:#2b1220}
-.a1auth-sub{margin:0 0 16px;color:#7a5266;font-size:14px;line-height:1.55;overflow-wrap:anywhere}
-.a1auth .field label{font-size:11.5px;font-weight:750;letter-spacing:.07em;text-transform:uppercase;color:#9a6a80}
-.a1auth .field input{min-height:58px;border-radius:16px;background:#f7f3f6;border:1px solid rgba(124,13,78,.14);font-size:16px;padding:14px 16px;width:100%;box-sizing:border-box}
-.a1auth .field input:focus{background:#fff;border-color:#d81b7a;box-shadow:0 0 0 4px rgba(216,27,122,.14);outline:none}
-.a1auth .btn{min-height:56px;border-radius:16px;font-size:15.5px}
-.a1auth-google .google-btn-wrap{min-height:48px}
-.a1auth-note{display:flex;gap:9px;align-items:flex-start;background:#fff4f8;border:1px solid rgba(200,80,130,.22);border-radius:16px;padding:12px 14px;font-size:13.5px;line-height:1.5;color:#6f3552;margin:14px 0 0}
-.a1auth-note svg{flex:0 0 auto;margin-top:1px;color:#c2187a}
+/* Full-fidelity vanilla port: Starloom signup-flow-web stage/live-card + otp-twofold SVG fold */
+#authModal .modal-card{width:min(920px,96vw)!important;max-height:94dvh;overflow:auto;padding:0!important;border-radius:32px;background:#f5f5f8}
+#authModal .auth-head{display:none}
+#authBody{margin:0!important}
+.a1auth{--shift:0;--ink:#0e1020;--ink2:#5a5e72;--ink3:#9a9db0;--accent:#d81b7a;--accent2:#ff7eb6;--gold:#ffb38a;--good:#16a34a;--bad:#e5484d;position:relative;display:grid;grid-template-columns:1fr 1.08fr;min-height:640px;font-family:"SF Pro Text",-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;color:var(--ink);overflow:hidden;border-radius:32px;background:#f5f5f8}
+.a1auth-form{position:relative;z-index:2;padding:34px 38px 30px;display:flex;flex-direction:column}
+.a1auth-brandrow{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.a1auth-brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:18px;letter-spacing:-.02em}
+.a1auth-brand .logo-bg{width:46px;height:38px;border-radius:12px;background-color:#fff}
+.a1auth-steplabel{font-size:13px;color:var(--ink3);font-weight:600}
+.a1auth h3{font-family:"SF Pro Display",-apple-system,"Segoe UI",system-ui,sans-serif;font-size:32px;line-height:38px;font-weight:750;letter-spacing:-.022em;margin:26px 0 6px}
+.a1auth-sub{font-size:14.5px;line-height:1.55;color:var(--ink2);margin:0 0 18px;overflow-wrap:anywhere}
+.a1auth-roll{display:block;overflow:hidden}
+.a1auth-roll>span{display:block;animation:a1RollIn .38s cubic-bezier(.22,1,.36,1) both}
+@keyframes a1RollIn{from{transform:translateY(90%);opacity:0}to{transform:none;opacity:1}}
+.a1auth-rise{animation:a1Rise .55s cubic-bezier(.22,1,.36,1) both}
+@keyframes a1Rise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+.a1auth-stepper{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin:8px 0 22px}
+.a1auth-stepper .st{font-size:12.5px;font-weight:650;color:var(--ink3)}
+.a1auth-stepper .st i{display:block;height:4px;border-radius:99px;background:#e3e4ec;margin-bottom:7px;overflow:hidden;position:relative}
+.a1auth-stepper .st i:before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,var(--accent),#ff6fb5);transform:scaleX(0);transform-origin:left;transition:transform .6s cubic-bezier(.22,1,.36,1)}
+.a1auth-stepper .st.active{color:var(--ink)}.a1auth-stepper .st.active i:before{transform:scaleX(.42)}
+.a1auth-stepper .st.done{color:var(--ink)}.a1auth-stepper .st.done i:before{transform:scaleX(1)}
+.a1auth-stepper .st b{display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;background:var(--good);color:#fff;font-size:10px;margin-left:5px;vertical-align:-3px;animation:a1Pop .38s cubic-bezier(.34,1.8,.64,1) both}
+@keyframes a1Pop{from{transform:scale(0) rotate(-40deg)}to{transform:scale(1) rotate(0)}}
+.a1auth .google-auth{margin:2px 0 4px}.a1auth .google-btn-wrap{min-height:48px;display:flex;justify-content:center}
+.a1auth .google-privacy{font-size:12.5px;color:var(--ink2);text-align:center;margin:8px 0 0}
+.a1auth .auth-divider{display:flex;align-items:center;gap:12px;color:var(--ink3);font-size:12.5px;font-weight:600;margin:16px 0}
+.a1auth .auth-divider:before,.a1auth .auth-divider:after{content:"";height:1px;background:#e3e4ec;flex:1}
+.a1field{position:relative;margin-bottom:14px}
+.a1field input{width:100%;box-sizing:border-box;height:56px;border-radius:14px;border:0;background:#f3f4f8;box-shadow:inset 0 0 0 1px #e0e1ea;padding:24px 16px 6px;font-size:15.5px;color:var(--ink);outline:none;transition:background .2s,box-shadow .2s}
+.a1field label{position:absolute;left:16px;top:17px;font-size:15px;color:var(--ink3);pointer-events:none;transform-origin:left;transition:transform .22s cubic-bezier(.22,1,.36,1),color .2s;white-space:nowrap;max-width:calc(100% - 32px);overflow:hidden;text-overflow:ellipsis}
+.a1field.focused label,.a1field.filled label{transform:translateY(-11px) scale(.78)}
+.a1field.focused input{background:#fff;box-shadow:inset 0 0 0 2px var(--accent),0 0 0 4px rgba(216,27,122,.14)}
+.a1field.focused label{color:var(--accent)}
+.a1field.error input{background:#fff;box-shadow:inset 0 0 0 2px var(--bad),0 0 0 4px rgba(229,72,77,.12)}
+.a1field.error label{color:#ce2c31}
+.a1field.shake{animation:a1Shake .48s ease-in-out}
+@keyframes a1Shake{0%,100%{transform:translateX(0)}18%{transform:translateX(-9px)}36%{transform:translateX(8px)}54%{transform:translateX(-6px)}72%{transform:translateX(4px)}88%{transform:translateX(-2px)}}
+.a1auth-btn{position:relative;width:100%;height:52px;border:0;border-radius:16px;background:linear-gradient(180deg,#f24ba3,var(--accent) 55%,#b3125f);color:#fff;font-size:15.5px;font-weight:700;cursor:pointer;box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 14px 28px -12px rgba(216,27,122,.65);display:flex;align-items:center;justify-content:center;gap:8px;transition:transform .12s,opacity .2s}
+.a1auth-btn:active{transform:scale(.97)}.a1auth-btn:disabled{opacity:.75;cursor:wait}
+.a1auth-btn.done{background:linear-gradient(180deg,#3bd47f,#16a34a)}
+.a1auth-spin{width:20px;height:20px;border-radius:50%;border:2.5px solid rgba(255,255,255,.35);border-top-color:#fff;animation:a1Spin .8s linear infinite}
+@keyframes a1Spin{to{transform:rotate(360deg)}}
+.a1auth-check path{stroke-dasharray:24;stroke-dashoffset:24;animation:a1Draw .42s .05s cubic-bezier(.65,0,.35,1) forwards}
+@keyframes a1Draw{to{stroke-dashoffset:0}}
+.a1auth-note{display:flex;gap:9px;background:#fff;border:1px solid #f0d7e5;border-radius:16px;padding:12px 14px;font-size:13.5px;line-height:1.5;color:#6f3552;margin-top:14px}
+.a1auth .error{color:#ce2c31;font-size:13.5px;min-height:20px;margin:2px 0 8px}
+.a1auth-foot{margin-top:auto;padding-top:22px;text-align:center;font-size:13.5px;color:var(--ink2)}
+/* Stage panel */
+.a1stage{position:relative;overflow:hidden;margin:14px 14px 14px 0;border-radius:30px;min-height:612px;color:#fff;background:radial-gradient(420px 320px at calc(15% + var(--shift)*55%) -5%,rgba(255,179,138,.95),transparent 62%),radial-gradient(520px 460px at 85% 105%,rgba(124,13,78,.9),transparent 65%),linear-gradient(calc(150deg + var(--shift)*60deg),#c2187a,#e0218a 48%,#ff7eb6);box-shadow:0 30px 60px -32px rgba(168,15,93,.55);transition:--shift 1s cubic-bezier(.65,0,.35,1)}
+@property --shift{syntax:"<number>";inherits:true;initial-value:0}
+.a1stage:before{content:"";position:absolute;inset:0;background:radial-gradient(340px 260px at 50% 42%,rgba(255,255,255,.28),transparent 65%)}
+.a1stage-chip{position:absolute;top:18px;left:50%;transform:translateX(-50%);z-index:5;display:flex;align-items:center;gap:7px;background:rgba(255,255,255,.22);border:1px solid rgba(255,255,255,.35);backdrop-filter:blur(10px);padding:7px 14px;border-radius:99px;font-size:12.5px;font-weight:650;white-space:nowrap}
+.a1stage-chip i{width:8px;height:8px;border-radius:50%;background:#4ade80;box-shadow:0 0 0 4px rgba(74,222,128,.25)}
+.a1post{position:absolute;z-index:2;width:132px;background:rgba(255,255,255,.96);color:var(--ink);border-radius:18px;padding:8px;box-shadow:0 22px 42px -18px rgba(60,5,35,.5);transition:transform .95s cubic-bezier(.65,0,.35,1),opacity .5s}
+.a1post .ph{height:78px;border-radius:12px;display:grid;place-items:center;color:#fff}
+.a1post b{display:block;font-size:11.5px;margin:7px 2px 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.a1post span{display:flex;justify-content:space-between;font-size:10.5px;color:var(--ink2);margin:0 2px 2px}
+.a1post .heart{color:#ff4d6d;font-weight:800}
+.a1stage[data-step="1"] .p1{transform:translate(26px,74px) rotate(-7deg)}
+.a1stage[data-step="1"] .p2{transform:translate(300px,66px) rotate(7deg) scale(.94)}
+.a1stage[data-step="1"] .p3{transform:translate(34px,452px) rotate(5deg) scale(.92)}
+.a1stage[data-step="1"] .p4{transform:translate(306px,446px) rotate(-6deg)}
+.a1stage[data-step="2"] .p1{transform:translate(14px,58px) rotate(-8deg) scale(.72)}
+.a1stage[data-step="2"] .p2{transform:translate(330px,52px) rotate(8deg) scale(.72)}
+.a1stage[data-step="2"] .p3{transform:translate(18px,486px) rotate(6deg) scale(.72)}
+.a1stage[data-step="2"] .p4{transform:translate(326px,480px) rotate(-7deg) scale(.72)}
+.a1stage[data-step="3"] .p1{transform:translate(20px,66px) rotate(-6deg) scale(.82)}
+.a1stage[data-step="3"] .p2{transform:translate(318px,60px) rotate(6deg) scale(.82)}
+.a1stage[data-step="3"] .p3{transform:translate(26px,470px) rotate(5deg) scale(.82)}
+.a1stage[data-step="3"] .p4{transform:translate(312px,464px) rotate(-5deg) scale(.82)}
+.a1stage[data-step="4"] .p1{transform:translate(-8px,120px) rotate(-13deg)}
+.a1stage[data-step="4"] .p2{transform:translate(348px,112px) rotate(13deg)}
+.a1stage[data-step="4"] .p3{transform:translate(2px,430px) rotate(10deg)}
+.a1stage[data-step="4"] .p4{transform:translate(340px,424px) rotate(-11deg)}
+.a1card{position:absolute;z-index:4;left:50%;top:150px;width:min(384px,86%);transform:translateX(-50%);background:#fff;color:var(--ink);border-radius:26px;overflow:hidden;box-shadow:0 34px 64px -24px rgba(60,5,35,.55);animation:a1CardIn .6s cubic-bezier(.34,1.4,.64,1) both}
+@keyframes a1CardIn{from{opacity:0;transform:translateX(-50%) translateY(26px) scale(.92)}to{opacity:1;transform:translateX(-50%)}}
+.a1stage[data-step="4"] .a1card{transform:translateX(-50%) scale(1.06);transition:transform .85s cubic-bezier(.65,0,.35,1)}
+.a1card-cover{height:88px;background:linear-gradient(100deg,#c2187a,#ff7eb6 55%,#ffb38a);position:relative}
+.a1card-cover:after{content:"";position:absolute;inset:0;background-image:radial-gradient(rgba(255,255,255,.5) 1.2px,transparent 1.3px);background-size:14px 14px;mask-image:linear-gradient(90deg,transparent 45%,#000)}
+.a1card-tag{position:absolute;top:14px;right:14px;z-index:2;background:rgba(255,255,255,.28);border:1px solid rgba(255,255,255,.45);color:#fff;font-size:11.5px;font-weight:700;padding:5px 10px;border-radius:99px}
+.a1card-body{padding:52px 24px 20px;position:relative}
+.a1avatar{position:absolute;left:24px;top:-44px;width:88px;height:88px;border-radius:50%;border:4px solid #fff;background:#f3f4f8;display:grid;place-items:center;color:#9a9db0;box-shadow:0 14px 28px -12px rgba(60,5,35,.4);overflow:hidden}
+.a1avatar .logo-bg{width:64px;height:52px}
+.a1avatar .initials{font-size:30px;font-weight:800;color:#fff;width:100%;height:100%;display:grid;place-items:center;background:linear-gradient(135deg,#d81b7a,#ff7eb6);animation:a1Pop .38s cubic-bezier(.34,1.8,.64,1) both}
+.a1verified{position:absolute;left:92px;top:-8px;width:26px;height:26px;border-radius:50%;background:var(--good);color:#fff;display:grid;place-items:center;border:3px solid #fff;animation:a1Pop .45s .2s cubic-bezier(.34,1.8,.64,1) both}
+.a1card-name{font-size:22px;font-weight:750;letter-spacing:-.02em;min-height:28px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.a1card-email{font-size:13px;color:var(--ink2);margin-top:3px;min-height:19px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.a1card-email .lock{color:var(--ink3)} .a1card-email .ok{color:var(--good);font-weight:700}
+.a1char{display:inline-block;animation:a1Char .2s cubic-bezier(.22,1,.36,1) both}
+@keyframes a1Char{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
+.a1skel{height:14px;border-radius:99px;background:#eceef4;margin:7px 0}
+.a1card-stats{display:flex;gap:28px;border-top:1px solid #eef0f5;margin-top:16px;padding-top:14px}
+.a1card-stats b{display:block;font-size:16px}.a1card-stats span{font-size:12px;color:var(--ink3)}
+.a1stage-caption{position:absolute;z-index:3;left:0;right:0;bottom:26px;text-align:center;font-size:14px;font-weight:600;color:rgba(255,255,255,.92);padding:0 70px}
+.a1confetti{position:absolute;inset:0;z-index:6;pointer-events:none;overflow:hidden}
+.a1confetti i{position:absolute;left:50%;top:34%;width:9px;height:14px;border-radius:2px;animation:a1Conf 1.5s cubic-bezier(.22,1,.36,1) both}
+@keyframes a1Conf{0%{transform:translate(0,0) rotate(0);opacity:1}100%{transform:translate(var(--cx),var(--cy)) rotate(var(--cr));opacity:0}}
+.a1sheen{position:absolute;inset:0;z-index:5;pointer-events:none;background:linear-gradient(110deg,transparent 35%,rgba(255,255,255,.55) 50%,transparent 65%);background-size:240% 100%;animation:a1Sheen .9s .9s ease both}
+@keyframes a1Sheen{from{background-position:140% 0}to{background-position:-40% 0}}
 /* OTP twofold */
-.a1otp{position:relative;margin:8px auto 4px;max-width:360px}
-.a1otp-field{position:relative;display:grid;grid-template-columns:1fr 26px 1fr;align-items:center;gap:0;height:92px}
-.a1otp-half{position:relative;height:76px;border-radius:22px;background:#f2eef2;box-shadow:inset 0 0 0 1px rgba(43,18,32,.08),inset 0 10px 18px rgba(43,18,32,.05);display:flex;align-items:center;justify-content:center;gap:12px;transition:transform .45s cubic-bezier(.34,1.56,.64,1),background .3s,color .3s;transform-origin:50% 100%}
-.a1otp-half b{font-size:31px;font-weight:650;letter-spacing:.08em;font-variant-numeric:tabular-nums;color:#2b1220;min-width:22px;text-align:center}
-.a1otp-half b.empty{color:rgba(43,18,32,.22)}
-.a1otp-half.full{background:linear-gradient(135deg,#2b1220,#571636);color:#fff;box-shadow:0 14px 26px -14px rgba(43,18,32,.7)}
-.a1otp-half.full b{color:#fff}
-.a1otp-half.tip-l{transform:rotate(-2.4deg) translateY(-3px)}
-.a1otp-half.tip-r{transform:rotate(2.4deg) translateY(-3px)}
-.a1otp-dash{height:4px;border-radius:99px;background:#c9a7ba;margin:0 5px;transition:all .3s;position:relative}
-.a1otp.checking .a1otp-half{background:linear-gradient(135deg,#2b1220,#571636)}
-.a1otp.checking .a1otp-half b{color:#fff}
-.a1otp.checking .a1otp-dash{height:12px;width:12px;border-radius:50%;background:#ffd782;margin:0 auto;animation:a1otpPulse .68s ease-in-out infinite}
-@keyframes a1otpPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.45)}}
-.a1otp.success .a1otp-half{background:linear-gradient(135deg,#12805c,#16a34a)}
-.a1otp.success .a1otp-half b{color:#fff}
-.a1otp.success .a1otp-half:first-child{transform:rotate(-13deg) translate(10px,6px) scale(.92)}
-.a1otp.success .a1otp-half:last-child{transform:rotate(11deg) translate(-8px,-5px) scale(.96)}
-.a1otp.success .a1otp-dash{background:#16a34a;height:14px;width:14px;border-radius:50%;margin:0 auto}
-.a1otp.wrong .a1otp-half{background:#fff1f2;box-shadow:inset 0 0 0 2px rgba(229,72,77,.55)}
-.a1otp.wrong .a1otp-half b{color:#b42318}
-.a1otp.wrong .a1otp-half:first-child{transform:translateX(-9px) rotate(-1.6deg)}
-.a1otp.wrong .a1otp-half:last-child{transform:translateX(9px) rotate(1.6deg)}
-.a1otp.wrong .a1otp-dash{background:#e5484d;height:26px;width:5px;margin:0 auto;border-radius:99px}
-.a1otp.wrong .a1otp-dash:after{content:"";position:absolute;left:0;bottom:-11px;width:5px;height:5px;border-radius:50%;background:#e5484d}
-.a1otp-input{position:absolute;inset:0;width:100%;height:100%;opacity:0;border:0;padding:0;margin:0;font-size:16px;color:transparent;caret-color:transparent;cursor:text;z-index:3}
-.a1otp-status{min-height:22px;text-align:center;font-size:13.5px;color:#7a5266;margin:4px 0 10px}
-.a1otp-status .struck{text-decoration:line-through;text-decoration-color:#ce2c31;text-decoration-thickness:1.5px;font-weight:700;color:#2b1220;letter-spacing:.06em}
-.a1otp-status.err{color:#ce2c31}
-.a1auth-success{text-align:center;padding:18px 6px 8px}
-.a1auth-tick{width:86px;height:86px;margin:0 auto 16px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,#12805c,#22c55e);color:#fff;box-shadow:0 20px 36px -16px rgba(22,163,74,.75);animation:a1authPop .55s cubic-bezier(.34,1.56,.64,1) both}
-@keyframes a1authPop{from{transform:scale(.55);opacity:0}to{transform:scale(1);opacity:1}}
-@media(max-width:380px){#authBody{padding:12px 14px 18px}.a1otp-half b{font-size:27px;min-width:19px}.a1otp-field{height:84px}.a1otp-half{height:68px;gap:9px}}
-@media(prefers-reduced-motion:reduce){.a1auth-hero:before,.a1auth-rise,.a1auth-tick,.a1otp.checking .a1otp-dash{animation:none!important}.a1otp-half,.a1otp-dash{transition:opacity .15s ease!important;transform:none!important}}
+.a1otp-wrap{margin:4px auto 0;width:min(380px,100%);background:linear-gradient(180deg,#fff,#fafafa);border-radius:32px;box-shadow:0 0 0 1px rgba(10,10,11,.06),inset 0 1px 0 rgba(255,255,255,.9),0 10px 24px -12px rgba(10,10,11,.12),0 40px 80px -32px rgba(10,10,11,.22);padding:24px 26px 20px;text-align:center;box-sizing:border-box}
+.a1otp-brand{height:30px;display:flex;justify-content:center}.a1otp-brand .logo-bg{width:44px;height:30px}
+.a1otp-title{font-size:24px;line-height:30px;font-weight:650;letter-spacing:-.5px;color:#0a0a0b;margin-top:10px}
+.a1otp-sub{font-size:14px;line-height:20px;color:rgba(10,10,11,.56);margin-top:6px;overflow-wrap:anywhere}
+.a1otp-sub b{color:#0a0a0b;font-weight:550}
+.a1otp{position:relative;width:min(316px,100%);margin:14px auto 0;aspect-ratio:316/120}
+.a1otp svg{width:100%;height:100%;display:block;overflow:visible}
+.a1otp-input{position:absolute;inset:0;width:100%;height:100%;opacity:0;border:0;padding:0;margin:0;font-size:16px;color:transparent;caret-color:transparent;cursor:text;z-index:4;background:transparent}
+.a1otp-chip{position:absolute;top:31.6%;width:13.9%;aspect-ratio:1;border-radius:50%;background:#fff;box-shadow:0 0 0 .5px rgba(10,10,11,.08),0 1px 2px rgba(10,10,11,.1),0 6px 16px -6px rgba(10,10,11,.22);z-index:3;pointer-events:none;transform:translateX(-50%);transition:left .3s cubic-bezier(.22,1,.36,1),opacity .16s}
+.a1otp-chip i{position:absolute;left:calc(50% - 1px);top:25%;width:2px;height:50%;border-radius:1px;background:#0a0a0b}
+.a1otp-chip.blink i{animation:a1Caret 1.06s ease-in-out infinite}
+@keyframes a1Caret{0%,55%{opacity:1}65%,100%{opacity:0}}
+.a1otp-status{height:20px;line-height:20px;font-size:13.5px;color:rgba(10,10,11,.56);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.a1otp-status.err{color:#ce2c31}.a1otp-status .struck{text-decoration:line-through;text-decoration-color:#ce2c31;text-decoration-thickness:1.5px;color:#0a0a0b;font-weight:550;letter-spacing:.03em}
+.a1otp-actions{display:flex;justify-content:space-between;align-items:center;height:48px;margin-top:8px}
+.a1otp-link{border:0;background:none;font-size:13.5px;font-weight:600;color:#0a0a0b;cursor:pointer;padding:10px 4px;display:inline-flex;gap:7px;align-items:center}
+.a1otp-link:disabled{color:rgba(10,10,11,.4);cursor:default}
+.a1otp-resend{font-size:13.5px;color:rgba(10,10,11,.4);font-variant-numeric:tabular-nums}
+.a1otp-continue{width:100%;height:48px;border:0;border-radius:24px;background:#0a0a0b;color:#fff;font-size:15px;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;box-shadow:0 12px 24px -12px rgba(10,10,11,.5);animation:a1Rise .45s cubic-bezier(.22,1,.36,1) both}
+.a1otp-change{display:block;margin:6px auto 0;border:0;background:none;color:var(--accent);font-weight:650;font-size:13.5px;cursor:pointer;padding:8px}
+@media(max-width:760px){
+ #authModal .modal-card{width:min(460px,96vw)!important}
+ .a1auth{grid-template-columns:1fr;min-height:0}
+ .a1stage{order:-1;margin:10px 10px 0;min-height:300px;border-radius:26px}
+ .a1card{top:64px;width:min(320px,84%)}
+ .a1card-cover{height:58px}.a1card-body{padding:40px 18px 14px}
+ .a1avatar{width:64px;height:64px;top:-32px;left:18px}.a1verified{left:68px;top:-4px}
+ .a1card-name{font-size:18px;min-height:23px}.a1card-stats{display:none}
+ .a1post{width:88px}.a1post .ph{height:48px}.a1post b{font-size:9.5px}.a1post span{display:none}
+ .a1stage[data-step] .p1{transform:translate(8px,44px) rotate(-8deg) scale(.9)}
+ .a1stage[data-step] .p2{transform:translate(calc(100vw - 150px),40px) rotate(8deg) scale(.9)}
+ .a1stage[data-step] .p3{display:none}.a1stage[data-step] .p4{display:none}
+ .a1stage-caption{display:none}
+ .a1auth-form{padding:22px 20px 24px}
+ .a1auth h3{font-size:27px;line-height:33px;margin-top:18px}
+}
+@media(prefers-reduced-motion:reduce){
+ .a1auth-rise,.a1auth-roll>span,.a1card,.a1char,.a1otp-chip.blink i,.a1sheen{animation:none!important}
+ .a1post,.a1stage,.a1otp-chip{transition:opacity .15s ease!important}
+ .a1confetti{display:none}
+}
 </style>
+
 </head>
 <body>
 <a class="skip-link" href="#shop">Skip to products</a>
@@ -1220,173 +1301,497 @@ async function loadUser(){renderAccount();if(!token){user=null;renderAccount();r
 function renderAccount(){$("accountBtn").textContent=user?("Hi, "+String(user.name||"Account").split(" ")[0]):"Sign In"}
 function authMessage(message){return message?'<div class="note">'+message+"</div>":""}
 let otpState={name:"",email:"",google:false},otpResendTimer=null;
-
-function authHero(step){
-  const dots=[1,2,3].map(i=>'<i class="'+(i<=step?"on":"")+'"></i>').join("");
-  return '<div class="a1auth-hero a1auth-rise"><div class="a1auth-brand"><span class="logo-bg" role="img" aria-label="A-One Gifts and Decor logo"></span><div><b>A1 Gifts &amp; Decor</b><span>Gifts, decor and celebrations in Khatima</span></div></div><div class="a1auth-steps" aria-hidden="true">'+dots+'</div></div>';
+function authReduce(){return window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches}
+/* --- tiny tween engine (GSAP-style, springs from otp-twofold spring.ts) --- */
+const A1Ease={
+ linear:t=>t,
+ p2in:t=>t*t,p2out:t=>1-(1-t)*(1-t),p2inout:t=>t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2,
+ p3out:t=>1-Math.pow(1-t,3),p3inout:t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2,
+ back:s=>t=>1+(s+1)*Math.pow(t-1,3)+s*Math.pow(t-1,2),
+ spring:(zeta,freq)=>{const w=2*Math.PI*freq,wd=w*Math.sqrt(1-zeta*zeta);return t=>t>=1?1:1-Math.exp(-zeta*w*t)*(Math.cos(wd*t)+(zeta*w/wd)*Math.sin(wd*t))}
+};
+const A1Spring={drop:A1Ease.spring(.62,2.6),chip:A1Ease.spring(.86,3.4),tip:A1Ease.spring(.42,2),fold:A1Ease.spring(.72,1.05),part:A1Ease.spring(.92,1.6),rise:A1Ease.spring(.78,1.9),bouncy:A1Ease.spring(.62,2.2)};
+let a1Tweens=[],a1Raf=0;
+function a1Tick(now){
+ a1Tweens=a1Tweens.filter(tw=>{
+  if(now<tw.start)return true;
+  const p=Math.min(1,(now-tw.start)/tw.dur),e=tw.ease(p);
+  for(const k in tw.to)tw.obj[k]=tw.from[k]+(tw.to[k]-tw.from[k])*e;
+  if(tw.update)tw.update();
+  if(p>=1){if(tw.done)tw.done();return false}
+  return true;
+ });
+ if(a1Tweens.length)a1Raf=requestAnimationFrame(a1Tick);else a1Raf=0;
 }
+function a1Tw(obj,to,dur,delay,ease,update,done){
+ if(authReduce())dur=Math.min(dur,160);
+ const from={};for(const k in to)from[k]=obj[k];
+ a1Tweens.push({obj,to,from,dur:Math.max(1,dur),start:performance.now()+(delay||0),ease:ease||A1Ease.p3out,update,done});
+ if(!a1Raf)a1Raf=requestAnimationFrame(a1Tick);
+}
+function a1KillTweens(){a1Tweens=[];if(a1Raf)cancelAnimationFrame(a1Raf);a1Raf=0}
+function a1Chars(text){return String(text||"").split("").map((c,i)=>'<span class="a1char" style="animation-delay:'+Math.min(i*18,220)+'ms">'+esc(c===" "?"\u00a0":c)+"</span>").join("")}
+function a1Initials(name){const p=String(name||"").trim().split(/\s+/).filter(Boolean);return p.length?(p[0][0]+(p[1]?p[1][0]:"")).toUpperCase():""}
+function a1Stage(step,opts){
+ opts=opts||{};
+ const name=opts.name||otpState.name||"",email=opts.email!=null?opts.email:otpState.email;
+ const ini=a1Initials(name);
+ const posts=[["Gifts for everyone","#d81b7a","gift"],["Decor that glows","#7c3aed","spark"],["Celebrations","#f59e0b","star"],["Khatima special","#0891b2","heart"]]
+  .map((p,i)=>'<div class="a1post p'+(i+1)+'" aria-hidden="true"><div class="ph" style="background:linear-gradient(135deg,'+p[1]+',#ff7eb6)"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-4.6-9.5-9C.9 8.9 2.6 5 6.2 5c2.2 0 3.7 1.2 4.6 2.6h2.4C14.1 6.2 15.6 5 17.8 5c3.6 0 5.3 3.9 3.7 7C19 16.4 12 21 12 21z" opacity=".0"/><path d="M4 10h16v10H4zM12 10v10M4 10c-1.5-3 .5-6 3-6 2 0 3.5 2 5 6 1.5-4 3-6 5-6 2.5 0 4.5 3 3 6"/></svg></div><b>'+p[0]+'</b><span><em>A1 Gifts</em><em class="heart">♥</em></span></div>').join("");
+ const confetti=step===4?'<div class="a1confetti" aria-hidden="true">'+Array.from({length:46},(_,i)=>{const cols=["#FFD166","#FF6FB5","#d81b7a","#4ADE80","#5AC8FA","#fff","#FF8A5B"];const a=(i*137.5)%360,r=150+((i*53)%260);return '<i style="background:'+cols[i%7]+';--cx:'+Math.round(Math.cos(a*Math.PI/180)*r)+'px;--cy:'+Math.round(Math.sin(a*Math.PI/180)*r*.62+150)+'px;--cr:'+((i*97)%720-360)+'deg;animation-delay:'+(0.95+(i%9)*0.03)+'s;'+(i%3===0?"border-radius:50%;height:9px":"")+'"></i>'}).join("")+"</div><div class=\"a1sheen\"></div>":"";
+ return '<section class="a1stage" data-step="'+step+'" style="--shift:'+(step===1?0:step===4?.5:1)+'" aria-hidden="true">'
+  +'<div class="a1stage-chip"><i></i>'+(step===4?"Account ready":"Live preview")+"</div>"+posts
+  +'<div class="a1card"><div class="a1card-cover"><span class="a1card-tag">'+esc(opts.tag||(step===4?"New customer":"Preview"))+'</span></div>'
+  +'<div class="a1card-body"><div class="a1avatar" id="a1Avatar">'+(ini?'<span class="initials">'+esc(ini)+"</span>":'<span class="logo-bg" role="img" aria-label="A-One Gifts and Decor logo"></span>')+"</div>"
+  +(opts.verified?'<span class="a1verified"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round"><path d="M4 12.5 9.5 18 20 6.5"/></svg></span>':"")
+  +'<div class="a1card-name" id="a1CardName">'+(name?a1Chars(name):'<span style="color:#c3c6d4">Your name</span>')+"</div>"
+  +'<div class="a1card-email" id="a1CardEmail">'+(email?a1Chars(email)+' <span class="'+(opts.verified?"ok":"lock")+'">· '+(opts.verified?"verified":"only you")+"</span>":'<span style="color:#c3c6d4">your@gmail.com</span>')+"</div>"
+  +'<div class="a1card-stats"><div><b>153</b><span>Products</span></div><div><b>23</b><span>Folders</span></div><div><b>Khatima</b><span>Store</span></div></div>'
+  +"</div></div>"
+  +'<div class="a1stage-caption">'+esc(opts.caption||"Your account builds as you type.")+"</div>"+confetti+"</section>";
+}
+function a1Stepper(step){
+ const labels=["Details","Verify","Name"];
+ return '<div class="a1auth-stepper" aria-hidden="true">'+labels.map((l,i)=>{
+  const n=i+1,cls=n<step?"done":n===step?"active":"";
+  return '<div class="st '+cls+'"><i></i>'+l+(n<step?"<b>✓</b>":"")+"</div>"}).join("")+"</div>";
+}
+function a1Shell(step,title,sub,body,stageOpts,foot){
+ return '<div class="a1auth"><div class="a1auth-form">'
+  +'<div class="a1auth-brandrow a1auth-rise"><div class="a1auth-brand"><span class="logo-bg" role="img" aria-label="A-One Gifts and Decor logo"></span>A1 Gifts &amp; Decor</div><span class="a1auth-steplabel">'+(step===4?"Done":"Step "+step+" of 3")+"</span></div>"
+  +'<h3><span class="a1auth-roll"><span>'+esc(title)+"</span></span></h3>"
+  +'<p class="a1auth-sub a1auth-rise" style="animation-delay:.06s">'+sub+"</p>"
+  +(step<4?a1Stepper(step):"")+body
+  +'<div class="a1auth-foot">'+(foot||"Gifts, decor and celebrations in Khatima")+"</div>"
+  +"</div>"+a1Stage(step,stageOpts)+"</div>";
+}
+function a1Field(id,label,type,attrs,value){
+ return '<div class="a1field" id="wrap-'+id+'"><label for="'+id+'">'+esc(label)+'</label><input id="'+id+'" type="'+type+'" '+(attrs||"")+' value="'+esc(value||"")+'"></div>';
+}
+function a1BindField(id,onInput){
+ const input=$(id),wrap=$("wrap-"+id);if(!input||!wrap)return;
+ const sync=()=>wrap.classList.toggle("filled",!!input.value);
+ input.addEventListener("focus",()=>wrap.classList.add("focused"));
+ input.addEventListener("blur",()=>wrap.classList.remove("focused"));
+ input.addEventListener("input",()=>{sync();wrap.classList.remove("error","shake");if(onInput)onInput(input.value)});
+ sync();
+}
+function a1FieldError(id,message){
+ const wrap=$("wrap-"+id);if(!wrap)return;
+ wrap.classList.add("error");wrap.classList.remove("shake");void wrap.offsetWidth;wrap.classList.add("shake");
+ const label=wrap.querySelector("label");if(label&&message){label.dataset.orig=label.dataset.orig||label.textContent;label.textContent=message}
+}
+function a1BtnBusy(btn,label){
+ btn.disabled=true;btn.dataset.label=btn.innerHTML;
+ btn.innerHTML='<span class="a1auth-spin" aria-hidden="true"></span>'+esc(label||"Please wait...");
+}
+function a1BtnDone(btn){
+ btn.classList.add("done");
+ btn.innerHTML='<svg class="a1auth-check" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5 9.5 18 20 6.5"/></svg>';
+}
+function a1BtnReset(btn){btn.disabled=false;btn.classList.remove("done");if(btn.dataset.label)btn.innerHTML=btn.dataset.label}
 function authSuccessThen(message,fn){
-  $("authTitle").textContent="Welcome";
-  $("authBody").innerHTML='<div class="a1auth"><div class="a1auth-success"><div class="a1auth-tick"><svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12.5 9.5 18 20 6.5"/></svg></div><h3>You are signed in</h3><p class="a1auth-sub">'+esc(message)+'</p></div></div>';
-  const reduce=window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches;
-  setTimeout(fn,reduce?250:950);
+ clearInterval(otpResendTimer);a1KillTweens();
+ const m=String(message||"").match(/Welcome,?\s+([^.]+)/i);
+ const name=m?m[1].trim():(otpState.name||"Customer");
+ $("authTitle").textContent="Welcome";
+ $("authBody").innerHTML=a1Shell(4,"Welcome to A1 Gifts & Decor","You are signed in. "+esc(message),
+  '<div class="a1auth-rise" style="animation-delay:.25s"><button class="a1auth-btn done" type="button" id="a1StartBtn">Start Shopping →</button>'
+  +'<div class="a1auth-note"><span>Your cart is saved with your account. Orders open in WhatsApp with photos.</span></div></div>',
+  {name,email:otpState.email,verified:true,tag:"New customer",caption:"Your account is ready."},"Welcome back, "+esc(name.split(" ")[0]));
+ let done=false;const go=()=>{if(done)return;done=true;fn()};
+ const b=$("a1StartBtn");if(b)b.onclick=go;
+ setTimeout(go,authReduce()?500:2600);
 }
-
 function openAuth(mode="email",message="",email=""){
-  if(user){showAccount();return}
-  clearInterval(otpResendTimer);
-  $("authModal").classList.add("open");syncScrollLock();document.body.classList.add("auth-open");
-  $("authTitle").textContent="Sign In";
-  $("authBody").innerHTML='<div class="a1auth">'+authHero(1)+authMessage(message)
-    +'<div class="a1auth-rise"><h3>Welcome back</h3><p class="a1auth-sub">Enter your Gmail and we will email you a 6-digit OTP. No password needed.</p></div>'
-    +'<div class="a1auth-google a1auth-rise">'+googleAuthBlock()+'</div>'
-    +'<form class="form a1auth-rise" id="emailOtpForm">'
-    +'<div class="field"><label for="authEmail">Gmail Address</label><input id="authEmail" name="email" type="email" inputmode="email" autocomplete="email" placeholder="you@gmail.com" value="'+esc(email)+'" required></div>'
-    +'<div class="error" id="authError" role="alert"></div>'
-    +'<button class="btn btn-maroon" id="sendOtpBtn">Send OTP</button>'
-    +'<div class="a1auth-note"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><span>After the OTP, we will ask your name and finish your account. Every new sign-in asks for an OTP.</span></div>'
-    +'</form></div>';
-  initGoogleButton();
-  $("emailOtpForm").onsubmit=async e=>{
-    e.preventDefault();
-    const f=new FormData(e.target);
-    const enteredEmail=String(f.get("email")||"").trim().toLowerCase();
-    const err=$("authError");
-    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(enteredEmail)){err.textContent="Please enter a valid Gmail address.";return}
-    const btn=$("sendOtpBtn");btn.disabled=true;btn.textContent="Sending OTP...";err.textContent="";
-    try{
-      const d=await api("/api/auth/email-otp/request",{method:"POST",body:JSON.stringify({email:enteredEmail})});
-      otpState={name:"",email:enteredEmail,google:false};
-      showOtpStep(d.retry_after||60);
-      toast("OTP sent to your Gmail.");
-    }catch(error){
-      err.textContent=error.message||"We could not send the OTP. Please try again.";
-      btn.disabled=false;btn.textContent="Send OTP";
-    }
-  };
-  const emailInput=$("authEmail");if(emailInput&&!email)emailInput.focus();
+ if(user){showAccount();return}
+ clearInterval(otpResendTimer);a1KillTweens();
+ otpState={name:"",email:email||"",google:false};
+ $("authModal").classList.add("open");syncScrollLock();document.body.classList.add("auth-open");
+ $("authTitle").textContent="Sign In";
+ $("authBody").innerHTML=a1Shell(1,"Create your account","Join A1 Gifts &amp; Decor. Enter your Gmail and we will email you a 6-digit OTP. No password needed.",
+  authMessage(message)
+  +'<div class="a1auth-rise" style="animation-delay:.1s">'+googleAuthBlock()+"</div>"
+  +'<form id="emailOtpForm" class="a1auth-rise" style="animation-delay:.16s" novalidate>'
+  +a1Field("authEmail","Gmail Address","email",'name="email" inputmode="email" autocomplete="email" required',email)
+  +'<div class="error" id="authError" role="alert"></div>'
+  +'<button class="a1auth-btn" id="sendOtpBtn" type="submit">Send OTP <span aria-hidden="true">→</span></button>'
+  +'<div class="a1auth-note"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#c2187a" stroke-width="2.2" stroke-linecap="round"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><span>After the OTP, we will ask your name and finish your account. Every new sign-in asks for an OTP.</span></div>'
+  +"</form>",
+  {email,caption:"Your account builds as you type."});
+ initGoogleButton();
+ a1BindField("authEmail",v=>{
+  otpState.email=v.trim().toLowerCase();
+  const el=$("a1CardEmail");
+  if(el)el.innerHTML=v.trim()?a1Chars(v.trim())+' <span class="lock">· only you</span>':'<span style="color:#c3c6d4">your@gmail.com</span>';
+ });
+ $("emailOtpForm").onsubmit=async e=>{
+  e.preventDefault();
+  const enteredEmail=$("authEmail").value.trim().toLowerCase();
+  const err=$("authError");
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(enteredEmail)){a1FieldError("authEmail","Enter a valid Gmail address");err.textContent="Please enter a valid Gmail address.";$("authEmail").focus();return}
+  const btn=$("sendOtpBtn");a1BtnBusy(btn,"Sending OTP...");err.textContent="";
+  try{
+   const d=await api("/api/auth/email-otp/request",{method:"POST",body:JSON.stringify({email:enteredEmail})});
+   otpState={name:"",email:enteredEmail,google:false};
+   a1BtnDone(btn);
+   setTimeout(()=>{showOtpStep(d.retry_after||60);toast("OTP sent to your Gmail.")},authReduce()?120:520);
+  }catch(error){
+   err.textContent=error.message||"We could not send the OTP. Please try again.";
+   a1FieldError("authEmail","Could not send OTP");
+   a1BtnReset(btn);
+  }
+ };
+ const emailInput=$("authEmail");if(emailInput&&!email)setTimeout(()=>emailInput.focus(),350);
 }
+/* ---------- OTP twofold SVG model ---------- */
 function showOtpStep(retryAfter){
-  clearInterval(otpResendTimer);
-  $("authTitle").textContent="Verify Email";
-  const half=(id)=>'<div class="a1otp-half" id="'+id+'"><b class="empty">•</b><b class="empty">•</b><b class="empty">•</b></div>';
-  $("authBody").innerHTML='<div class="a1auth">'+authHero(2)
-    +'<div class="a1auth-rise"><h3>Check your Gmail</h3><p class="a1auth-sub">We sent a 6-digit OTP to <b>'+esc(otpState.email)+'</b>. It is valid for 5 minutes.</p></div>'
-    +'<form class="form a1auth-rise" id="otpVerifyForm">'
-    +'<div class="a1otp" id="a1OtpBox"><div class="a1otp-field" aria-hidden="true">'+half("otpHalfL")+'<div class="a1otp-dash"></div>'+half("otpHalfR")+'</div>'
-    +'<label class="sr-only" for="authOtp" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Enter OTP</label>'
-    +'<input class="a1otp-input" id="authOtp" name="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="12" pattern="[0-9 ]*" aria-label="Enter OTP" required></div>'
-    +'<div class="a1otp-status" id="otpStatus" role="status" aria-live="polite"></div>'
-    +'<div class="error" id="otpError" role="alert"></div>'
-    +'<button class="btn btn-maroon" id="verifyOtpBtn">Verify &amp; Continue</button>'
-    +'<div class="otp-actions"><button type="button" class="btn btn-light" id="resendOtpBtn">Resend OTP</button>'
-    +'<button type="button" class="btn btn-light" id="changeEmailBtn">Change Email</button></div></form></div>';
-  const box=$("a1OtpBox"),input=$("authOtp"),status=$("otpStatus"),err=$("otpError");
-  const halves=[$("otpHalfL"),$("otpHalfR")];
-  let checking=false;
-  const digits=()=>input.value.replace(/\D/g,"").slice(0,6);
-  const paint=()=>{
-    const d=digits();
-    if(input.value!==d)input.value=d;
-    halves.forEach((h,hi)=>{
-      const part=d.slice(hi*3,hi*3+3);
-      [...h.children].forEach((b,i)=>{b.textContent=part[i]||"•";b.className=part[i]?"":"empty"});
-      h.classList.toggle("full",part.length===3);
-    });
-    box.classList.remove("wrong");
-    if(d.length===3){halves[0].classList.add("tip-l");setTimeout(()=>halves[0].classList.remove("tip-l"),480)}
-    if(d.length===6){halves[1].classList.add("tip-r");setTimeout(()=>halves[1].classList.remove("tip-r"),480)}
-  };
-  input.addEventListener("input",()=>{err.textContent="";status.textContent="";status.className="a1otp-status";paint();if(digits().length===6&&!checking)$("otpVerifyForm").requestSubmit()});
-  input.addEventListener("paste",e=>{
-    const text=(e.clipboardData||window.clipboardData).getData("text")||"";
-    const found=text.replace(/\D/g,"").slice(0,6);
-    if(found){e.preventDefault();input.value=found;input.dispatchEvent(new Event("input",{bubbles:true}))}
+ clearInterval(otpResendTimer);a1KillTweens();
+ $("authTitle").textContent="Verify Email";
+ $("authBody").innerHTML=a1Shell(2,"Verify your email","Enter the 6-digit code we sent to <b>"+esc(otpState.email)+"</b>. It is valid for 5 minutes.",
+  '<form id="otpVerifyForm" novalidate><div class="a1otp-wrap a1auth-rise">'
+  +'<div class="a1otp-brand"><span class="logo-bg" role="img" aria-label="A-One Gifts and Decor logo"></span></div>'
+  +'<div class="a1otp-title" id="otpTitle">Enter verification code</div>'
+  +'<div class="a1otp-sub" id="otpSub">Enter the 6-digit code we sent to<br><b>'+esc(otpState.email)+"</b></div>"
+  +'<div class="a1otp" id="a1OtpBox"><svg viewBox="0 0 316 120" aria-hidden="true">'
+  +'<defs><clipPath id="a1InkClip"><rect id="a1ClipL" x="0" y="0" width="0" height="120"/><rect id="a1ClipR" x="316" y="0" width="0" height="120"/></clipPath></defs>'
+  +'<g id="a1OtpSvg" style="filter:drop-shadow(0 0 0 rgba(10,10,11,0))">'
+  +'<line id="wellL" stroke="#f2f2f4" stroke-width="56" stroke-linecap="round"/><line id="wellR" stroke="#f2f2f4" stroke-width="56" stroke-linecap="round"/>'
+  +'<line id="inkL" stroke="#0a0a0b" stroke-width="0" stroke-linecap="round"/><line id="inkR" stroke="#0a0a0b" stroke-width="0" stroke-linecap="round"/>'
+  +'<line id="bandL" stroke="rgba(255,255,255,.35)" stroke-width="50" stroke-linecap="round" opacity="0"/><line id="bandR" stroke="rgba(255,255,255,.35)" stroke-width="50" stroke-linecap="round" opacity="0"/>'
+  +'<line id="greenL" stroke="#16a34a" stroke-width="12.6" stroke-linecap="round" opacity="0"/><line id="greenR" stroke="#16a34a" stroke-width="12.6" stroke-linecap="round" opacity="0"/>'
+  +'<g id="dotsG" fill="rgba(10,10,11,.2)"></g>'
+  +'<g id="digitsDark" font-size="30" font-weight="500" text-anchor="middle" fill="#0a0a0b" style="font-variant-numeric:tabular-nums"></g>'
+  +'<g id="digitsLight" font-size="30" font-weight="500" text-anchor="middle" fill="#fff" clip-path="url(#a1InkClip)" style="font-variant-numeric:tabular-nums"></g>'
+  +'<line id="dashEl" stroke="#0a0a0b" stroke-width="3" stroke-linecap="round" opacity=".3"/>'
+  +'<circle id="hingeDot" r="0" fill="#fff"/>'
+  +'<g id="bangG" opacity="0"><line id="bangLine" stroke="#e5484d" stroke-width="3.5" stroke-linecap="round"/><circle id="bangDot" r="2.4" fill="#e5484d"/></g>'
+  +'<circle id="ringEl" cx="158" cy="60" r="52" fill="none" stroke="#16a34a" stroke-width="2" opacity="0"/>'
+  +"</g></svg>"
+  +'<div class="a1otp-chip" id="otpChip" style="left:7.6%;opacity:0"><i></i></div>'
+  +'<label class="sr-only" for="authOtp" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Verification code</label>'
+  +'<input class="a1otp-input" id="authOtp" name="otp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" enterkeyhint="done" aria-label="Verification code" required>'
+  +"</div>"
+  +'<div class="a1otp-status" id="otpStatus" role="status" aria-live="polite">&nbsp;</div>'
+  +'<div id="otpActionRow"><div class="a1otp-actions">'
+  +'<button type="button" class="a1otp-link" id="pasteOtpBtn"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>Paste code</button>'
+  +'<span class="a1otp-resend" id="resendWrap"></span></div></div>'
+  +"</div>"
+  +'<button type="button" class="a1otp-change" id="changeEmailBtn">Wrong address? Change email</button>'
+  +"</form>",
+  {email:otpState.email,name:otpState.name,caption:"Check your Gmail for the code."});
+ const input=$("authOtp"),status=$("otpStatus"),chip=$("otpChip");
+ const SLOTS=[24,72,120,196,244,292];
+ const M={hx:158,hy:60,
+  L:{ang:0,a:42,b:130,w:0,ink:0,apart:0,well:1},
+  R:{ang:0,a:42,b:130,w:0,ink:0,apart:0,well:1},
+  dash:.3,dot:0,dotCol:"#fff",bang:0,lift:0,ring:0,ringA:0,band:-1,bandA:0,
+  greenL:0,greenR:0,dim:1,
+  dig:Array.from({length:6},()=>({ch:"",drop:0,scale:1,alpha:1,dot:1,pour:0,lean:0}))};
+ let state="entry",checking=false,locked=false,prev="",notchTimer=null,verdict=null;
+ const $id=id=>document.getElementById(id);
+ function pt(arm,dist,side){
+  const rad=(side==="L"?180-arm.ang:arm.ang)*Math.PI/180;
+  return [M.hx+Math.cos(rad)*dist,M.hy-Math.sin(rad)*dist];
+ }
+ function setLine(el,p1,p2,w,op){
+  el.setAttribute("x1",p1[0]);el.setAttribute("y1",p1[1]);el.setAttribute("x2",p2[0]);el.setAttribute("y2",p2[1]);
+  if(w!=null)el.setAttribute("stroke-width",w);
+  if(op!=null)el.setAttribute("opacity",op);
+ }
+ function draw(){
+  if(!document.body.contains(input))return;
+  for(const side of ["L","R"]){
+   const arm=M[side],apart=arm.apart*(side==="L"?-1:1);
+   const saveHx=M.hx;M.hx+=apart;
+   const inner=pt(arm,arm.a,side),outer=pt(arm,arm.b,side);
+   setLine($id("well"+side),pt(arm,42,side),pt(arm,130,side),56,arm.well);
+   const inkInner=pt(arm,arm.a+(130-arm.a)*(1-arm.ink)*0+ (arm.a),side);
+   const inkOuter=pt(arm,arm.a+(arm.b-arm.a)*arm.ink,side);
+   setLine($id("ink"+side),side==="L"?inkOuter:inkInner,side==="L"?inkInner:inkOuter,arm.w,arm.w>0?1:0);
+   const g=side==="L"?M.greenL:M.greenR;
+   if(g>0){const gp=pt(arm,arm.b*g,side);setLine($id("green"+side),[M.hx,M.hy],gp,12.6,1)}else $id("green"+side).setAttribute("opacity",0);
+   if(M.band>=0&&M.bandA>0){
+    const bd=130-(130-10)*M.band,bp=pt(arm,bd,side);
+    setLine($id("band"+side),bp,bp,50,M.bandA);
+   }else $id("band"+side).setAttribute("opacity",0);
+   M.hx=saveHx;
+  }
+  const clipL=$id("a1ClipL"),clipR=$id("a1ClipR");
+  clipL.setAttribute("width",M.L.ink>0?158:0);
+  clipR.setAttribute("x",M.R.ink>0?158:316);clipR.setAttribute("width",M.R.ink>0?158:0);
+  const dash=$id("dashEl");
+  setLine(dash,[153,M.hy],[163,M.hy],3,M.dash);
+  const dot=$id("hingeDot");
+  dot.setAttribute("cx",M.hx);dot.setAttribute("cy",M.hy);dot.setAttribute("r",M.dot);dot.setAttribute("fill",M.dotCol);
+  const bang=$id("bangG");bang.setAttribute("opacity",M.bang);
+  setLine($id("bangLine"),[M.hx,M.hy+2-14*M.bang],[M.hx,M.hy-12*M.bang],3.5,1);
+  const bd=$id("bangDot");bd.setAttribute("cx",M.hx);bd.setAttribute("cy",M.hy+9);
+  const ring=$id("ringEl");ring.setAttribute("r",52+72*M.ring);ring.setAttribute("opacity",.5*(1-M.ring)*M.ringA);
+  $id("a1OtpSvg").style.filter="drop-shadow(0 "+(6*M.lift)+"px "+(14*M.lift)+"px rgba("+(M.greenL>0?"22,163,74":"10,10,11")+","+(.24*M.lift)+"))";
+  $id("a1OtpBox").style.opacity=M.dim;
+  let dots="",dark="",light="";
+  M.dig.forEach((d,i)=>{
+   const side=i<3?"L":"R",arm=M[side];
+   const dist=[134,86,38,38,86,134][i];
+   let [x,y]=pt(arm,dist-d.pour,side);
+   x+=arm.apart*(side==="L"?-1:1)+d.lean;y+=d.drop;
+   if(d.dot>0)dots+='<circle cx="'+SLOTS[i]+'" cy="60" r="'+(2.5*d.dot)+'"/>';
+   if(d.ch){
+    const t='<text x="'+x+'" y="'+(y+10.6)+'" opacity="'+d.alpha+'" transform="translate('+x+' '+y+') scale('+d.scale+') translate('+(-x)+' '+(-y)+')">'+d.ch+"</text>";
+    dark+=t;light+=t;
+   }
   });
-  paint();
-  const resendBtn=$("resendOtpBtn");
-  let wait=Math.max(0,Math.round(Number(retryAfter)||0));
-  const paintResend=()=>{
-    if(!document.body.contains(resendBtn)){clearInterval(otpResendTimer);return}
-    resendBtn.disabled=wait>0||checking;
-    resendBtn.textContent=wait>0?("Resend OTP in "+wait+"s"):"Resend OTP";
-  };
-  paintResend();
-  if(wait>0)otpResendTimer=setInterval(()=>{wait--;paintResend();if(wait<=0)clearInterval(otpResendTimer)},1000);
-  resendBtn.onclick=async()=>{
-    resendBtn.disabled=true;resendBtn.textContent="Sending OTP...";
-    try{
-      const d=await api("/api/auth/email-otp/request",{method:"POST",body:JSON.stringify({email:otpState.email})});
-      toast("A new OTP has been sent to your Gmail.");
-      showOtpStep(d.retry_after||60);
-    }catch(error){
-      showOtpStep(error.retry_after||60);
-      const e2=$("otpError");if(e2)e2.textContent=error.message||"We could not resend the OTP. Please try again.";
-    }
-  };
-  $("changeEmailBtn").onclick=()=>{clearInterval(otpResendTimer);googleCredential="";openAuth("email","",otpState.email)};
-  $("otpVerifyForm").onsubmit=async e=>{
-    e.preventDefault();
-    if(checking)return;
-    const otp=digits();
-    if(!/^\d{6}$/.test(otp)){err.textContent="Please enter the 6-digit OTP.";input.focus();return}
-    checking=true;paintResend();
-    box.classList.remove("wrong","success");box.classList.add("checking");
-    box.setAttribute("aria-busy","true");
-    status.textContent="Checking your OTP...";status.className="a1otp-status";err.textContent="";
-    const btn=$("verifyOtpBtn");btn.disabled=true;btn.textContent="Checking...";
-    input.readOnly=true;
-    try{
-      const d=await api("/api/auth/email-otp/verify",{method:"POST",body:JSON.stringify({email:otpState.email,otp})});
-      clearInterval(otpResendTimer);googleCredential="";
-      box.classList.remove("checking");box.classList.add("success");box.removeAttribute("aria-busy");
-      status.textContent="OTP verified";status.className="a1otp-status";
-      const reduce=window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches;
-      setTimeout(()=>{
-        if(d&&d.code==="NAME_REQUIRED"){showNameStep(d);return}
-        authSuccessThen("Welcome, "+d.user.name+".",()=>completeAuth(d,"Welcome, "+d.user.name+"."));
-      },reduce?200:900);
-    }catch(error){
-      checking=false;box.classList.remove("checking");box.classList.add("wrong");box.removeAttribute("aria-busy");
-      input.readOnly=false;
-      const left=error.attempts_remaining;
-      status.innerHTML='<span class="struck">'+esc(otp.slice(0,3)+" · "+otp.slice(3))+'</span> '+(left!=null?("· "+left+" attempt"+(left===1?"":"s")+" left"):"");
-      status.className="a1otp-status err";
-      err.textContent=error.message||"Incorrect OTP. Please try again.";
-      btn.disabled=false;btn.textContent="Verify & Continue";paintResend();
-      setTimeout(()=>{if(document.body.contains(input)){input.value="";paint();input.focus()}},reduceMotion()?100:1600);
-    }
-  };
-  function reduceMotion(){return window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches}
-  if(input)input.focus();
+  $id("dotsG").innerHTML=dots;$id("digitsDark").innerHTML=dark;$id("digitsLight").innerHTML=light;
+ }
+ function swapStatus(html,cls){
+  status.className="a1otp-status "+(cls||"");
+  status.innerHTML=html||"&nbsp;";
+  if(!authReduce())status.animate([{transform:"translateY(7px)",opacity:0},{transform:"none",opacity:1}],{duration:280,delay:60,easing:"cubic-bezier(.22,1,.36,1)",fill:"both"});
+ }
+ function paintChip(){
+  const d=input.value.replace(/\D/g,"");
+  const idx=Math.min(d.length,5);
+  chip.style.left=(SLOTS[idx]/316*100)+"%";
+  chip.style.opacity=(document.activeElement===input&&state==="entry"&&!locked)?1:0;
+ }
+ let blinkTimer=null;
+ input.addEventListener("focus",()=>{
+  chip.classList.remove("blink");paintChip();
+  chip.animate([{transform:"translateX(-50%) scale(.6)",opacity:0},{transform:"translateX(-50%) scale(1)",opacity:1}],{duration:authReduce()?120:320,easing:"cubic-bezier(.34,1.8,.64,1)"});
+  clearTimeout(blinkTimer);blinkTimer=setTimeout(()=>chip.classList.add("blink"),800);
+ });
+ input.addEventListener("blur",()=>{chip.style.opacity=0;chip.classList.remove("blink")});
+ function setHalf(side,full){
+  const arm=M[side];
+  if(full){
+   a1Tw(arm,{w:56},100,0,A1Ease.p2out,draw);
+   a1Tw(arm,{ink:1},220,0,A1Ease.p3inout,draw);
+   a1Tw(arm,{well:0},100,220,A1Ease.p2out,draw);
+   a1Tw(M,{dash:1,lift:1},220,0,A1Ease.p2out,draw);
+   a1Tw(arm,{ang:4.5},160,240,A1Ease.p2out,draw,()=>{
+    M.dig.forEach((d,i)=>{if((side==="L"&&i<3)||(side==="R"&&i>=3))a1Tw(d,{lean:side==="L"?3:-3},160,0,A1Ease.p2out,draw)});
+    a1Tw(arm,{ang:0},1046,140,A1Spring.tip,draw);
+    M.dig.forEach((d,i)=>{if((side==="L"&&i<3)||(side==="R"&&i>=3))a1Tw(d,{lean:0},700,300,A1Spring.tip,draw)});
+   });
+  }else{
+   a1Tw(arm,{well:1},80,0,A1Ease.p2out,draw);
+   a1Tw(arm,{ink:0,w:0,ang:0},160,0,A1Ease.p2out,draw);
+   if(M.L.ink<1&&M.R.ink<1)a1Tw(M,{dash:.3,lift:0},160,0,A1Ease.p2out,draw);
+  }
+ }
+ function applyDigits(next){
+  const old=prev;
+  for(let i=0;i<6;i++){
+   const d=M.dig[i],ch=next[i]||"";
+   if(ch&&old[i]!==ch){
+    d.ch=ch;d.drop=-11;d.scale=1.12;d.alpha=0;
+    const delay=(next.length-old.length>1)?Math.max(0,i-old.length)*60:0;
+    a1Tw(d,{drop:0,scale:1},545,delay,A1Spring.drop,draw);
+    a1Tw(d,{alpha:1},70,delay,A1Ease.p2out,draw);
+    a1Tw(d,{dot:0},120,delay,A1Ease.p2in,draw);
+   }else if(!ch&&old[i]){
+    a1Tw(d,{drop:6,alpha:0},140,0,A1Ease.p2in,draw,()=>{d.ch="";d.drop=0;draw()});
+    a1Tw(d,{dot:1},120,40,A1Ease.p2out,draw);
+   }
+  }
+  const wasL=old.length>=3,wasR=old.length>=6,isL=next.length>=3,isR=next.length>=6;
+  if(isL&&!wasL)setHalf("L",true);if(!isL&&wasL)setHalf("L",false);
+  if(isR&&!wasR)setHalf("R",true);if(!isR&&wasR)setHalf("R",false);
+  prev=next;paintChip();
+ }
+ input.addEventListener("input",()=>{
+  if(state!=="entry")return;
+  let v=input.value.replace(/\D/g,"");
+  const m=input.value.match(/(?<!\d)(\d{3})[\s-]?(\d{3})(?!\d)/);
+  if(m)v=m[1]+m[2];
+  v=v.slice(0,6);input.value=v;
+  if(status.textContent.trim())swapStatus("");
+  applyDigits(v);
+  if(v.length===6&&!checking)setTimeout(()=>{if(input.value.replace(/\D/g,"").length===6)$("otpVerifyForm").requestSubmit()},authReduce()?30:420);
+ });
+ input.addEventListener("paste",e=>{
+  const text=(e.clipboardData||window.clipboardData).getData("text")||"";
+  const m=text.match(/(?<!\d)(\d{3})[\s-]?(\d{3})(?!\d)/);
+  const found=m?m[1]+m[2]:text.replace(/\D/g,"").slice(0,6);
+  if(found){e.preventDefault();input.value=found;input.dispatchEvent(new Event("input",{bubbles:true}))}
+ });
+ $("pasteOtpBtn").onclick=async()=>{
+  try{
+   const text=await navigator.clipboard.readText();
+   const m=text.match(/(?<!\d)(\d{3})[\s-]?(\d{3})(?!\d)/);
+   const found=m?m[1]+m[2]:text.replace(/\D/g,"").slice(0,6);
+   if(found){input.value=found;input.dispatchEvent(new Event("input",{bubbles:true}));return}
+  }catch(e){}
+  input.focus();
+ };
+ /* resend countdown, per-char swap */
+ const resendWrap=$("resendWrap");
+ let wait=Math.max(0,Math.round(Number(retryAfter)||0)),sending=false;
+ function paintResend(){
+  if(!document.body.contains(resendWrap)){clearInterval(otpResendTimer);return}
+  if(sending){resendWrap.textContent="Sending...";return}
+  if(wait>0){
+   const mm=Math.floor(wait/60),ss=String(wait%60).padStart(2,"0");
+   resendWrap.textContent="Resend in "+mm+":"+ss;
+  }else{
+   resendWrap.innerHTML='<button type="button" class="a1otp-link" id="resendOtpBtn" style="padding:10px 4px">Resend code</button>';
+   const b=$("resendOtpBtn");
+   b.disabled=checking||state==="verified";
+   b.onclick=resend;
+  }
+ }
+ async function resend(){
+  if(sending||checking)return;sending=true;paintResend();swapStatus("Sending a new code...");
+  try{
+   const d=await api("/api/auth/email-otp/request",{method:"POST",body:JSON.stringify({email:otpState.email})});
+   toast("A new OTP has been sent to your Gmail.");
+   showOtpStep(d.retry_after||60);
+   setTimeout(()=>{const s=$("otpStatus");if(s)s.textContent="New code sent"},60);
+  }catch(error){
+   sending=false;wait=error.retry_after||0;paintResend();
+   swapStatus("Couldn't send a new code · Try again","err");
+  }
+ }
+ paintResend();
+ if(wait>0)otpResendTimer=setInterval(()=>{wait--;paintResend();if(wait<=0)clearInterval(otpResendTimer)},1000);
+ $("changeEmailBtn").onclick=()=>{clearInterval(otpResendTimer);a1KillTweens();googleCredential="";openAuth("email","",otpState.email)};
+ function notch(){
+  M.band=0;M.bandA=0;
+  a1Tw(M,{band:1},220,0,A1Ease.p2in,draw);
+  a1Tw(M,{bandA:1},80,0,A1Ease.p2out,draw,()=>a1Tw(M,{bandA:0},70,110,A1Ease.p2out,draw));
+  setTimeout(()=>{a1Tw(M,{dot:4.2},60,0,A1Ease.p2out,draw,()=>a1Tw(M,{dot:3},160,0,A1Ease.p2out,draw));
+   a1Tw(M.L,{ang:-2},140,0,A1Ease.back(2.2),draw);a1Tw(M.R,{ang:-2},140,0,A1Ease.back(2.2),draw);
+  },210);
+ }
+ function startChecking(){
+  state="checking";checking=true;input.readOnly=true;chip.style.opacity=0;
+  swapStatus("Checking...");
+  $("pasteOtpBtn").disabled=true;paintResend();
+  setTimeout(()=>{
+   a1Tw(M.L,{a:0},280,0,A1Ease.p3inout,draw);
+   a1Tw(M.R,{a:0},280,0,A1Ease.p3inout,draw);
+   a1Tw(M,{dash:0},140,0,A1Ease.p2out,draw);
+   M.dotCol="#fff";
+   a1Tw(M,{dot:3},260,180,A1Ease.back(2.6),draw);
+  },authReduce()?60:500);
+  setTimeout(()=>{notch();notchTimer=setInterval(notch,340)},authReduce()?200:820);
+ }
+ function stopNotch(){if(notchTimer)clearInterval(notchTimer);notchTimer=null;M.band=-1;M.bandA=0;draw()}
+ function successFold(next){
+  stopNotch();state="verified";clearInterval(otpResendTimer);
+  M.dotCol="#16a34a";
+  a1Tw(M,{dot:4.5},220,0,A1Ease.back(2.4),draw);
+  a1Tw(M,{hx:142.6,hy:104.1},1162,40,A1Spring.fold,draw);
+  a1Tw(M.L,{ang:45,b:54,w:12},1162,40,A1Spring.fold,draw);
+  a1Tw(M.R,{ang:52,b:112,w:12},1162,40,A1Spring.fold,draw);
+  M.dig.forEach((d,i)=>{
+   const dist=[134,86,38,38,86,134][i];
+   a1Tw(d,{pour:dist-4,scale:.45},520,200+dist*1.4,A1Ease.p2in,draw);
+   a1Tw(d,{alpha:0},180,520+dist*1.4,A1Ease.p2out,draw);
+  });
+  setTimeout(()=>{
+   a1Tw(M,{greenL:1},270,0,A1Ease.p2inout,draw);
+   a1Tw(M,{greenR:1},560,0,A1Ease.p2inout,draw);
+   a1Tw(M,{dot:0},300,200,A1Ease.p2out,draw);
+  },720);
+  setTimeout(()=>{
+   $("otpTitle").textContent="Verified";
+   $("otpSub").innerHTML="You are signed in to A1 Gifts &amp; Decor.<br>This device is now trusted.";
+   swapStatus("");
+   M.ring=0;M.ringA=1;a1Tw(M,{ring:1},900,0,A1Ease.p2out,draw);
+   $("otpActionRow").innerHTML='<button type="button" class="a1otp-continue" id="otpContinueBtn">Continue <span aria-hidden="true">→</span></button>';
+   const cb=$("otpContinueBtn");let gone=false;const go=()=>{if(gone)return;gone=true;next()};
+   cb.onclick=go;cb.focus();
+   setTimeout(go,authReduce()?500:3400);
+  },authReduce()?350:980);
+ }
+ function wrongBeat(otp,left){
+  stopNotch();state="entry";checking=false;
+  M.dotCol="#e5484d";
+  a1Tw(M,{dot:3},120,0,A1Ease.p2out,draw);
+  a1Tw(M.L,{a:42,apart:10,ang:0,well:1},597,60,A1Spring.part,draw);
+  a1Tw(M.R,{a:42,apart:10,ang:0,well:1},597,60,A1Spring.part,draw);
+  a1Tw(M,{bang:1,dot:0,lift:0},320,100,A1Ease.back(1.8),draw);
+  a1Tw(M.L,{ink:0,w:0},340,240,A1Ease.p2inout,draw);
+  a1Tw(M.R,{ink:0,w:0},340,240,A1Ease.p2inout,draw);
+  const isLocked=left!=null&&left<=0;
+  setTimeout(()=>swapStatus(isLocked?"Too many attempts · Get a new code":"Incorrect code · "+left+" attempt"+(left===1?"":"s")+" left","err"),180);
+  M.dig.forEach((d,i)=>{
+   a1Tw(d,{drop:10,alpha:0},180,1000+(5-i)*45,A1Ease.p2in,draw,()=>{d.ch="";d.drop=0;draw()});
+   a1Tw(d,{dot:1},140,1080+(5-i)*45,A1Ease.p2out,draw);
+  });
+  setTimeout(()=>{
+   if(!isLocked)swapStatus('<span class="struck">'+otp.slice(0,3)+" "+otp.slice(3)+"</span> didn't match · "+left+" attempt"+(left===1?"":"s")+" left","err");
+  },authReduce()?400:1050);
+  a1Tw(M,{bang:0},300,1360,A1Ease.p2inout,draw);
+  a1Tw(M.L,{apart:0},597,1380,A1Spring.part,draw);
+  a1Tw(M.R,{apart:0},597,1380,A1Spring.part,draw);
+  a1Tw(M,{dash:.3},300,1620,A1Ease.p2out,draw);
+  input.value="";prev="";input.readOnly=false;
+  $("pasteOtpBtn").disabled=false;paintResend();
+  if(isLocked){locked=true;input.disabled=true;$("pasteOtpBtn").disabled=true;a1Tw(M,{dim:.4},400,1700,A1Ease.p2out,draw)}
+  setTimeout(()=>{if(!locked&&document.body.contains(input)){input.focus();paintChip()}},authReduce()?300:1600);
+ }
+ $("otpVerifyForm").onsubmit=async e=>{
+  e.preventDefault();
+  if(checking||locked)return;
+  const otp=input.value.replace(/\D/g,"").slice(0,6);
+  if(!/^\d{6}$/.test(otp)){swapStatus("Please enter the 6-digit OTP.","err");input.focus();return}
+  startChecking();
+  const started=Date.now();
+  let result=null,error=null;
+  try{result=await api("/api/auth/email-otp/verify",{method:"POST",body:JSON.stringify({email:otpState.email,otp})})}
+  catch(err){error=err}
+  const minWait=authReduce()?250:1250,elapsed=Date.now()-started;
+  if(elapsed<minWait)await new Promise(r=>setTimeout(r,minWait-elapsed));
+  if(result){
+   googleCredential="";
+   successFold(()=>{
+    if(result.code==="NAME_REQUIRED"){showNameStep(result);return}
+    authSuccessThen("Welcome, "+result.user.name+".",()=>completeAuth(result,"Welcome, "+result.user.name+"."));
+   });
+  }else{
+   wrongBeat(otp,error&&error.attempts_remaining!=null?error.attempts_remaining:null);
+  }
+ };
+ draw();setTimeout(()=>input.focus(),380);
+}
+function showNameStep(d){
+ clearInterval(otpResendTimer);a1KillTweens();
+ $("authTitle").textContent="Your Name";
+ const suggested=d.suggested_name||otpState.name||"";
+ $("authBody").innerHTML=a1Shell(3,"Almost there","OTP verified for <b>"+esc(otpState.email)+"</b>. Enter your name to finish creating your account.",
+  '<form id="nameStepForm" class="a1auth-rise" novalidate>'
+  +a1Field("authName","Your Name","text",'name="name" autocomplete="name" required',suggested)
+  +'<div class="error" id="nameError" role="alert"></div>'
+  +'<button class="a1auth-btn" id="finishAccountBtn" type="submit">Finish <span aria-hidden="true">→</span></button>'
+  +'<div class="a1auth-note"><span>Your name will appear on your orders. You can change it later in My Account.</span></div></form>',
+  {email:otpState.email,name:suggested,verified:true,caption:"Your profile builds as you type."});
+ const paintName=v=>{
+  otpState.name=v.trim();
+  const n=$("a1CardName"),av=$("a1Avatar"),ini=a1Initials(v);
+  if(n)n.innerHTML=v.trim()?a1Chars(v.trim()):'<span style="color:#c3c6d4">Your name</span>';
+  if(av)av.innerHTML=ini?'<span class="initials">'+esc(ini)+"</span>":'<span class="logo-bg" role="img" aria-label="A-One Gifts and Decor logo"></span>';
+ };
+ a1BindField("authName",paintName);paintName(suggested);
+ $("nameStepForm").onsubmit=async e=>{
+  e.preventDefault();
+  const name=$("authName").value.trim(),err=$("nameError");
+  if(name.length<2){a1FieldError("authName","Please enter your name");err.textContent="Please enter your name.";$("authName").focus();return}
+  const btn=$("finishAccountBtn");a1BtnBusy(btn,"Creating your account...");err.textContent="";
+  try{
+   const done=await api("/api/auth/email-otp/complete",{method:"POST",body:JSON.stringify({email:otpState.email,completion_token:d.completion_token,name})});
+   a1BtnDone(btn);
+   setTimeout(()=>authSuccessThen("Welcome, "+done.user.name+".",()=>completeAuth(done,"Welcome, "+done.user.name+".")),authReduce()?150:560);
+  }catch(error){
+   err.textContent=error.message||"We could not finish your account. Please try again.";
+   a1BtnReset(btn);
+  }
+ };
+ const nameInput=$("authName");if(nameInput)setTimeout(()=>{nameInput.focus();nameInput.select()},350);
 }
 
-function showNameStep(d){
-  clearInterval(otpResendTimer);
-  $("authTitle").textContent="Your Name";
-  const suggested=esc(d.suggested_name||otpState.name||"");
-  $("authBody").innerHTML='<div class="a1auth">'+authHero(3)
-    +'<div class="a1auth-rise"><h3>Almost there</h3><p class="a1auth-sub">OTP verified for <b>'+esc(otpState.email)+'</b>. Enter your name to finish creating your account.</p></div>'
-    +'<form class="form a1auth-rise" id="nameStepForm">'
-    +'<div class="field"><label for="authName">Your Name</label><input id="authName" name="name" autocomplete="name" placeholder="Your full name" value="'+suggested+'" required></div>'
-    +'<div class="error" id="nameError" role="alert"></div>'
-    +'<button class="btn btn-maroon" id="finishAccountBtn">Finish</button></form></div>';
-  $("nameStepForm").onsubmit=async e=>{
-    e.preventDefault();
-    const name=String(new FormData(e.target).get("name")||"").trim();
-    const err=$("nameError");
-    if(name.length<2){err.textContent="Please enter your name.";return}
-    const btn=$("finishAccountBtn");btn.disabled=true;btn.textContent="Please wait...";err.textContent="";
-    try{
-      const done=await api("/api/auth/email-otp/complete",{method:"POST",body:JSON.stringify({email:otpState.email,completion_token:d.completion_token,name})});
-      authSuccessThen("Welcome, "+done.user.name+".",()=>completeAuth(done,"Welcome, "+done.user.name+"."));
-    }catch(error){
-      err.textContent=error.message||"We could not finish your account. Please try again.";
-      btn.disabled=false;btn.textContent="Finish";
-    }
-  };
-  const nameInput=$("authName");if(nameInput){nameInput.focus();nameInput.select()}
-}
 
 const GOOGLE_CLIENT_ID="496723515173-beo88qgijlblltjjsbsus6u9cofhreo3.apps.googleusercontent.com";
 let googleCredential="",googleScriptPromise=null,googleInitDone=false;
@@ -3228,6 +3633,11 @@ footer{padding-bottom:28px}
 .pbody{min-width:0}
 .pp-main{max-height:52dvh}
 .video-loading{pointer-events:none!important}
+</style>
+<style id="a1-auth-full-fix">
+#authModal .modal-card:has(.a1auth){width:min(920px,96vw)!important;padding:0!important;border-radius:32px}
+.a1auth-brand{white-space:nowrap}.a1auth-steplabel{white-space:nowrap}
+@media(max-width:760px){#authModal .modal-card:has(.a1auth){width:min(460px,96vw)!important}.a1stage{min-height:252px}.a1card{top:52px}}
 </style>
 </body>
 </html>
