@@ -41,6 +41,10 @@ import android.view.animation.DecelerateInterpolator;
 import android.view.animation.OvershootInterpolator;
 import android.widget.Button;
 import android.provider.Settings;
+import android.provider.OpenableColumns;
+import android.database.Cursor;
+import android.content.ClipboardManager;
+import android.content.ClipData;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
@@ -100,8 +104,8 @@ public class MainActivity extends Activity {
     private static final String IMAGE_BASE = "https://aonegiftsanddecor.pages.dev";
     private static final int REQ_PICK_PHOTO = 41;
     // Embedded app version: keep in sync with AndroidManifest.xml.
-    private static final String APP_VERSION = "9.1";
-    private static final int APP_VERSION_CODE = 91;
+    private static final String APP_VERSION = "9.2";
+    private static final int APP_VERSION_CODE = 92;
     // The GitHub release tag stays "v4.0"; the release NAME carries the
     // real version, e.g. "A1 Gifts & Decor Admin v9.1".
     private static final String UPDATE_API_URL =
@@ -160,6 +164,20 @@ public class MainActivity extends Activity {
             cBorder = Color.parseColor("#F8C8DE");
             cSoft = Color.parseColor("#FFE0EE");
         }
+        // System bars follow the theme too: the static light theme
+        // left a white navigation bar under the dark UI.
+        try {
+            getWindow().setStatusBarColor(cPrimaryDark);
+            getWindow().setNavigationBarColor(cBg);
+            getWindow().setBackgroundDrawable(
+                    new android.graphics.drawable.ColorDrawable(cBg));
+            if (Build.VERSION.SDK_INT >= 23) {
+                int flags = getWindow().getDecorView().getSystemUiVisibility();
+                if (dark) flags &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                else flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                getWindow().getDecorView().setSystemUiVisibility(flags);
+            }
+        } catch (Exception ignored) { }
     }
 
     private SharedPreferences prefs;
@@ -199,6 +217,11 @@ public class MainActivity extends Activity {
     private String sectionFilter = "all";
     private String stockFilter = null; // null | "low" | "out"
     private String sortMode = "newest";
+    private String statusFilter = "all"; // all | active | inactive
+    private String folderSearch = "";
+    private int lastApiRetryAfter = 0;
+    private int lastApiAttemptsRemaining = -1;
+    private String lastApiErrorCode = "";
     private String editorSection = "product";
     private String editorFolder = "";
     private String editorFolderSection = "product";
@@ -206,6 +229,8 @@ public class MainActivity extends Activity {
     private boolean inEditor = false;
     private boolean inMainShell = false;
     private View backOverlay = null;
+    private FrameLayout successOverlay = null;
+    private Runnable successAfter = null;
     private long lastDashboardBackAt = 0;
     private JSONObject editingProduct;
     private String editorImageData = "";
@@ -217,6 +242,18 @@ public class MainActivity extends Activity {
     private android.app.AlertDialog compressDialog;
     private ProgressBar compressBar;
     private TextView compressText;
+    // Cloud upload overlay (web-admin parity, v9.2)
+    private FrameLayout uploadOverlay;
+    private Button uploadMiniPill;
+    private CloudUploadView uploadCloud;
+    private TextView uploadTitleView, uploadSubView, uploadPillView;
+    private Button uploadHideBtn;
+    private final List<UploadItem> uploadItems = new ArrayList<>();
+    private boolean uploadBusy = false;
+    private boolean uploadSavingMode = false;
+    private boolean uploadAllSuccess = false;
+    private int uploadActiveIndex = -1;
+    private int uploadGeneration = 0;
     private EditText editorNameInput, editorOrderIdInput, editorDescInput;
     private EditText editorPriceInput, editorMrpInput, editorStockInput;
     private Switch editorStatusSwitch;
@@ -290,6 +327,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        // Splash recovery: if we were backgrounded/paused during the
+        // splash and its deadline has passed, move forward now.
         if (splashShowing && !splashTransitionDone
                 && System.currentTimeMillis() >= splashDeadlineMs) {
             final int gen = splashGeneration;
@@ -526,6 +565,12 @@ public class MainActivity extends Activity {
     }
 
     private void countUp(final TextView tv, final int target) {
+        // Data-refresh re-renders must not recount from zero (looked
+        // like a second entrance); only a genuine entrance counts.
+        if (!entranceMotionArmed) {
+            tv.setText(String.valueOf(Math.max(0, target)));
+            return;
+        }
         ValueAnimator old = countAnimators.remove(tv);
         if (old != null) old.cancel();
         final int end = Math.max(0, target);
@@ -728,7 +773,7 @@ public class MainActivity extends Activity {
                 c.drawPath(petalPath, paint);
                 c.restore();
             }
-            if (running && isAttachedToWindow() && getVisibility() == View.VISIBLE) {
+            if (running && isAttachedToWindow() && isShown()) {
                 if (getGlobalVisibleRect(visibleRect) && !visibleRect.isEmpty())
                     // Full-screen wash ~20fps; small cards ~10fps (several
                     // run at once on Dashboard - keep low-end phones smooth).
@@ -1088,6 +1133,9 @@ public class MainActivity extends Activity {
         apiOnce(method, path, body, wrapped);
     }
     private void apiOnce(final String method, final String path, final JSONObject body, final ApiCallback cb) {
+        lastApiRetryAfter = 0;
+        lastApiAttemptsRemaining = -1;
+        lastApiErrorCode = "";
         io.execute(new Runnable() {
             @Override public void run() {
                 HttpURLConnection conn = null;
@@ -1137,9 +1185,11 @@ public class MainActivity extends Activity {
                                     if (snippet.length() > 140) snippet = snippet.substring(0, 140);
                                     err = "Server error HTTP " + fcode
                                             + (snippet.isEmpty() ? ". Please try again." : ": " + snippet);
-                                } else if (!result.optString("code", "").isEmpty()) {
-                                    err = err + " [" + result.optString("code", "") + "]";
                                 }
+                                lastApiErrorCode = result.optString("code", "");
+                                lastApiRetryAfter = result.optInt("retry_after", 0);
+                                lastApiAttemptsRemaining = result.has("attempts_remaining")
+                                        ? result.optInt("attempts_remaining", -1) : -1;
                                 cb.onError(err, fcode);
                             }
                         }
@@ -1308,7 +1358,7 @@ public class MainActivity extends Activity {
             conn.setRequestProperty("Accept", "image/webp,image/png,image/jpeg,image/*");
             // Inactive-product media needs the admin token (worker 404s
             // it publicly); only ever send it to our own API origin.
-            if (url.startsWith(API_BASE) && token != null && !token.isEmpty()) {
+            if (url.startsWith(API_BASE + "/") && token != null && !token.isEmpty()) {
                 conn.setRequestProperty("Authorization", "Bearer " + token);
             }
             int code = conn.getResponseCode();
@@ -1320,7 +1370,12 @@ public class MainActivity extends Activity {
             byte[] buf = new byte[8192];
             int n;
             while ((n = is.read(buf)) != -1) {
-                if (n > 0) bos.write(buf, 0, n);
+                if (n > 0) {
+                    bos.write(buf, 0, n);
+                    // A runaway/huge response must not OOM the loader
+                    // (and then retry and OOM again).
+                    if (bos.size() > 16 * 1024 * 1024) { is.close(); return null; }
+                }
             }
             is.close();
             byte[] bytes = bos.toByteArray();
@@ -1347,7 +1402,14 @@ public class MainActivity extends Activity {
             return null;
         } catch (Throwable ignored) { }
         // Fallbacks: plain full decode, then stream decode. Covers
-        // bounds-decode quirks on some WebP variants.
+        // bounds-decode quirks on some WebP variants. Never full-decode
+        // a huge image the sampled path already rejected.
+        try {
+            BitmapFactory.Options b = new BitmapFactory.Options();
+            b.inJustDecodeBounds = true;
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.length, b);
+            if (Math.max(b.outWidth, b.outHeight) > 4096) return null;
+        } catch (Throwable ignored) { }
         try {
             Bitmap bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
             if (bmp != null) return bmp;
@@ -1457,14 +1519,15 @@ public class MainActivity extends Activity {
                     null, Shader.TileMode.CLAMP));
             canvas.drawRoundRect(new RectF(0, 0, w, h), h / 2, h / 2, paint);
             paint.setShader(null);
-            if (running && isAttachedToWindow() && getVisibility() == View.VISIBLE)
+            if (running && isAttachedToWindow() && isShown())
                 postInvalidateDelayed(50);
         }
     }
 
     /** Determinate splash loading bar: clearly visible track with a
      *  pink fill that grows over the splash duration, plus a soft
-     *  shimmer sweep. The old shimmer-only track looked empty. */
+     *  shimmer sweep. The old shimmer-only track was so light it
+     *  looked empty/stuck. */
     private class SplashProgressView extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final long startedAt = System.currentTimeMillis();
@@ -1479,16 +1542,19 @@ public class MainActivity extends Activity {
             if (w == 0 || h == 0) return;
             float progress = Math.min(1f,
                     (System.currentTimeMillis() - startedAt) / (float) durationMs);
+            // Visible track in both themes.
             paint.setShader(null);
             paint.setColor(dark ? Color.parseColor("#5C2A47")
                                 : Color.parseColor("#F3A9CC"));
             canvas.drawRoundRect(new RectF(0, 0, w, h), h / 2, h / 2, paint);
+            // Growing pink fill.
             float fillW = Math.max(h, w * progress);
             paint.setShader(new LinearGradient(0, 0, fillW, 0,
                     new int[]{cPrimaryDark, cPrimary, cAccent},
                     null, Shader.TileMode.CLAMP));
             canvas.drawRoundRect(new RectF(0, 0, fillW, h), h / 2, h / 2, paint);
             paint.setShader(null);
+            // Shimmer sweep over the filled part.
             sweep += 0.03f;
             if (sweep > 1.25f) sweep = -0.25f;
             float cx = sweep * fillW;
@@ -1497,7 +1563,7 @@ public class MainActivity extends Activity {
                     null, Shader.TileMode.CLAMP));
             canvas.drawRoundRect(new RectF(0, 0, fillW, h), h / 2, h / 2, paint);
             paint.setShader(null);
-            if (isAttachedToWindow() && getVisibility() == View.VISIBLE && progress < 1f)
+            if (isAttachedToWindow() && isShown() && progress < 1f)
                 postInvalidateDelayed(33);
         }
     }
@@ -1582,7 +1648,15 @@ public class MainActivity extends Activity {
     }
 
     private void showSuccess(String message, final Runnable after) {
+        if (successOverlay != null) {
+            FrameLayout old = successOverlay;
+            successOverlay = null; successAfter = null;
+            cancelViewTreeAnimations(old);
+            if (old.getParent() == root) root.removeView(old);
+        }
         final FrameLayout overlay = new FrameLayout(this);
+        successOverlay = overlay;
+        successAfter = after;
         overlay.setBackgroundColor(Color.argb(120, 40, 5, 25));
         overlay.setClickable(true);
         LinearLayout box = column();
@@ -1608,15 +1682,23 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         popIn(box);
         main.postDelayed(new Runnable() {
-            @Override public void run() {
-                // Screen changed while success was showing: do not
-                // ghost-navigate from a detached overlay.
-                if (overlay.getParent() != root) return;
-                cancelViewTreeAnimations(overlay);
-                root.removeView(overlay); if (backOverlay == overlay) backOverlay = null;
-                if (after != null) after.run();
-            }
+            @Override public void run() { finishSuccess(overlay); }
         }, 1150);
+    }
+
+    /** Close the success overlay and run its navigation exactly once.
+     *  Back-press during the success animation finishes it instead of
+     *  falling through to the editor draft prompt for a saved product. */
+    private void finishSuccess(FrameLayout overlay) {
+        if (successOverlay != overlay) return;
+        successOverlay = null;
+        Runnable after = successAfter;
+        successAfter = null;
+        if (overlay.getParent() != root) return;
+        cancelViewTreeAnimations(overlay);
+        root.removeView(overlay);
+        if (backOverlay == overlay) backOverlay = null;
+        if (after != null) after.run();
     }
 
     /** Custom pop-in confirm dialog (replaces plain AlertDialog). */
@@ -1890,8 +1972,10 @@ public class MainActivity extends Activity {
         }, 1600);
     }
 
-    /** Move past the splash exactly once; retry if not attached yet
-     *  instead of giving up forever. */
+    /** Move past the splash exactly once. If the splash/root is not
+     *  attached yet (slow first layout, backgrounded start), retry
+     *  briefly instead of giving up forever; after a grace period,
+     *  transition anyway as long as the activity is alive. */
     private void attemptSplashTransition(final int gen) {
         if (gen != splashGeneration || !splashShowing || splashTransitionDone) return;
         if (isFinishing()) return;
@@ -1953,7 +2037,7 @@ public class MainActivity extends Activity {
         title.setGravity(Gravity.CENTER);
         page.addView(title, lpMargins(ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 0, 14, 0, 0));
-        TextView sub = text("Admin Panel - sign in to manage your store", 15, cMuted, false);
+        TextView sub = text("Restricted Access - Admin Gateway", 15, cMuted, false);
         sub.setGravity(Gravity.CENTER);
         page.addView(sub, lpMargins(ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 0, 6, 0, 24));
@@ -2005,7 +2089,7 @@ public class MainActivity extends Activity {
         error.setPadding(dp(2), dp(12), 0, 0);
         card.addView(error);
 
-        Button signIn = primaryButton("Sign In");
+        final Button signIn = primaryButton("Access Admin Console");
         card.addView(signIn, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 0, 18, 0, 0));
         signIn.setOnClickListener(new View.OnClickListener() {
@@ -2023,6 +2107,7 @@ public class MainActivity extends Activity {
                 try {
                     body.put("identifier", id);
                     body.put("password", pass);
+                    body.put("context", "admin");
                 } catch (Exception ignored) { }
                 api("POST", "/api/auth/login", body, new ApiCallback() {
                     @Override public void onOk(JSONObject json) {
@@ -2045,13 +2130,48 @@ public class MainActivity extends Activity {
                     }
                     @Override public void onError(String message, int code) {
                         setLoading(false, "");
-                        error.setText(message);
+                        if (lastApiRetryAfter > 0) {
+                            final int[] left = {lastApiRetryAfter};
+                            signIn.setEnabled(false);
+                            signIn.setAlpha(0.55f);
+                            final Runnable[] tick = new Runnable[1];
+                            tick[0] = new Runnable() {
+                                @Override public void run() {
+                                    if (left[0] <= 0) {
+                                        signIn.setEnabled(true);
+                                        signIn.setAlpha(1f);
+                                        signIn.setText("Access Admin Console");
+                                        error.setText("You can try again now.");
+                                        return;
+                                    }
+                                    signIn.setText("Wait " + left[0] + "s");
+                                    error.setText("Too many wrong attempts. Please wait "
+                                            + left[0] + " seconds, then try again.");
+                                    left[0]--;
+                                    main.postDelayed(tick[0], 1000);
+                                }
+                            };
+                            tick[0].run();
+                        } else {
+                            String msg = message;
+                            if (lastApiAttemptsRemaining >= 0
+                                    && !msg.toLowerCase().contains("attempt")) {
+                                msg = msg + " " + lastApiAttemptsRemaining
+                                        + " attempt(s) left before a short pause.";
+                            }
+                            error.setText(msg);
+                        }
                         shake(card);
                     }
                 });
             }
         });
         page.addView(card);
+        TextView secureNote = text("Attempts are logged. 5 wrong attempts pause sign-in for 60 seconds - never permanently, so the shop owner can always try again.",
+                12, cMuted, false);
+        secureNote.setGravity(Gravity.CENTER);
+        page.addView(secureNote, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 12, 14, 12, 0));
 
         TextView foot = text("A1 Gifts & Decor v" + APP_VERSION + " - Native", 12, cMuted, false);
         foot.setGravity(Gravity.CENTER);
@@ -2174,7 +2294,7 @@ public class MainActivity extends Activity {
         // Entrance once per genuine navigation; same-screen rebuilds
         // (dark toggle) stay instant. Old screen already cleared
         // above, so no ghost/overlap is possible.
-        renderTab(genuineNavigation);
+        renderTab(genuineNavigation, genuineNavigation);
     }
 
     /** Pull down at top to refresh: needs a long deliberate pull (~130dp raw,
@@ -2379,7 +2499,17 @@ public class MainActivity extends Activity {
     }
 
     private void renderTab(boolean animateEntrance) {
+        renderTab(animateEntrance, false);
+    }
+
+    private void renderTab(boolean animateEntrance, boolean scrollTop) {
         if (contentBox == null) return;
+        // In-place re-renders (refresh, chips, dark toggle, delete)
+        // keep the scroll position; only genuine navigation and
+        // sub-page open/close jump to the top. Rebuilding collapses
+        // the content height, so restore after layout.
+        final int keepScrollY = (!scrollTop && mainScroll != null)
+                ? mainScroll.getScrollY() : 0;
         // Old views cancelled+removed before new ones are added:
         // entrance animates ONLY the new screen, never a ghost.
         // If data has not arrived yet, defer the one entrance to the
@@ -2392,7 +2522,7 @@ public class MainActivity extends Activity {
             pendingEntranceToken = -1;
         }
         clearContainer(contentBox);
-        if (mainScroll != null) mainScroll.scrollTo(0, 0);
+        if (mainScroll != null && scrollTop) mainScroll.scrollTo(0, 0);
         entranceMotionArmed = animateEntrance && !deferEntrance;
         if ("dashboard".equals(currentTab)) renderDashboard();
         else if ("folders".equals(currentTab)) renderFolders();
@@ -2402,6 +2532,12 @@ public class MainActivity extends Activity {
         else renderSettings();
         if (entranceMotionArmed) stagger(contentBox, 30);
         entranceMotionArmed = false;
+        if (keepScrollY > 0 && mainScroll != null) {
+            final ScrollView sc = mainScroll;
+            sc.post(new Runnable() {
+                @Override public void run() { sc.scrollTo(0, keepScrollY); }
+            });
+        }
     }
 
     private TextView heading(String s) {
@@ -2477,8 +2613,12 @@ public class MainActivity extends Activity {
         final int[] pending = {6};
         final boolean[] failed = {false};
         ApiCallback done = new ApiCallback() {
-            @Override public void onOk(JSONObject json) { finish(); }
+            @Override public void onOk(JSONObject json) {
+                if (generation != refreshGeneration) return;
+                finish();
+            }
             @Override public void onError(String message, int code) {
+                if (generation != refreshGeneration) return;
                 if (code == 401) {
                     // Six parallel 401s must expire the session once,
                     // not rebuild the login screen six times (blink).
@@ -2508,13 +2648,14 @@ public class MainActivity extends Activity {
                                 pendingEntranceToken == screenInstanceSeq
                                 && entrancePlayedToken != screenInstanceSeq;
                         pendingEntranceToken = -1;
-                        renderTab(pendingEntrance);
+                        renderTab(pendingEntrance, pendingEntrance);
                     }
                 }
             }
         };
         api("GET", "/api/admin/stats", null, new ApiCallback() {
             @Override public void onOk(JSONObject json) {
+                if (generation != refreshGeneration) return;
                 stats = json.optJSONObject("stats");
                 JSONObject admin = json.optJSONObject("admin");
                 if (admin != null) {
@@ -2527,6 +2668,7 @@ public class MainActivity extends Activity {
         });
         api("GET", "/api/admin/products", null, new ApiCallback() {
             @Override public void onOk(JSONObject json) {
+                if (generation != refreshGeneration) return;
                 products.clear();
                 JSONArray arr = json.optJSONArray("products");
                 if (arr != null) for (int i = 0; i < arr.length(); i++) products.add(arr.optJSONObject(i));
@@ -2536,27 +2678,31 @@ public class MainActivity extends Activity {
         });
         api("GET", "/api/admin/folders", null, new ApiCallback() {
             @Override public void onOk(JSONObject json) {
+                if (generation != refreshGeneration) return;
                 categories.clear();
                 JSONArray arr = json.optJSONArray("folders");
                 if (arr != null) for (int i = 0; i < arr.length(); i++) categories.add(arr.optJSONObject(i));
                 done.onOk(json);
             }
             @Override public void onError(String m, int c) {
+                if (generation != refreshGeneration) return;
                 if (c == 401) { done.onError(m, c); return; }
                 // Older backend without folder API: fall back to categories.
                 api("GET", "/api/categories", null, new ApiCallback() {
                     @Override public void onOk(JSONObject json) {
+                if (generation != refreshGeneration) return;
                         categories.clear();
                         JSONArray arr = json.optJSONArray("categories");
                         if (arr != null) for (int i = 0; i < arr.length(); i++) categories.add(arr.optJSONObject(i));
                         done.onOk(json);
                     }
-                    @Override public void onError(String m2, int c2) { done.onError(m2, c2); }
+                    @Override public void onError(String m2, int c2) { if (generation != refreshGeneration) return; done.onError(m2, c2); }
                 });
             }
         });
         api("GET", "/api/admin/customers", null, new ApiCallback() {
             @Override public void onOk(JSONObject json) {
+                if (generation != refreshGeneration) return;
                 customers.clear();
                 JSONArray arr = json.optJSONArray("customers");
                 if (arr != null) for (int i = 0; i < arr.length(); i++) customers.add(arr.optJSONObject(i));
@@ -2566,12 +2712,14 @@ public class MainActivity extends Activity {
         });
         api("GET", "/api/admin/login-events/monthly", null, new ApiCallback() {
             @Override public void onOk(JSONObject json) {
+                if (generation != refreshGeneration) return;
                 monthlyLogins.clear();
                 JSONArray arr = json.optJSONArray("months");
                 if (arr != null) for (int i = 0; i < arr.length(); i++) monthlyLogins.add(arr.optJSONObject(i));
                 done.onOk(json);
             }
             @Override public void onError(String m, int c) {
+                if (generation != refreshGeneration) return;
                 // Older backend without Monthly Logins: show empty state,
                 // no error toast for this optional section.
                 if (c == 401) { done.onError(m, c); return; }
@@ -2581,12 +2729,14 @@ public class MainActivity extends Activity {
         });
         api("GET", "/api/admin/orders", null, new ApiCallback() {
             @Override public void onOk(JSONObject json) {
+                if (generation != refreshGeneration) return;
                 orders.clear();
                 JSONArray arr = json.optJSONArray("orders");
                 if (arr != null) for (int i = 0; i < arr.length(); i++) orders.add(arr.optJSONObject(i));
                 done.onOk(json);
             }
             @Override public void onError(String m, int c) {
+                if (generation != refreshGeneration) return;
                 if (c == 401) { done.onError(m, c); return; }
                 orders.clear();
                 done.onOk(new JSONObject());
@@ -2595,9 +2745,16 @@ public class MainActivity extends Activity {
     }
 
     private void sessionExpired() {
+        refreshGeneration++; // stale in-flight callbacks must not render
+        refreshingAll = false;
+        refreshQueued = false;
         setLoading(false, "");
+        uploadClose();
         token = "";
         user = null;
+        statusFilter = "all"; folderSearch = "";
+        products.clear(); categories.clear(); customers.clear();
+        monthlyLogins.clear(); orders.clear(); stats = null;
         prefs.edit().remove("token").remove("user").apply();
         toast("Session expired. Please sign in again.");
         showLogin();
@@ -2724,7 +2881,36 @@ public class MainActivity extends Activity {
                             showMain("products");
                         }
                     };
-                    open.run();
+                    if (index == selected[0] || halfWidth[0] <= 0) {
+                        open.run();
+                        return;
+                    }
+                    // Slide the oval indicator to the tapped side first
+                    // (it previously jumped straight to the list), then
+                    // navigate. Guarded so a screen change mid-slide
+                    // cannot ghost-navigate.
+                    selected[0] = index;
+                    for (int j = 0; j < 2; j++) {
+                        boolean sel = j == index;
+                        labels[j][0].setTextColor(sel ? selectedTitle : idleTitle);
+                        labels[j][1].setTextColor(sel ? selectedSub : idleSub);
+                        labels[j][2].setTextColor(sel ? selectedTitle : idleTitle);
+                    }
+                    ValueAnimator slide = ValueAnimator.ofFloat(
+                            indicator.getTranslationX(), index * halfWidth[0]);
+                    slide.setDuration(240);
+                    slide.setInterpolator(new DecelerateInterpolator(1.6f));
+                    slide.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+                        @Override public void onAnimationUpdate(ValueAnimator a) {
+                            indicator.setTranslationX((Float) a.getAnimatedValue());
+                        }
+                    });
+                    slide.start();
+                    main.postDelayed(new Runnable() {
+                        @Override public void run() {
+                            if (wrap.isAttachedToWindow()) open.run();
+                        }
+                    }, 250);
                 }
             });
             options.addView(side);
@@ -2895,8 +3081,16 @@ public class MainActivity extends Activity {
             contentBox.addView(emptyCard("No products yet. Pull down to refresh or add your first product."));
             return;
         }
+        List<JSONObject> recent = new ArrayList<>();
+        for (JSONObject p : products)
+            if ("active".equals(p.optString("status", "active"))) recent.add(p);
+        Collections.sort(recent, new Comparator<JSONObject>() {
+            @Override public int compare(JSONObject a, JSONObject b) {
+                return b.optString("updated_at", "").compareTo(a.optString("updated_at", ""));
+            }
+        });
         int shown = 0;
-        for (JSONObject p : products) {
+        for (JSONObject p : recent) {
             if (shown >= 6) break;
             contentBox.addView(productRow(p), lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 0, 10));
@@ -2972,20 +3166,56 @@ public class MainActivity extends Activity {
             }
         });
         contentBox.addView(addFolder, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT, 0, 4, 0, 14));
+                ViewGroup.LayoutParams.WRAP_CONTENT, 0, 4, 0, 10));
+        final EditText folderSearchInput = input("Search folders", InputType.TYPE_CLASS_TEXT);
+        folderSearchInput.setText(folderSearch);
+        folderSearchInput.setSelection(folderSearch.length());
+        folderSearchInput.setMinHeight(dp(52));
+        folderSearchInput.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) {
+                folderSearch = s.toString();
+                if (pendingSearchRender != null) main.removeCallbacks(pendingSearchRender);
+                pendingSearchRender = new Runnable() {
+                    @Override public void run() { renderTab(false); }
+                };
+                main.postDelayed(pendingSearchRender, 250);
+            }
+            @Override public void afterTextChanged(Editable s) { }
+        });
+        contentBox.addView(folderSearchInput, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 0, 14));
+        if (!folderSearch.isEmpty()) {
+            folderSearchInput.post(new Runnable() {
+                @Override public void run() {
+                    folderSearchInput.requestFocus();
+                    folderSearchInput.setSelection(folderSearchInput.getText().length());
+                }
+            });
+        }
         if (categories.isEmpty()) {
             contentBox.addView(emptyCard("No folders yet. Tap Add New Folder to create your first folder."));
             return;
         }
+        List<JSONObject> visibleFolders = new ArrayList<>();
+        String fq = folderSearch.trim().toLowerCase(Locale.US);
+        for (JSONObject c0 : categories) {
+            if (fq.isEmpty() || c0.optString("name", "").toLowerCase(Locale.US).contains(fq))
+                visibleFolders.add(c0);
+        }
+        if (visibleFolders.isEmpty()) {
+            contentBox.addView(emptyCard("No folder found for \"" + folderSearch.trim() + "\"."));
+            return;
+        }
         LinearLayout gridRow = null;
-        for (int i = 0; i < categories.size(); i++) {
+        for (int i = 0; i < visibleFolders.size(); i++) {
             if (i % 2 == 0) {
                 gridRow = row();
                 gridRow.setGravity(Gravity.TOP);
                 contentBox.addView(gridRow, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 0, 12));
             }
-            final JSONObject cat = categories.get(i);
+            final JSONObject cat = visibleFolders.get(i);
             LinearLayout card = column();
             card.setBackground(cardBg());
             elevate(card, 3);
@@ -3030,13 +3260,20 @@ public class MainActivity extends Activity {
             card.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) {
                     categoryFilter = cat.optString("name", "");
+                    // The folder's own section must win: a leftover
+                    // Decoration/Products filter showed an empty list
+                    // under this folder's heading.
+                    statusFilter = "all";
+                    sectionFilter = "decoration".equals(
+                            cat.optString("section", "product"))
+                            ? "decoration" : "product";
                     stockFilter = null;
                     showMain("products");
                 }
             });
             gridRow.addView(card, weightedCard(i % 2 == 0 ? 0 : 6, 0, i % 2 == 0 ? 6 : 0, 0));
         }
-        if (categories.size() % 2 == 1 && gridRow != null) {
+        if (visibleFolders.size() % 2 == 1 && gridRow != null) {
             View spacer = new View(this);
             gridRow.addView(spacer, weightedCard(6, 0, 0, 0));
         }
@@ -3260,7 +3497,7 @@ public class MainActivity extends Activity {
             back.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) {
                     stockFilter = null;
-                    renderTab(false);
+                    renderTab(false, true);
                 }
             });
             contentBox.addView(back, lpMargins(ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -3326,6 +3563,27 @@ public class MainActivity extends Activity {
             sectionChips.addView(chip, cp);
         }
         contentBox.addView(sectionChips, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 0, 10));
+
+        final String[][] statusOptions = {{"all", "All Status"}, {"active", "Live Only"}, {"inactive", "Hidden Only"}};
+        LinearLayout statusChips = row();
+        for (int i = 0; i < statusOptions.length; i++) {
+            final String value = statusOptions[i][0];
+            Button chip = softButton(statusOptions[i][1]);
+            chip.setTextSize(13);
+            styleChoiceButton(chip, value.equals(statusFilter));
+            chip.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    statusFilter = value;
+                    renderTab(false);
+                }
+            });
+            LinearLayout.LayoutParams cp = lp(0, ViewGroup.LayoutParams.WRAP_CONTENT);
+            cp.weight = 1;
+            cp.setMargins(dp(i == 0 ? 0 : 4), 0, dp(i == statusOptions.length - 1 ? 0 : 4), 0);
+            statusChips.addView(chip, cp);
+        }
+        contentBox.addView(statusChips, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 0, 10));
 
         // Sort chips
@@ -3427,6 +3685,8 @@ public class MainActivity extends Activity {
             if (categoryFilter != null && !categoryFilter.equals(p.optString("category", ""))) continue;
             if (!"all".equals(sectionFilter)
                     && !sectionFilter.equals(p.optString("section", "product"))) continue;
+            if (!"all".equals(statusFilter)
+                    && !statusFilter.equals(p.optString("status", "active"))) continue;
             if (stockFilter != null) {
                 if (!"active".equals(p.optString("status", "active"))) continue;
                 int st = p.optInt("stock", 0);
@@ -3624,6 +3884,7 @@ public class MainActivity extends Activity {
     }
 
     private void fillOrderList(final LinearLayout listBox) {
+        final int keepY = mainScroll != null ? mainScroll.getScrollY() : 0;
         clearContainer(listBox);
         if (orders.isEmpty()) {
             listBox.addView(emptyCard("No website orders yet. When a customer places an order from the website, it will appear here."));
@@ -3710,6 +3971,7 @@ public class MainActivity extends Activity {
             Button call = softButton("Call Customer");
             call.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) {
+                    if (mobile.length() < 10) { toast("No valid mobile number for this order."); return; }
                     try { startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:+" + mobile))); }
                     catch (Exception e) { toast("Calling is not available."); }
                 }
@@ -3719,6 +3981,7 @@ public class MainActivity extends Activity {
             Button wa = softButton("WhatsApp");
             wa.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) {
+                    if (mobile.length() < 10) { toast("No valid mobile number for this order."); return; }
                     try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + mobile))); }
                     catch (Exception e) { toast("WhatsApp is not available."); }
                 }
@@ -3737,6 +4000,25 @@ public class MainActivity extends Activity {
                 }
             });
             card.addView(viewFull, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 0, 10, 0, 0));
+            Button copyLink = softButton("Copy Order Link");
+            copyLink.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    try {
+                        ClipboardManager cm = (ClipboardManager)
+                                getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+                        String oc = o.optString("code", "");
+                        if (oc.isEmpty() || cm == null) {
+                            toast("No order link for this order."); return;
+                        }
+                        cm.setPrimaryClip(ClipData.newPlainText("A1 order link",
+                                "https://aonegiftsanddecor.pages.dev/order?code="
+                                        + Uri.encode(oc)));
+                        toast("Order link copied.");
+                    } catch (Exception e) { toast("Could not copy the link."); }
+                }
+            });
+            card.addView(copyLink, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT, 0, 10, 0, 0));
             Button deleteOrder = softButton("Delete Order");
             deleteOrder.setTextColor(cRed);
@@ -3765,6 +4047,12 @@ public class MainActivity extends Activity {
         if (shown == 0) {
             listBox.addView(emptyCard("No orders found. Try another customer name, mobile number or order code."));
         }
+        if (keepY > 0 && mainScroll != null) {
+            final ScrollView sc = mainScroll;
+            sc.post(new Runnable() {
+                @Override public void run() { sc.scrollTo(0, keepY); }
+            });
+        }
     }
 
     // ================= customers =================
@@ -3777,7 +4065,7 @@ public class MainActivity extends Activity {
         if (monthlyPageOpen) {
             Button backMonthly = softButton("<  Back to Customers");
             backMonthly.setOnClickListener(new View.OnClickListener() {
-                @Override public void onClick(View v) { monthlyPageOpen = false; renderTab(false); }
+                @Override public void onClick(View v) { monthlyPageOpen = false; renderTab(false, true); }
             });
             contentBox.addView(backMonthly, lpMargins(ViewGroup.LayoutParams.WRAP_CONTENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 0, 12));
@@ -3789,7 +4077,7 @@ public class MainActivity extends Activity {
         monthlyBtn.setTextSize(19);
         monthlyBtn.setPadding(dp(20), dp(18), dp(20), dp(18));
         monthlyBtn.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { monthlyPageOpen = true; renderTab(false); }
+            @Override public void onClick(View v) { monthlyPageOpen = true; renderTab(false, true); }
         });
         contentBox.addView(monthlyBtn, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 0, 14));
@@ -3857,7 +4145,8 @@ public class MainActivity extends Activity {
             custName.setMaxLines(1);
             custName.setEllipsize(android.text.TextUtils.TruncateAt.END);
             info.addView(custName);
-            String mobileText = c.optString("mobile", "");
+            String mobileText = c.optString("mobile", "").replaceAll("[^0-9]", "");
+            if (mobileText.length() > 10) mobileText = mobileText.substring(mobileText.length() - 10);
             TextView custMobile = text(mobileText.isEmpty() ? "" : "+91 " + mobileText,
                     13, cMuted, false);
             custMobile.setMaxLines(1);
@@ -3874,6 +4163,7 @@ public class MainActivity extends Activity {
             wa.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) {
                     String mobile = c.optString("mobile", "").replaceAll("[^0-9]", "");
+                    if (mobile.length() < 10) { toast("No valid mobile number for this customer."); return; }
                     if (mobile.length() == 10) mobile = "91" + mobile;
                     try {
                         startActivity(new Intent(Intent.ACTION_VIEW,
@@ -4102,7 +4392,10 @@ public class MainActivity extends Activity {
      *  Settings can offer Install again instead of re-downloading. */
     private void restorePendingUpdate() {
         try {
-            File f = new File(new File(getCacheDir(), "updates"), UPDATE_ASSET_NAME);
+            File dir = new File(getCacheDir(), "updates");
+            File part = new File(dir, UPDATE_ASSET_NAME + ".part");
+            if (part.exists()) part.delete();
+            File f = new File(dir, UPDATE_ASSET_NAME);
             if (!f.exists()) return;
             android.content.pm.PackageInfo info = getPackageManager()
                     .getPackageArchiveInfo(f.getAbsolutePath(), 0);
@@ -4111,6 +4404,10 @@ public class MainActivity extends Activity {
                     && info.versionName != null) {
                 pendingInstallFile = f;
                 pendingInstallVersion = info.versionName;
+            } else {
+                // Already installed (or not ours): do not keep a stale
+                // APK in cache forever.
+                f.delete();
             }
         } catch (Exception ignored) { }
     }
@@ -4451,6 +4748,7 @@ public class MainActivity extends Activity {
                         try { fos.close(); } catch (Exception ignored) { }
                         try { is.close(); } catch (Exception ignored) { }
                     }
+                    if (updateDownloadCancelled) cancelled = true;
                     if (cancelled) {
                         partFile.delete();
                     } else {
@@ -4472,6 +4770,10 @@ public class MainActivity extends Activity {
                                 && compareVersions(info.versionName, version) < 0) {
                             throw new IOException("Downloaded build v"
                                     + info.versionName + " is older than v" + version);
+                        }
+                        if (!sameSigningCert(partFile)) {
+                            throw new IOException("Downloaded build is not "
+                                    + "signed by the same key as this app");
                         }
                         File finalFile = new File(dir, UPDATE_ASSET_NAME);
                         if (finalFile.exists()) finalFile.delete();
@@ -4514,6 +4816,43 @@ public class MainActivity extends Activity {
                 });
             }
         });
+    }
+
+    /** The update must carry the same signing certificate as the
+     *  installed app (Android would reject it at install anyway;
+     *  failing here gives an honest in-app message). Skipped only
+     *  when a certificate cannot be read on this Android version. */
+    private boolean sameSigningCert(File apk) {
+        try {
+            int flags = Build.VERSION.SDK_INT >= 28
+                    ? android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES
+                    : android.content.pm.PackageManager.GET_SIGNATURES;
+            android.content.pm.PackageInfo archive = getPackageManager()
+                    .getPackageArchiveInfo(apk.getAbsolutePath(), flags);
+            android.content.pm.PackageInfo installed = getPackageManager()
+                    .getPackageInfo(getPackageName(), flags);
+            android.content.pm.Signature[] a = signaturesOf(archive);
+            android.content.pm.Signature[] b = signaturesOf(installed);
+            if (a == null || b == null || a.length == 0 || b.length == 0)
+                return true;
+            for (android.content.pm.Signature sa : a)
+                for (android.content.pm.Signature sb : b)
+                    if (sa.equals(sb)) return true;
+            return false;
+        } catch (Exception e) {
+            return true;
+        }
+    }
+
+    private android.content.pm.Signature[] signaturesOf(
+            android.content.pm.PackageInfo info) {
+        if (info == null) return null;
+        if (Build.VERSION.SDK_INT >= 28 && info.signingInfo != null) {
+            android.content.pm.Signature[] s =
+                    info.signingInfo.getApkContentsSigners();
+            if (s != null && s.length > 0) return s;
+        }
+        return info.signatures;
     }
 
     private boolean canInstallPackages() {
@@ -4749,7 +5088,37 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.WRAP_CONTENT));
         appCard.addView(darkRow, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 0, 6, 0, 0));
+        LinearLayout motionRow = row();
+        LinearLayout motionInfo = column();
+        motionInfo.addView(text("Reduce Animations", 16, cText, true));
+        motionInfo.addView(text("Calmer motion, faster feel", 13, cMuted, false));
+        LinearLayout.LayoutParams mip = lp(0, ViewGroup.LayoutParams.WRAP_CONTENT);
+        mip.weight = 1;
+        motionRow.addView(motionInfo, mip);
+        Switch motionSwitch = new Switch(this);
+        styleSwitch(motionSwitch);
+        motionSwitch.setChecked(prefs.getBoolean("reduce_motion", false));
+        motionSwitch.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener() {
+            @Override public void onCheckedChanged(android.widget.CompoundButton button, boolean isChecked) {
+                prefs.edit().putBoolean("reduce_motion", isChecked).apply();
+                toast(isChecked ? "Animations reduced." : "Animations on.");
+            }
+        });
+        motionRow.addView(motionSwitch, lp(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+        appCard.addView(motionRow, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 0, 14, 0, 0));
 
+        Button openPdf = softButton("Catalogue PDF Editor (browser sign-in)");
+        openPdf.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                try { startActivity(new Intent(Intent.ACTION_VIEW,
+                        Uri.parse("https://aonegiftsanddecor.pages.dev/PDF"))); }
+                catch (Exception e) { toast("Could not open the catalogue editor."); }
+            }
+        });
+        appCard.addView(openPdf, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 0, 16, 0, 0));
         Button openStore = softButton("Open Live Store");
         openStore.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
@@ -4759,7 +5128,7 @@ public class MainActivity extends Activity {
             }
         });
         appCard.addView(openStore, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT, 0, 16, 0, 0));
+                ViewGroup.LayoutParams.WRAP_CONTENT, 0, 10, 0, 0));
         Button refresh = softButton("Refresh Data");
         refresh.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { refreshAll(true); }
@@ -4853,13 +5222,26 @@ public class MainActivity extends Activity {
     }
 
     private void finishSignOut() {
+        refreshGeneration++;
+        refreshingAll = false;
+        refreshQueued = false;
         token = "";
         user = null;
         products.clear();
         customers.clear();
         categories.clear();
+        orders.clear();
+        monthlyLogins.clear();
+        expandedOrders.clear();
         stats = null;
         categoryFilter = null;
+        stockFilter = null;
+        sectionFilter = "all";
+        productSearch = "";
+        customerSearch = "";
+        orderSearch = "";
+        monthlyPageOpen = false;
+        changePasswordOpen = false;
         prefs.edit().remove("token").remove("user").apply();
         toast("Signed out.");
         showLogin();
@@ -4900,7 +5282,10 @@ public class MainActivity extends Activity {
         header.setPadding(dp(16), dp(14), dp(16), dp(8));
         Button back = softButton("<  Back");
         back.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { leaveEditorWithDraftCheck(); }
+            @Override public void onClick(View v) {
+                if (uploadBusy) { toast("Please wait, work is in progress..."); uploadShow(); return; }
+                leaveEditorWithDraftCheck();
+            }
         });
         header.addView(back, lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         TextView title = text(product == null ? "Add Product" : "Edit Product", 21, cText, true);
@@ -4957,6 +5342,7 @@ public class MainActivity extends Activity {
         Button pick = primaryButton("Add Photos & Videos");
         pick.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
+                if (uploadBusy) { toast("Please wait, work is in progress..."); uploadShow(); return; }
                 Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
                 intent.setType("*/*");
                 intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/*", "video/*"});
@@ -5001,11 +5387,31 @@ public class MainActivity extends Activity {
         orderIdNote.setPadding(dp(2), dp(6), 0, 0);
         page.addView(orderIdNote);
 
-        editorSection = product != null && "decoration".equals(product.optString("section", "product"))
-                ? "decoration" : "product";
+        if (product != null) {
+            editorSection = "decoration".equals(product.optString("section", "product"))
+                    ? "decoration" : "product";
+        } else if ("decoration".equals(sectionFilter)
+                || "product".equals(sectionFilter)) {
+            // Adding from the Decoration/Products list keeps that section.
+            editorSection = sectionFilter;
+        } else {
+            editorSection = "product";
+        }
         editorFolder = product != null ? product.optString("category", "")
                 : (categoryFilter != null ? categoryFilter : "");
         editorFolderSection = editorSection;
+        if (!editorFolder.isEmpty()) {
+            // A pre-filled folder carries its own section.
+            for (JSONObject cat : categories) {
+                if (editorFolder.equals(cat.optString("name", ""))) {
+                    editorFolderSection = "decoration".equals(
+                            cat.optString("section", "product"))
+                            ? "decoration" : "product";
+                    if (product == null) editorSection = editorFolderSection;
+                    break;
+                }
+            }
+        }
         page.addView(label("Folder - which folder should this go in?"));
         editorFolderButton = softButton("Select Folder  >");
         editorFolderButton.setTextSize(16);
@@ -5173,6 +5579,7 @@ public class MainActivity extends Activity {
         Button save = primaryButton(product == null ? "Add Product" : "Save Changes");
         save.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
+                if (uploadBusy) { toast("Please wait, work is in progress..."); uploadShow(); return; }
                 String n = name.getText().toString().trim();
                 String cat = editorFolder.trim();
                 if (n.length() < 2) { toast("Product name is required."); shake(name); return; }
@@ -5185,6 +5592,7 @@ public class MainActivity extends Activity {
                     return;
                 }
                 JSONObject body = new JSONObject();
+                JSONArray mediaOut = new JSONArray();
                 try {
                     body.put("name", n);
                     body.put("category", cat);
@@ -5199,16 +5607,21 @@ public class MainActivity extends Activity {
                     // Poster: if only a video was added, its thumbnail
                     // becomes the main photo (worker also does this for
                     // older app versions that only send "thumb").
-                    JSONArray mediaOut = new JSONArray();
+                    mediaOut = new JSONArray();
                     boolean hasImage = false; String videoThumb = "";
                     for (int i = 0; i < editorMedia.length(); i++) {
                         JSONObject m = editorMedia.optJSONObject(i);
                         if (m == null) continue;
                         if ("image".equals(m.optString("type", ""))) hasImage = true;
                         if (videoThumb.isEmpty()) videoThumb = m.optString("thumb", "");
-                        mediaOut.put(new JSONObject()
+                        JSONObject mo = new JSONObject()
                                 .put("type", m.optString("type", "image"))
-                                .put("src", m.optString("src", "")));
+                                .put("src", m.optString("src", ""));
+                        // Keep the video poster frame: stripping it lost
+                        // the thumbnail on every app save.
+                        if (!m.optString("thumb", "").isEmpty())
+                            mo.put("thumb", m.optString("thumb", ""));
+                        mediaOut.put(mo);
                     }
                     String mainImage = editorImageData;
                     if (!hasImage && !videoThumb.isEmpty()) {
@@ -5225,8 +5638,9 @@ public class MainActivity extends Activity {
                 // Stable id for an identical re-save after a lost response,
                 // so the server de-duplicates instead of creating a second
                 // product. Any change to the payload gets a fresh id.
-                String fingerprint = body.toString().length() + "-"
-                        + Integer.toHexString(body.toString().hashCode());
+                String bodyJson = body.toString();
+                String fingerprint = bodyJson.length() + "-"
+                        + sha256Hex(bodyJson);
                 if (pendingSaveId == null || !fingerprint.equals(pendingSaveFingerprint)) {
                     pendingSaveFingerprint = fingerprint;
                     pendingSaveId = "app-" + System.currentTimeMillis()
@@ -5234,13 +5648,30 @@ public class MainActivity extends Activity {
                 }
                 try { body.put("client_request_id", pendingSaveId); }
                 catch (Exception ignored) { }
-                if (body.toString().length() > 13500000) {
+                if (bodyJson.length() > 13500000) {
                     toast("Photos and videos together are too large ("
-                            + (body.toString().length() / 1048576)
+                            + (bodyJson.length() / 1048576)
                             + " MB). Remove one item or use a shorter video.");
                     return;
                 }
-                setLoading(true, "Saving product...");
+                final boolean savingWithMedia = mediaOut.length() > 0;
+                if (savingWithMedia) {
+                    List<UploadItem> saveItems = new ArrayList<>();
+                    for (int i = 0; i < mediaOut.length(); i++) {
+                        JSONObject m = mediaOut.optJSONObject(i);
+                        boolean vid = m != null && "video".equals(m.optString("type", ""));
+                        saveItems.add(new UploadItem(
+                                (vid ? "Video " : "Photo ") + (i + 1),
+                                vid ? "MP4" : "JPG", 0));
+                    }
+                    uploadStart("Saving to live store",
+                            "Uploading photos and videos. Please keep this page open.",
+                            saveItems, true);
+                    for (int i = 0; i < saveItems.size(); i++)
+                        uploadUpdate(i, "uploading", 0, "Saving to the live store\u2026");
+                } else {
+                    setLoading(true, "Saving product...");
+                }
                 String method = product == null ? "POST" : "PUT";
                 String path = product == null ? "/api/admin/products"
                         : "/api/admin/products/" + product.optInt("id", 0);
@@ -5249,16 +5680,38 @@ public class MainActivity extends Activity {
                         setLoading(false, "");
                         pendingSaveId = null; pendingSaveFingerprint = null;
                         prefs.edit().remove("product_draft").apply();
-                        showSuccess(product == null ? "Product added!" : "Product saved!",
-                                new Runnable() {
-                                    @Override public void run() {
-                                        showMain("products");
-                                        refreshAll(false);
-                                    }
-                                });
+                        final Runnable go = new Runnable() {
+                            @Override public void run() {
+                                showSuccess(product == null ? "Product added!" : "Product saved!",
+                                        new Runnable() {
+                                            @Override public void run() {
+                                                showMain("products");
+                                                refreshAll(false);
+                                            }
+                                        });
+                            }
+                        };
+                        if (savingWithMedia) {
+                            for (int i = 0; i < uploadItems.size(); i++)
+                                uploadUpdate(i, "done", 100, "Saved to live store");
+                            uploadFinishAll("Saved to live store",
+                                    "All photos and videos are live now.");
+                            final int gen = uploadGeneration;
+                            main.postDelayed(new Runnable() {
+                                @Override public void run() {
+                                    if (gen != uploadGeneration) return;
+                                    uploadClose(); go.run();
+                                }
+                            }, 950);
+                        } else go.run();
                     }
                     @Override public void onError(String message, int code) {
                         setLoading(false, "");
+                        if (savingWithMedia) {
+                            for (int i = 0; i < uploadItems.size(); i++)
+                                uploadUpdate(i, "failed", 0, message);
+                            uploadFinishAll("Could not save", message);
+                        }
                         if (code == 401) sessionExpired(); else toast(message);
                     }
                 });
@@ -5407,6 +5860,7 @@ public class MainActivity extends Activity {
             }
             makeMain.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) {
+                    if (uploadBusy) { toast("Please wait, work is in progress..."); uploadShow(); return; }
                     JSONArray reordered = new JSONArray();
                     reordered.put(editorMedia.optJSONObject(index));
                     for (int j = 0; j < editorMedia.length(); j++)
@@ -5426,6 +5880,7 @@ public class MainActivity extends Activity {
             autoSize(remove, 9, 12);
             remove.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) {
+                    if (uploadBusy) { toast("Please wait, work is in progress..."); uploadShow(); return; }
                     JSONArray kept = new JSONArray();
                     for (int j = 0; j < editorMedia.length(); j++)
                         if (j != index) kept.put(editorMedia.optJSONObject(j));
@@ -5456,6 +5911,484 @@ public class MainActivity extends Activity {
             }
         }
         lastEditorMediaCount = editorMedia.length();
+    }
+
+    // ================= cloud upload animation (web parity) =================
+    private static class UploadItem {
+        String name, kind, status = "waiting", message = "Up next";
+        long size;
+        int progress = 0;
+        TextView tileView, nameView, metaView, stateView;
+        UploadItem(String name, String kind, long size) {
+            this.name = name; this.kind = kind; this.size = size;
+        }
+    }
+
+    private boolean reducedMotion() {
+        if (prefs != null && prefs.getBoolean("reduce_motion", false)) return true;
+        try {
+            return Settings.Global.getFloat(getContentResolver(),
+                    Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f;
+        } catch (Exception e) { return false; }
+    }
+
+    private String fmtSize(long bytes) {
+        if (bytes <= 0) return "";
+        if (bytes < 1024) return bytes + " B";
+        if (bytes < 1024 * 1024) return Math.round(bytes / 1024f) + " KB";
+        return String.format(Locale.US, "%.1f MB", bytes / 1048576f);
+    }
+
+    private String middleTruncate(String s, int max) {
+        if (s == null) return "";
+        if (s.length() <= max) return s;
+        int keep = (max - 1) / 2;
+        return s.substring(0, keep) + "\u2026" + s.substring(s.length() - keep);
+    }
+
+    /** Glossy pink cloud: liquid rises with real progress, file tile
+     *  feeds in, green check + sparks on success. Drawn in place;
+     *  rapid progress updates only change fields + invalidate, so
+     *  rows/tiles never rebuild or flicker (web video bug lesson). */
+    private class CloudUploadView extends View {
+        float fraction = 0f, shownFraction = 0f, gulp = 0f, sweep = 0f;
+        boolean success = false, failed = false, indeterminate = false;
+        String activeKind = "";
+        float activeProgress = 0f;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        CloudUploadView(android.content.Context ctx) { super(ctx); }
+        void setFraction(float f) {
+            fraction = Math.max(0f, Math.min(1f, f));
+            invalidate();
+        }
+        private ValueAnimator gulpAnim;
+        void doGulp() {
+            if (reducedMotion()) return;
+            if (gulpAnim != null) gulpAnim.cancel();
+            ValueAnimator a = ValueAnimator.ofFloat(0f, 1f, 0f);
+            gulpAnim = a;
+            a.setDuration(420);
+            a.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+                @Override public void onAnimationUpdate(ValueAnimator an) {
+                    gulp = (Float) an.getAnimatedValue(); invalidate();
+                }
+            });
+            a.start();
+        }
+        @Override protected void onDraw(Canvas canvas) {
+            float w = getWidth(), h = getHeight();
+            if (w == 0 || h == 0) return;
+            // Smooth liquid towards target without rebuilding anything.
+            if (Math.abs(shownFraction - fraction) > 0.004f) {
+                shownFraction += (fraction - shownFraction) * 0.14f;
+                if (isAttachedToWindow()) postInvalidateDelayed(16);
+            } else shownFraction = fraction;
+            if (indeterminate && !reducedMotion() && isAttachedToWindow()) {
+                sweep = (sweep + 0.012f) % 1.4f;
+                postInvalidateDelayed(30);
+            }
+            // Recessed well
+            paint.setShader(null);
+            paint.setColor(dark ? Color.parseColor("#2A1220") : Color.parseColor("#FFF0F7"));
+            canvas.drawRoundRect(new RectF(0, 0, w, h), dp(28), dp(28), paint);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(dp(1));
+            paint.setColor(cBorder);
+            canvas.drawRoundRect(new RectF(dp(1), dp(1), w - dp(1), h - dp(1)), dp(28), dp(28), paint);
+            paint.setStyle(Paint.Style.FILL);
+            float cx = w / 2f, cy = h * 0.44f;
+            float cw = Math.min(w * 0.62f, dp(210)), ch = cw * 0.58f;
+            float squash = 1f - gulp * 0.10f, stretch = 1f + gulp * 0.06f;
+            canvas.save();
+            canvas.translate(cx, cy + ch / 2f);
+            canvas.scale(stretch, squash);
+            canvas.translate(-cx, -(cy + ch / 2f));
+            // Cloud silhouette path
+            Path cloud = new Path();
+            float l = cx - cw / 2f, r = cx + cw / 2f, b = cy + ch / 2f, t = cy - ch / 2f;
+            cloud.moveTo(l + cw * 0.18f, b);
+            cloud.arcTo(new RectF(l, cy - ch * 0.18f, l + cw * 0.42f, b), 90, 180);
+            cloud.arcTo(new RectF(l + cw * 0.16f, t, l + cw * 0.62f, cy + ch * 0.30f), 180, 180);
+            cloud.arcTo(new RectF(l + cw * 0.48f, t + ch * 0.10f, r, b), 180, 180);
+            cloud.close();
+            // Base cloud
+            paint.setShader(new LinearGradient(l, t, l, b,
+                    new int[]{Color.WHITE, dark ? Color.parseColor("#F8C8DE") : Color.parseColor("#FFD6EC")},
+                    null, Shader.TileMode.CLAMP));
+            canvas.drawPath(cloud, paint);
+            // Liquid clipped inside cloud
+            canvas.save();
+            canvas.clipPath(cloud);
+            float level = indeterminate ? 0.55f : shownFraction;
+            float liquidTop = b - ch * level;
+            int liquidTopColor = success ? Color.parseColor("#2ECC71")
+                    : failed ? Color.parseColor("#F1948A") : Color.parseColor("#FF7EBB");
+            int liquidBotColor = success ? Color.parseColor("#12A150")
+                    : failed ? Color.parseColor("#D92D20") : Color.parseColor("#D81B7A");
+            paint.setShader(new LinearGradient(l, liquidTop, l, b,
+                    new int[]{liquidTopColor, liquidBotColor}, null, Shader.TileMode.CLAMP));
+            Path liquid = new Path();
+            liquid.moveTo(l, b);
+            liquid.lineTo(l, liquidTop);
+            for (float x = l; x <= r; x += dp(6)) {
+                float wave = reducedMotion() ? 0
+                        : (float) Math.sin((x / dp(22)) + sweep * 6.28f) * dp(2.5f);
+                liquid.lineTo(x, liquidTop + wave);
+            }
+            liquid.lineTo(r, b);
+            liquid.close();
+            if (level > 0.01f) canvas.drawPath(liquid, paint);
+            if (indeterminate) {
+                float sx = l + sweep * cw;
+                paint.setShader(new LinearGradient(sx - cw * 0.25f, 0, sx + cw * 0.25f, 0,
+                        new int[]{Color.TRANSPARENT, Color.argb(120, 255, 255, 255), Color.TRANSPARENT},
+                        null, Shader.TileMode.CLAMP));
+                canvas.drawRect(l, t, r, b, paint);
+            }
+            // Gloss highlight
+            paint.setShader(null);
+            paint.setColor(Color.argb(90, 255, 255, 255));
+            canvas.drawOval(new RectF(l + cw * 0.20f, t + ch * 0.10f,
+                    l + cw * 0.52f, t + ch * 0.34f), paint);
+            canvas.restore();
+            // Cloud outline
+            paint.setShader(null);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(dp(2));
+            paint.setColor(success ? cGreen : cPrimary);
+            canvas.drawPath(cloud, paint);
+            paint.setStyle(Paint.Style.FILL);
+            // Glyph: up arrow, or check on success
+            paint.setColor(level > 0.45f || success ? Color.WHITE : cPrimaryDark);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(dp(5));
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeJoin(Paint.Join.ROUND);
+            Path glyph = new Path();
+            if (success) {
+                glyph.moveTo(cx - dp(17), cy + dp(1));
+                glyph.lineTo(cx - dp(5), cy + dp(13));
+                glyph.lineTo(cx + dp(19), cy - dp(14));
+            } else {
+                glyph.moveTo(cx, cy + dp(15));
+                glyph.lineTo(cx, cy - dp(13));
+                glyph.moveTo(cx - dp(11), cy - dp(3));
+                glyph.lineTo(cx, cy - dp(14));
+                glyph.lineTo(cx + dp(11), cy - dp(3));
+            }
+            canvas.drawPath(glyph, paint);
+            paint.setStyle(Paint.Style.FILL);
+            canvas.restore();
+            // Sparks on success
+            if (success && !reducedMotion()) {
+                paint.setColor(Color.parseColor("#F5B301"));
+                float[][] pts = {{-0.42f,-0.34f},{0.42f,-0.30f},{-0.36f,0.22f},{0.38f,0.26f},{0f,-0.48f}};
+                for (float[] pt : pts) {
+                    float px = cx + pt[0] * cw, py = cy + pt[1] * ch * 1.6f;
+                    canvas.drawCircle(px, py, dp(3), paint);
+                }
+            }
+            // Active file tile feeding into cloud
+            if (!activeKind.isEmpty() && !success) {
+                float tileW = dp(52), tileH = dp(40);
+                float feed = Math.max(0f, Math.min(1f, activeProgress));
+                float tx = cx - tileW / 2f;
+                float ty = h - dp(14) - tileH - feed * dp(34);
+                paint.setShader(new LinearGradient(tx, ty, tx, ty + tileH,
+                        new int[]{Color.parseColor("#FF7EBB"), Color.parseColor("#D81B7A")},
+                        null, Shader.TileMode.CLAMP));
+                canvas.drawRoundRect(new RectF(tx, ty, tx + tileW, ty + tileH), dp(12), dp(12), paint);
+                paint.setShader(null);
+                paint.setColor(Color.WHITE);
+                paint.setTextAlign(Paint.Align.CENTER);
+                paint.setTypeface(Typeface.DEFAULT_BOLD);
+                paint.setTextSize(dp(11));
+                canvas.drawText(activeKind, cx, ty + tileH / 2f + dp(4), paint);
+            }
+        }
+    }
+
+    private void uploadStart(String title, String subtitle,
+                             List<UploadItem> items, boolean saving) {
+        uploadClose();
+        uploadGeneration++;
+        uploadItems.clear();
+        uploadItems.addAll(items);
+        uploadBusy = true;
+        uploadSavingMode = saving;
+        uploadAllSuccess = false;
+        uploadOverlay = new FrameLayout(this);
+        uploadOverlay.setBackgroundColor(Color.argb(130, 40, 5, 25));
+        uploadOverlay.setClickable(true);
+        LinearLayout card = column();
+        card.setBackground(rounded(cCard, 34));
+        squircleClip(card, 34);
+        card.setPadding(dp(20), dp(18), dp(20), dp(18));
+        uploadTitleView = text(title, 19, cText, true);
+        card.addView(uploadTitleView);
+        uploadSubView = text(subtitle, 13, cMuted, false);
+        uploadSubView.setPadding(0, dp(4), 0, dp(10));
+        card.addView(uploadSubView);
+        uploadCloud = new CloudUploadView(this);
+        uploadCloud.indeterminate = saving;
+        int cloudH = getResources().getDisplayMetrics().heightPixels < dp(640)
+                ? dp(118) : dp(168);
+        card.addView(uploadCloud, lp(ViewGroup.LayoutParams.MATCH_PARENT, cloudH));
+        uploadPillView = text(saving ? "Saving to live store\u2026" : "Preparing\u2026 0%",
+                13, cPrimaryDark, true);
+        uploadPillView.setGravity(Gravity.CENTER);
+        uploadPillView.setPadding(dp(14), dp(6), dp(14), dp(6));
+        uploadPillView.setBackground(rounded(cSoft, 999));
+        LinearLayout pillRow = row();
+        pillRow.setGravity(Gravity.CENTER);
+        pillRow.addView(uploadPillView, lpMargins(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 0, 10, 0, 10));
+        card.addView(pillRow, lp(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+        LinearLayout queue = column();
+        for (UploadItem it : uploadItems) {
+            LinearLayout rowView = row();
+            rowView.setPadding(dp(8), dp(7), dp(8), dp(7));
+            rowView.setBackground(rounded(dark ? cSoft : Color.parseColor("#FFF7FA"), 20));
+            it.tileView = text(it.kind, 10, Color.WHITE, true);
+            it.tileView.setGravity(Gravity.CENTER);
+            it.tileView.setBackground(gradient(cAccent, cPrimaryDark, 16));
+            squircleClip(it.tileView, 16);
+            rowView.addView(it.tileView, lp(dp(46), dp(42)));
+            LinearLayout copy = column();
+            it.nameView = text(middleTruncate(it.name, 34), 13, cText, true);
+            it.nameView.setMaxLines(1);
+            copy.addView(it.nameView);
+            it.metaView = text((it.size > 0 ? fmtSize(it.size) + " \u00B7 " : "") + it.message,
+                    12, cMuted, false);
+            copy.addView(it.metaView);
+            LinearLayout.LayoutParams copyP = lp(0, ViewGroup.LayoutParams.WRAP_CONTENT);
+            copyP.weight = 1;
+            copyP.setMargins(dp(10), 0, dp(8), 0);
+            rowView.addView(copy, copyP);
+            it.stateView = text("", 13, cPrimaryDark, true);
+            it.stateView.setGravity(Gravity.CENTER);
+            rowView.addView(it.stateView, lp(dp(44), ViewGroup.LayoutParams.WRAP_CONTENT));
+            queue.addView(rowView, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 0, 7));
+        }
+        ScrollView queueScroll = new ScrollView(this);
+        noScrollBars(queueScroll);
+        queueScroll.addView(queue);
+        int screenH = getResources().getDisplayMetrics().heightPixels;
+        int queueCap = Math.max(dp(58), screenH - dp(470));
+        int queueH = Math.min(Math.min(dp(252), queueCap),
+                Math.max(dp(58), uploadItems.size() * dp(63)));
+        card.addView(queueScroll, lp(ViewGroup.LayoutParams.MATCH_PARENT, queueH));
+        uploadHideBtn = softButton("Hide");
+        uploadHideBtn.setMinHeight(dp(52));
+        uploadHideBtn.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                if (uploadBusy) uploadHide(); else uploadClose();
+            }
+        });
+        card.addView(uploadHideBtn, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 0, 8, 0, 0));
+        FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER);
+        cp.setMargins(dp(18), dp(24), dp(18), dp(24));
+        uploadOverlay.addView(card, cp);
+        root.addView(uploadOverlay, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        popIn(card);
+        uploadRefreshOverall();
+    }
+
+    private void uploadRefreshOverall() {
+        if (uploadCloud == null || uploadItems.isEmpty()) return;
+        float sum = 0f;
+        int done = 0;
+        UploadItem active = null;
+        for (UploadItem it : uploadItems) {
+            if ("done".equals(it.status) || "failed".equals(it.status)) { sum += 1f; done++; }
+            else if ("uploading".equals(it.status)) {
+                sum += Math.max(0f, Math.min(100, it.progress)) / 100f;
+                if (active == null) active = it;
+            }
+        }
+        float frac = sum / uploadItems.size();
+        uploadCloud.setFraction(frac);
+        uploadCloud.activeKind = active == null ? "" : active.kind;
+        uploadCloud.activeProgress = active == null ? 0f : active.progress / 100f;
+        uploadCloud.invalidate();
+        if (uploadPillView != null && uploadBusy) {
+            uploadPillView.setText(uploadSavingMode
+                    ? "Saving to live store\u2026"
+                    : "Preparing\u2026 " + Math.round(frac * 100) + "%");
+        }
+        if (uploadMiniPill != null && uploadBusy) {
+            uploadMiniPill.setText(uploadSavingMode
+                    ? "Saving\u2026 Show" : "Uploading " + Math.round(frac * 100) + "% \u00B7 Show");
+        }
+    }
+
+    /** Update one row in place. Safe to call rapidly (video progress). */
+    private void uploadUpdate(final int index, final String status,
+                              final int progress, final String message) {
+        main.post(new Runnable() {
+            @Override public void run() {
+                if (index < 0 || index >= uploadItems.size()) return;
+                UploadItem it = uploadItems.get(index);
+                boolean wasDone = "done".equals(it.status);
+                it.status = status;
+                it.progress = Math.max(0, Math.min(100, progress));
+                if (message != null && !message.isEmpty()) it.message = message;
+                if (it.metaView != null) {
+                    it.metaView.setText((it.size > 0 ? fmtSize(it.size) + " \u00B7 " : "")
+                            + it.message);
+                    it.metaView.setTextColor("failed".equals(status) ? cRed : cMuted);
+                }
+                if (it.stateView != null) {
+                    if ("done".equals(status)) {
+                        it.stateView.setText("\u2713");
+                        it.stateView.setTextColor(cGreen);
+                    } else if ("failed".equals(status)) {
+                        it.stateView.setText("!");
+                        it.stateView.setTextColor(cRed);
+                    } else if ("uploading".equals(status)) {
+                        it.stateView.setText(it.progress > 0 ? it.progress + "%" : "\u2026");
+                        it.stateView.setTextColor(cPrimaryDark);
+                    } else {
+                        it.stateView.setText("");
+                    }
+                }
+                if ("done".equals(status) && !wasDone && uploadCloud != null)
+                    uploadCloud.doGulp();
+                uploadRefreshOverall();
+            }
+        });
+    }
+
+    private void uploadFinishAll(final String title, final String message) {
+        final int gen = uploadGeneration;
+        main.post(new Runnable() {
+            @Override public void run() {
+                if (gen != uploadGeneration) return;
+                uploadBusy = false;
+                int ok = 0, fail = 0;
+                for (UploadItem it : uploadItems) {
+                    if ("done".equals(it.status)) ok++;
+                    else if ("failed".equals(it.status)) fail++;
+                }
+                uploadAllSuccess = fail == 0 && ok > 0;
+                if (uploadCloud != null) {
+                    uploadCloud.indeterminate = false;
+                    uploadCloud.success = uploadAllSuccess;
+                    uploadCloud.failed = fail > 0 && ok == 0;
+                    uploadCloud.activeKind = "";
+                    uploadCloud.setFraction(1f);
+                    uploadCloud.invalidate();
+                }
+                if (uploadTitleView != null) uploadTitleView.setText(title);
+                if (uploadSubView != null) uploadSubView.setText(message);
+                if (uploadPillView != null) {
+                    uploadPillView.setText(ok + " ready"
+                            + (fail > 0 ? " \u00B7 " + fail + " could not be added" : " \u00B7 100%"));
+                    uploadPillView.setTextColor(uploadAllSuccess ? cGreen : cPrimaryDark);
+                }
+                if (uploadHideBtn != null) uploadHideBtn.setText("Close");
+                // Errors must be seen: reopen if hidden. Full success
+                // auto-closes so the editor is right there.
+                if (fail > 0) uploadShow();
+                else if (uploadAllSuccess) {
+                    main.postDelayed(new Runnable() {
+                        @Override public void run() {
+                            if (gen == uploadGeneration && !uploadBusy) uploadClose();
+                        }
+                    }, 1100);
+                }
+                uploadRefreshOverall();
+            }
+        });
+    }
+
+    private void uploadHide() {
+        if (uploadOverlay != null) uploadOverlay.setVisibility(View.GONE);
+        if (uploadMiniPill == null) {
+            uploadMiniPill = primaryButton("Uploading\u2026 Show");
+            uploadMiniPill.setTextSize(13);
+            uploadMiniPill.setMinHeight(dp(48));
+            uploadMiniPill.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { uploadShow(); }
+            });
+            FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                    Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+            p.setMargins(dp(18), 0, dp(18), dp(28));
+            root.addView(uploadMiniPill, p);
+        }
+        uploadMiniPill.setVisibility(View.VISIBLE);
+        uploadRefreshOverall();
+    }
+
+    private void uploadShow() {
+        if (uploadOverlay != null) uploadOverlay.setVisibility(View.VISIBLE);
+        if (uploadMiniPill != null) uploadMiniPill.setVisibility(View.GONE);
+    }
+
+    private void uploadClose() {
+        if (uploadOverlay != null) {
+            cancelViewTreeAnimations(uploadOverlay);
+            if (uploadOverlay.getParent() == root) root.removeView(uploadOverlay);
+            uploadOverlay = null;
+        }
+        if (uploadMiniPill != null) {
+            if (uploadMiniPill.getParent() == root) root.removeView(uploadMiniPill);
+            uploadMiniPill = null;
+        }
+        uploadCloud = null;
+        uploadBusy = false;
+        uploadGeneration++;
+        uploadItems.clear();
+        uploadTitleView = null; uploadSubView = null;
+        uploadPillView = null; uploadHideBtn = null;
+    }
+
+    private String queryDisplayName(Uri uri) {
+        try {
+            Cursor c = getContentResolver().query(uri,
+                    new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null);
+            if (c != null) {
+                try {
+                    if (c.moveToFirst()) {
+                        String n = c.getString(0);
+                        if (n != null && !n.trim().isEmpty()) return n.trim();
+                    }
+                } finally { c.close(); }
+            }
+        } catch (Exception ignored) { }
+        String seg = uri.getLastPathSegment();
+        return seg == null || seg.isEmpty() ? "File" : seg;
+    }
+
+    private long querySize(Uri uri) {
+        try {
+            Cursor c = getContentResolver().query(uri,
+                    new String[]{OpenableColumns.SIZE}, null, null, null);
+            if (c != null) {
+                try { if (c.moveToFirst() && !c.isNull(0)) return c.getLong(0); }
+                finally { c.close(); }
+            }
+        } catch (Exception ignored) { }
+        return 0;
+    }
+
+    private String kindLabel(String name, String mime) {
+        String n = name == null ? "" : name.toLowerCase(Locale.US);
+        int dot = n.lastIndexOf('.');
+        if (dot >= 0 && dot < n.length() - 1) {
+            String ext = n.substring(dot + 1).toUpperCase(Locale.US);
+            if (ext.length() <= 4) return ext;
+        }
+        if (mime != null && mime.startsWith("video/")) return "MP4";
+        if (mime != null && mime.startsWith("image/")) return "JPG";
+        return "FILE";
     }
 
     private void showCompressProgress(final int percent, final String label) {
@@ -5633,9 +6566,25 @@ public class MainActivity extends Activity {
                 .show();
     }
 
+    private static String sha256Hex(String s) {
+        try {
+            byte[] digest = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(s.getBytes(StandardCharsets.UTF_8));
+            StringBuilder hex = new StringBuilder();
+            for (byte b : digest) hex.append(String.format(Locale.US, "%02x", b));
+            return hex.toString();
+        } catch (Exception e) {
+            return Integer.toHexString(s.hashCode());
+        }
+    }
+
     private int parseInt(String s) {
-        try { return Math.max(0, Integer.parseInt(s.trim())); }
-        catch (Exception e) { return 0; }
+        try {
+            long v = Long.parseLong(s.trim());
+            if (v < 0) return 0;
+            // A too-long price/stock must clamp, not silently become 0.
+            return (int) Math.min(v, 999999999L);
+        } catch (Exception e) { return 0; }
     }
 
 
@@ -5645,18 +6594,42 @@ public class MainActivity extends Activity {
         if (requestCode != REQ_PICK_PHOTO || resultCode != RESULT_OK || data == null) return;
         final java.util.List<Uri> uris = new ArrayList<>();
         if (data.getClipData() != null) {
-            for (int i = 0; i < data.getClipData().getItemCount(); i++) uris.add(data.getClipData().getItemAt(i).getUri());
+            for (int i = 0; i < data.getClipData().getItemCount(); i++) {
+                Uri u = data.getClipData().getItemAt(i).getUri();
+                if (u != null) uris.add(u);
+            }
         } else if (data.getData() != null) uris.add(data.getData());
         if (uris.isEmpty()) return;
-        setLoading(true, "Preparing photos and videos...");
+        if (uris.size() > 20) {
+            toast("Only the first 20 files were taken. Maximum 10 per product.");
+            while (uris.size() > 20) uris.remove(uris.size() - 1);
+        }
+        final List<UploadItem> pickItems = new ArrayList<>();
+        for (Uri uri : uris) {
+            String nm = queryDisplayName(uri);
+            String mt = null;
+            try { mt = getContentResolver().getType(uri); } catch (Exception ignored) { }
+            pickItems.add(new UploadItem(nm, kindLabel(nm, mt), querySize(uri)));
+        }
+        uploadStart("Uploading photos & videos",
+                uris.size() + (uris.size() == 1 ? " file" : " files")
+                        + " selected. Prepared one by one. Please keep this page open.",
+                pickItems, false);
         final JSONArray targetMedia = editorMedia;
         io.execute(new Runnable() {
             @Override public void run() {
                 String dataUri = null;
                 String error = null;
                 int added = 0;
-                for (Uri uri : uris) {
-                if (targetMedia.length() >= 10) { error = "Maximum 10 photos and videos per product."; break; }
+                for (int fileIndex = 0; fileIndex < uris.size(); fileIndex++) {
+                Uri uri = uris.get(fileIndex);
+                uploadActiveIndex = fileIndex;
+                if (targetMedia.length() >= 10) {
+                    error = "Maximum 10 photos and videos per product.";
+                    uploadUpdate(fileIndex, "failed", 0, error);
+                    continue;
+                }
+                uploadUpdate(fileIndex, "uploading", 0, "Preparing\u2026");
                 try {
                     String mime = getContentResolver().getType(uri);
                     if (mime == null) {
@@ -5667,18 +6640,25 @@ public class MainActivity extends Activity {
                         else if (u.endsWith(".mkv")) mime = "video/x-matroska";
                         else if (u.endsWith(".3gp")) mime = "video/3gpp";
                     }
+                    if (mime != null && !mime.startsWith("video/")
+                            && !mime.startsWith("image/")) {
+                        error = "Only photos and videos are allowed.";
+                        uploadUpdate(fileIndex, "failed", 0, error);
+                        continue;
+                    }
                     if (mime != null && mime.startsWith("video/")) {
                         // Native in-app compression (MediaCodec): any size
-                        // in, ~2 MB MP4 out, with progress. No website.
-                        showCompressProgress(0, "Compressing video in app...");
+                        // in, ~2 MB MP4 out, with real progress in the
+                        // cloud queue (updated in place, no flicker).
+                        uploadUpdate(fileIndex, "uploading", 0, "Compressing video\u2026");
                         VideoCompressor.Result res = VideoCompressor.compress(
                                 MainActivity.this, uri, mime,
                                 new VideoCompressor.Progress() {
                                     @Override public void onProgress(int percent) {
-                                        showCompressProgress(percent, "Compressing video in app...");
+                                        uploadUpdate(uploadActiveIndex, "uploading",
+                                                percent, "Compressing video\u2026");
                                     }
                                 });
-                        hideCompressProgress();
                         String videoSrc;
                         try { videoSrc = VideoCompressor.toDataUri(res.file); }
                         finally { res.file.delete(); }
@@ -5691,24 +6671,41 @@ public class MainActivity extends Activity {
                             JSONObject ex = targetMedia.optJSONObject(i);
                             if (ex != null && videoSrc.equals(ex.optString("src", ""))) dupVideo = true;
                         }
-                        if (dupVideo) { error = "That video is already added."; continue; }
+                        if (dupVideo) {
+                            error = "That video is already added.";
+                            uploadUpdate(fileIndex, "failed", 0, "Already added");
+                            continue;
+                        }
                         targetMedia.put(vm);
                         if (res.audioDropped)
                             error = "Video added without sound (its audio format "
                                     + "is not supported in MP4).";
                         added++;
+                        uploadUpdate(fileIndex, "done", 100,
+                                res.audioDropped ? "Ready (without sound)" : "Ready");
                         continue;
                     }
+                    uploadUpdate(fileIndex, "uploading", 25, "Preparing photo\u2026");
                     InputStream is = getContentResolver().openInputStream(uri);
                     if (is == null) throw new Exception("Could not open that photo.");
                     ByteArrayOutputStream bos = new ByteArrayOutputStream();
                     byte[] buf = new byte[8192];
                     int n;
-                    while ((n = is.read(buf)) > 0) bos.write(buf, 0, n);
+                    while ((n = is.read(buf)) != -1) {
+                        bos.write(buf, 0, n);
+                        if (bos.size() > 48 * 1024 * 1024) {
+                            is.close();
+                            throw new Exception("That photo is too large. Please choose a smaller photo.");
+                        }
+                    }
                     is.close();
                     byte[] photoBytes = bos.toByteArray();
+                    if (photoBytes.length > 48 * 1024 * 1024)
+                        throw new Exception("That photo is too large. Please choose a smaller photo.");
+                    uploadUpdate(fileIndex, "uploading", 55, "Preparing photo\u2026");
                     Bitmap bmp = decodeSampled(photoBytes, 1000);
-                    if (bmp == null) throw new Exception("decode");
+                    if (bmp == null) throw new Exception(
+                            "This photo format is not supported on this phone. Please choose a JPG or PNG.");
                     // Gallery photos often carry EXIF rotation only;
                     // without this portrait photos uploaded sideways.
                     try {
@@ -5750,14 +6747,22 @@ public class MainActivity extends Activity {
                         JSONObject ex = targetMedia.optJSONObject(i);
                         if (ex != null && dataUri.equals(ex.optString("src", ""))) dupImage = true;
                     }
-                    if (dupImage) { error = "That photo is already added."; continue; }
+                    if (dupImage) {
+                        error = "That photo is already added.";
+                        uploadUpdate(fileIndex, "failed", 0, "Already added");
+                        continue;
+                    }
+                    uploadUpdate(fileIndex, "uploading", 90, "Preparing photo\u2026");
                     targetMedia.put(new JSONObject().put("type", "image").put("src", dataUri));
                     added++;
-                } catch (Exception e) {
-                    hideCompressProgress();
+                    uploadUpdate(fileIndex, "done", 100, "Ready");
+                } catch (Throwable e) {
+                    // OutOfMemoryError included: an uncaught Error here
+                    // left the loading overlay stuck forever.
                     error = e.getMessage() != null && e.getMessage().length() > 3
                             ? e.getMessage()
                             : "Could not read a photo or video. Please choose another one.";
+                    uploadUpdate(fileIndex, "failed", 0, error);
                 }
                 }
                 final String result = added > 0 ? "added" : null;
@@ -5765,7 +6770,12 @@ public class MainActivity extends Activity {
                 final int addedCount = added;
                 main.post(new Runnable() {
                     @Override public void run() {
-                        setLoading(false, "");
+                        uploadFinishAll(addedCount > 0
+                                        ? (err == null ? "All files ready" : "Some files ready")
+                                        : "Upload finished",
+                                addedCount > 0
+                                        ? "Tap Save to upload to live store."
+                                        : "No file could be added. Check the reasons below.");
                         if (editorMedia != targetMedia || !inEditor
                                 || editorMediaGrid == null
                                 || !editorMediaGrid.isAttachedToWindow()) return;
@@ -5781,6 +6791,17 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        // 0) Cloud upload: back hides while busy, closes when done.
+        if (uploadOverlay != null && uploadOverlay.getParent() == root
+                && uploadOverlay.getVisibility() == View.VISIBLE) {
+            if (uploadBusy) uploadHide(); else uploadClose();
+            return;
+        }
+        // 0a) Success animation: finish it (and its navigation) now.
+        if (successOverlay != null && successOverlay.getParent() == root) {
+            finishSuccess(successOverlay);
+            return;
+        }
         // 0) An update download in progress is not dismissed by back.
         if (updateDownloading && updateProgressOverlay != null
                 && updateProgressOverlay.getParent() == root) {
@@ -5799,8 +6820,8 @@ public class MainActivity extends Activity {
         // 2) Editor returns to the product list. While a save/media/
         // delete is in flight, back must not leave: its callback
         // would ghost-navigate over whatever screen replaced it.
-        if (inEditor && loadingOverlay != null
-                && loadingOverlay.getParent() == root) {
+        if (inEditor && ((loadingOverlay != null
+                && loadingOverlay.getParent() == root) || uploadBusy)) {
             toast("Please wait, work is in progress...");
             return;
         }
@@ -5826,7 +6847,7 @@ public class MainActivity extends Activity {
         }
         if ("products".equals(currentTab) && stockFilter != null) {
             stockFilter = null;
-            renderTab(false);
+            renderTab(false, true);
             return;
         }
         // 4) Category-filtered products return to Folders.
