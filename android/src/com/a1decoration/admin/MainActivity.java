@@ -100,10 +100,10 @@ public class MainActivity extends Activity {
     private static final String IMAGE_BASE = "https://aonegiftsanddecor.pages.dev";
     private static final int REQ_PICK_PHOTO = 41;
     // Embedded app version: keep in sync with AndroidManifest.xml.
-    private static final String APP_VERSION = "9.0";
-    private static final int APP_VERSION_CODE = 90;
+    private static final String APP_VERSION = "9.1";
+    private static final int APP_VERSION_CODE = 91;
     // The GitHub release tag stays "v4.0"; the release NAME carries the
-    // real version, e.g. "A1 Gifts & Decor Admin v9.0".
+    // real version, e.g. "A1 Gifts & Decor Admin v9.1".
     private static final String UPDATE_API_URL =
             "https://api.github.com/repos/kshbharadwaj/a1decorallsoftware/releases/tags/v4.0";
     // Fallback when the unauthenticated GitHub API is rate-limited
@@ -229,6 +229,15 @@ public class MainActivity extends Activity {
     private boolean changePasswordOpen = false;
     private ImageView editorPreview;
     private FrameLayout root;
+    // Splash transition state (v9.1 fix): the old one-shot runnable
+    // returned forever if the splash was not attached at 1600ms,
+    // leaving the app stuck on the splash. Now it retries, recovers
+    // in onResume, and can never fire twice.
+    private int splashGeneration = 0;
+    private boolean splashShowing = false;
+    private boolean splashTransitionDone = false;
+    private long splashDeadlineMs = 0;
+    private View splashView;
     private FrameLayout loadingOverlay;
     private LinearLayout contentBox;
     private ScrollView mainScroll;
@@ -281,6 +290,13 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (splashShowing && !splashTransitionDone
+                && System.currentTimeMillis() >= splashDeadlineMs) {
+            final int gen = splashGeneration;
+            main.post(new Runnable() {
+                @Override public void run() { attemptSplashTransition(gen); }
+            });
+        }
         if (awaitingInstallPermission) {
             awaitingInstallPermission = false;
             if (canInstallPackages() && pendingInstallFile != null
@@ -1446,6 +1462,46 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** Determinate splash loading bar: clearly visible track with a
+     *  pink fill that grows over the splash duration, plus a soft
+     *  shimmer sweep. The old shimmer-only track looked empty. */
+    private class SplashProgressView extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final long startedAt = System.currentTimeMillis();
+        private final long durationMs;
+        private float sweep = -0.25f;
+        SplashProgressView(android.content.Context ctx, long durationMs) {
+            super(ctx);
+            this.durationMs = Math.max(1, durationMs);
+        }
+        @Override protected void onDraw(Canvas canvas) {
+            float w = getWidth(), h = getHeight();
+            if (w == 0 || h == 0) return;
+            float progress = Math.min(1f,
+                    (System.currentTimeMillis() - startedAt) / (float) durationMs);
+            paint.setShader(null);
+            paint.setColor(dark ? Color.parseColor("#5C2A47")
+                                : Color.parseColor("#F3A9CC"));
+            canvas.drawRoundRect(new RectF(0, 0, w, h), h / 2, h / 2, paint);
+            float fillW = Math.max(h, w * progress);
+            paint.setShader(new LinearGradient(0, 0, fillW, 0,
+                    new int[]{cPrimaryDark, cPrimary, cAccent},
+                    null, Shader.TileMode.CLAMP));
+            canvas.drawRoundRect(new RectF(0, 0, fillW, h), h / 2, h / 2, paint);
+            paint.setShader(null);
+            sweep += 0.03f;
+            if (sweep > 1.25f) sweep = -0.25f;
+            float cx = sweep * fillW;
+            paint.setShader(new LinearGradient(cx - fillW * 0.35f, 0, cx + fillW * 0.35f, 0,
+                    new int[]{Color.TRANSPARENT, Color.argb(140, 255, 255, 255), Color.TRANSPARENT},
+                    null, Shader.TileMode.CLAMP));
+            canvas.drawRoundRect(new RectF(0, 0, fillW, h), h / 2, h / 2, paint);
+            paint.setShader(null);
+            if (isAttachedToWindow() && getVisibility() == View.VISIBLE && progress < 1f)
+                postInvalidateDelayed(33);
+        }
+    }
+
     /** Animated success checkmark with confetti dots. */
     private class CheckView extends View {
         private float progress = 0f;
@@ -1799,8 +1855,8 @@ public class MainActivity extends Activity {
         center.addView(sub, lpMargins(ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 0, 6, 0, 0));
 
-        ShimmerView shimmer = new ShimmerView(this);
-        center.addView(shimmer, lpMargins(dp(170), dp(9), 0, 30, 0, 0));
+        SplashProgressView splashBar = new SplashProgressView(this, 1600);
+        center.addView(splashBar, lpMargins(dp(190), dp(10), 0, 30, 0, 0));
 
         FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
@@ -1823,17 +1879,42 @@ public class MainActivity extends Activity {
         enter(sub, 420);
         enter(footer, 560);
 
+        splashGeneration++;
+        final int gen = splashGeneration;
+        splashShowing = true;
+        splashTransitionDone = false;
+        splashView = splash;
+        splashDeadlineMs = System.currentTimeMillis() + 1600;
         main.postDelayed(new Runnable() {
-            @Override public void run() {
-                if (!splash.isAttachedToWindow()) return;
-                if (!token.isEmpty() && user != null) {
-                    showMain("dashboard");
-                    refreshAll(true);
-                } else {
-                    showLogin();
-                }
-            }
+            @Override public void run() { attemptSplashTransition(gen); }
         }, 1600);
+    }
+
+    /** Move past the splash exactly once; retry if not attached yet
+     *  instead of giving up forever. */
+    private void attemptSplashTransition(final int gen) {
+        if (gen != splashGeneration || !splashShowing || splashTransitionDone) return;
+        if (isFinishing()) return;
+        try { if (isDestroyed()) return; } catch (Exception ignored) { }
+        boolean attached = root != null && root.isAttachedToWindow()
+                && splashView != null && splashView.isAttachedToWindow();
+        long now = System.currentTimeMillis();
+        if (!attached && now < splashDeadlineMs + 5000) {
+            main.postDelayed(new Runnable() {
+                @Override public void run() { attemptSplashTransition(gen); }
+            }, 150);
+            return;
+        }
+        if (root == null) return;
+        splashTransitionDone = true;
+        splashShowing = false;
+        splashView = null;
+        if (!token.isEmpty() && user != null) {
+            showMain("dashboard");
+            refreshAll(true);
+        } else {
+            showLogin();
+        }
     }
 
     // ================= login =================
