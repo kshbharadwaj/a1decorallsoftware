@@ -493,12 +493,12 @@ main{padding-bottom:30px}
 <h2>A1 Gifts &amp; Decor</h2>
 <div class="cat" id="coverCat">Products Catalogue</div>
 <div class="meta">Khatima, Uttarakhand<br><span id="coverDate"></span><br><span id="coverCount">Loading products&hellip;</span><br>
-Phone: <a href="tel:+916396123180" style="color:inherit;text-decoration:none;font-weight:700">+91 63961 23180</a></div>
+Helpline: <a href="tel:+916396123180" style="color:inherit;text-decoration:none;font-weight:700">+91 63961 23180</a><br>Email: <a href="mailto:aonegiftsanddecor@gmail.com" style="color:inherit;text-decoration:none;font-weight:700">aonegiftsanddecor@gmail.com</a></div>
 </div>
 <div class="items" id="itemsGrid"></div>
 <button class="btn btn-ghost" id="showMore" type="button">Show more items</button>
 <div class="sheet-foot"><b>A1 Gifts &amp; Decor</b> · Khatima, Uttarakhand<br>
-Phone: <a href="tel:+916396123180" style="color:inherit;text-decoration:none;font-weight:700">+91 63961 23180</a><br>
+Helpline: <a href="tel:+916396123180" style="color:inherit;text-decoration:none;font-weight:700">+91 63961 23180</a><br>Email: <a href="mailto:aonegiftsanddecor@gmail.com" style="color:inherit;text-decoration:none;font-weight:700">aonegiftsanddecor@gmail.com</a><br>
 To order, send the Order ID on WhatsApp.</div>
 </section>
 </main>
@@ -1435,7 +1435,7 @@ async function buildPdf(){
     doc.text("Khatima, Uttarakhand   |   "+date+"   |   "+countTxt,W/2,129,{align:"center"});
     alpha(0.95,function(){ fill(cream); doc.roundedRect(W/2-64,138,128,17,8.5,8.5,"F"); });
     text(deep); doc.setFont("helvetica","bold"); doc.setFontSize(13.5);
-    doc.text("Phone / WhatsApp: +91 63961 23180",W/2,149.3,{align:"center"});
+    doc.text("Helpline / WhatsApp: +91 63961 23180",W/2,149.3,{align:"center"});doc.text("Email: aonegiftsanddecor@gmail.com",W/2,155.3,{align:"center"});
     text(cream); doc.setFont("helvetica","normal"); doc.setFontSize(12);
     doc.text("To order, send the Order ID on WhatsApp.",W/2,170,{align:"center"});
     text(goldSoft); doc.setFont("helvetica","bold"); doc.setFontSize(10);
@@ -1549,7 +1549,7 @@ async function buildPdf(){
     text(cream); doc.setFont("times","bold"); doc.setFontSize(12);
     doc.text("A1 Gifts & Decor · Khatima",tx,H-17);
     text(muted); doc.setFont("helvetica","normal"); doc.setFontSize(10);
-    doc.text("Phone / WhatsApp: +91 63961 23180",tx,H-10.5);
+    doc.text("Helpline: +91 63961 23180  |  Email: aonegiftsanddecor@gmail.com",tx,H-10.5);
     text(goldSoft); doc.setFont("helvetica","bold"); doc.setFontSize(9.5);
     doc.text("Page "+(idx+2)+" of "+(list.length+1),tx+tw,H-10.5,{align:"right"});
   }
