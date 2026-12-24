@@ -11,3 +11,4 @@ Disallow: /api/
 Disallow: /catalog-items/
 
 Sitemap: https://aonegiftsanddecor.pages.dev/sitemap.xml
+# llms.txt: https://aonegiftsanddecor.pages.dev/llms.txt
