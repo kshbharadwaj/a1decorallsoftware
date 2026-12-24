@@ -519,7 +519,7 @@ html{overflow-x:clip}body{overflow-x:clip}
   <aside class="hero-panel"><h3>Simple ordering</h3><ul><li>Choose a category folder</li><li>Add products to your cart</li><li>Send the order directly on WhatsApp</li><li>Store confirms availability and pickup or delivery</li></ul></aside>
 </div></section>
 
-<section class="trust-strip"><div><span class="trust-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h16l-1.2 11a2 2 0 0 1-2 1.8H7.2a2 2 0 0 1-2-1.8L4 8Z"/><path d="M8.5 10V6.5a3.5 3.5 0 0 1 7 0V10"/></svg></span><b id="trustProducts">—</b><span>Products &amp; Decoration</span></div><div><span class="trust-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></span><b id="trustCats">—</b><span>Category Folders</span></div><div><span class="trust-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.5 8.5 0 0 1-12.4 7.5L3 21l2-5.4A8.5 8.5 0 1 1 21 11.5Z"/><path d="M8.8 10.2c.4 2.3 2.7 4.6 5 5l1.2-1.2 2 .8c-.2 1.1-1.1 1.6-2.2 1.4-4-.6-6.6-3.2-7.2-7.2C7.4 8 7.9 7.1 9 6.8l.8 2-1 1.4Z"/></svg></span><b>WhatsApp</b><span>Direct Ordering</span></div><div><span class="trust-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s7-5.6 7-11a7 7 0 1 0-14 0c0 5.4 7 11 7 11Z"/><circle cx="12" cy="10" r="2.6"/></svg></span><b>2 Stores</b><span>In Khatima</span></div></section><div class="section-switch-wrap"><div class="section-switch" role="group" aria-label="Choose section">
+<section class="trust-strip"><div><span class="trust-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h16l-1.2 11a2 2 0 0 1-2 1.8H7.2a2 2 0 0 1-2-1.8L4 8Z"/><path d="M8.5 10V6.5a3.5 3.5 0 0 1 7 0V10"/></svg></span><b id="trustProducts">—</b><span>Products</span></div><div><span class="trust-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></span><b id="trustCats">—</b><span>Category Folders</span></div><div><span class="trust-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.5 8.5 0 0 1-12.4 7.5L3 21l2-5.4A8.5 8.5 0 1 1 21 11.5Z"/><path d="M8.8 10.2c.4 2.3 2.7 4.6 5 5l1.2-1.2 2 .8c-.2 1.1-1.1 1.6-2.2 1.4-4-.6-6.6-3.2-7.2-7.2C7.4 8 7.9 7.1 9 6.8l.8 2-1 1.4Z"/></svg></span><b>WhatsApp</b><span>Direct Ordering</span></div><div><span class="trust-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s7-5.6 7-11a7 7 0 1 0-14 0c0 5.4 7 11 7 11Z"/><circle cx="12" cy="10" r="2.6"/></svg></span><b>2 Stores</b><span>In Khatima</span></div></section><div class="section-switch-wrap"><div class="section-switch" role="group" aria-label="Choose section">
 <button type="button" id="sectionProductBtn" class="active" aria-pressed="true" onclick="switchSection('product')">Products<small>Bags, stationery &amp; more</small></button>
 <button type="button" id="sectionDecorationBtn" aria-pressed="false" onclick="switchSection('decoration')">Decoration<small>Decor items &amp; setups</small></button>
 </div></div><main>
@@ -607,7 +607,7 @@ function thumbHtml(p,m){
   // 0.1s), never the product photo / blank pink. preload="metadata" +
   // range streaming means only the first chunk is fetched for the frame.
   if(m.type==="video"){const poster=posterSrc(p);return '<video muted playsinline webkit-playsinline preload="metadata"'+(poster?' poster="'+esc(poster)+'"':"")+' src="'+esc(mediaSrc(m))+'#t=0.5" aria-hidden="true" tabindex="-1"></video><span class="play-badge">&#9654;</span>'}
-  return '<img loading="lazy" decoding="async" src="'+esc(mediaSrc(m))+'" alt="">';
+  return '<img loading="lazy" decoding="async" src="'+esc(mediaSrc(m))+'" alt="'+esc((p&&p.name)||"Product photo")+'">';
 }
 function hydrateVideoThumbs(root){
   (root||document).querySelectorAll(".gallery-thumb video,.pp-thumb video").forEach(v=>{
@@ -1055,7 +1055,7 @@ function renderCart(){
   const cartBox=$("cartItems"),keepScroll=cartBox?cartBox.scrollTop:0;
   const focusKey=document.activeElement&&document.activeElement.dataset?document.activeElement.dataset.qtyKey:null;
   if(!cart.length){$("cartItems").innerHTML='<div class="empty">Your cart is empty.<br><br><button class="btn btn-maroon" onclick="closeCart()">Continue Shopping</button></div>';$("cartSummary").innerHTML="";return}
-  $("cartItems").innerHTML=cart.map(x=>'<div class="cart-item">'+(x.image_data?'<img loading="eager" decoding="async" width="60" height="60" src="'+esc(imageSrc(x))+'" alt="">':'<div class="cart-fallback">A1</div>')+'<div><b>'+esc(x.name)+'</b><div class="orderid">Order ID: '+esc(orderId(x))+' &bull; '+esc(x.category||"")+'</div>'+(x.price>0?'<div>'+money(x.price)+'</div>':"")+'<div class="qty"><button data-qty-key="'+x.id+'-minus" onclick="changeQty('+x.id+',-1)" aria-label="Decrease quantity">−</button><span>'+x.qty+'</span><button data-qty-key="'+x.id+'-plus" onclick="changeQty('+x.id+',1)" aria-label="Increase quantity">+</button><button type="button" class="cart-remove" onclick="changeQty('+x.id+',-9999)" aria-label="Remove '+esc(x.name)+' from cart">Remove</button></div></div>'+(x.price>0?'<b>'+money(x.price*x.qty)+'</b>':"<span></span>")+"</div>").join("");
+  $("cartItems").innerHTML=cart.map(x=>'<div class="cart-item">'+(x.image_data?'<img loading="eager" decoding="async" width="60" height="60" src="'+esc(imageSrc(x))+'" alt="'+esc(x.name||"Cart item")+'">':'<div class="cart-fallback">A1</div>')+'<div><b>'+esc(x.name)+'</b><div class="orderid">Order ID: '+esc(orderId(x))+' &bull; '+esc(x.category||"")+'</div>'+(x.price>0?'<div>'+money(x.price)+'</div>':"")+'<div class="qty"><button data-qty-key="'+x.id+'-minus" onclick="changeQty('+x.id+',-1)" aria-label="Decrease quantity">−</button><span>'+x.qty+'</span><button data-qty-key="'+x.id+'-plus" onclick="changeQty('+x.id+',1)" aria-label="Increase quantity">+</button><button type="button" class="cart-remove" onclick="changeQty('+x.id+',-9999)" aria-label="Remove '+esc(x.name)+' from cart">Remove</button></div></div>'+(x.price>0?'<b>'+money(x.price*x.qty)+'</b>':"<span></span>")+"</div>").join("");
   const allPriced=cart.every(x=>x.price&&Number(x.price)>0);
   const total=allPriced?cart.reduce((s,x)=>s+x.price*x.qty,0):0;
   $("cartSummary").innerHTML=(allPriced?'<div style="display:flex;justify-content:space-between;font-size:19px;margin:12px 0 8px"><span>Total</span><b>'+money(total)+'</b></div>':"")+'<p class="sub cart-note" style="margin:0 0 12px">Your order link with photos opens in WhatsApp. The store confirms availability and pickup or delivery there.</p><button class="btn btn-wa" style="width:100%" onclick="checkoutWhatsApp()">Order on WhatsApp</button>';
@@ -1315,7 +1315,7 @@ loadCategories();loadProducts();loadUser();renderCart();
     "Add products to your cart":"प्रोडक्ट कार्ट में डालें","Send the order directly on WhatsApp":"ऑर्डर सीधे WhatsApp पर भेजें",
     "Store confirms availability and pickup or delivery":"दुकान उपलब्धता और पिकअप या डिलीवरी की पुष्टि करेगी",
     "Products & Decoration":"प्रोडक्ट और डेकोरेशन","Category folders":"कैटेगरी फोल्डर","Category Folders":"कैटेगरी फोल्डर","Direct ordering":"सीधा ऑर्डर","Direct Ordering":"सीधा ऑर्डर","In Khatima":"खटीमा में","Confirmed on WhatsApp":"WhatsApp पर पुष्टि होगी",
-    "Products":"प्रोडक्ट्स","Bags, stationery & more":"बैग, स्टेशनरी और बहुत कुछ","Decoration":"डेकोरेशन",
+    "Products":"प्रोडक्ट्स","Erasers & Sharpeners":"रबड़ और शार्पनर","Pencils":"पेंसिल","Pens":"पेन","Colours Markers & Colouring Books":"रंग, मार्कर और कलरिंग बुक","Journaling Kits":"जर्नलिंग किट","Diaries":"डायरी","Sticky Notes":"स्टिकी नोट्स","Staplers & Tape Cutters":"स्टेपलर और टेप कटर","Paper Cutters":"पेपर कटर","Correction Tapes":"करेक्शन टेप","Highlighters":"हाइलाइटर","Rulers":"रूलर (स्केल)","Calculators":"कैलकुलेटर","Stickers":"स्टिकर","Toothbrushes":"टूथब्रश","Bags":"बैग","Pencil Pouches":"पेंसिल पाउच","Other Items":"अन्य आइटम","Soft Toys":"सॉफ्ट टॉय","Ear Muffs":"कान के मफ","Mugs":"मग","Lunch Boxes":"लंच बॉक्स","Bottles & Sippers":"बोतल और सिपर","Bags, stationery & more":"बैग, स्टेशनरी और बहुत कुछ","Decoration":"डेकोरेशन",
     "Decor items & setups":"डेकोर आइटम और सेटअप","Tap a category to see its products.":"प्रोडक्ट देखने के लिए कैटेगरी पर टैप करें।",
     "All Products":"सभी प्रोडक्ट्स","All Decoration":"सभी डेकोरेशन","All Decoration Items":"सभी डेकोरेशन आइटम",
     "Loading products...":"प्रोडक्ट लोड हो रहे हैं...","Loading live products...":"लाइव प्रोडक्ट लोड हो रहे हैं...",
@@ -2477,5 +2477,32 @@ footer a.footer-btn{min-height:52px;font-size:14.5px}
   .toast.show{animation:none!important}
 }
 </style>
+
+<style id="a1-cycle1">/* Cycle 1 glitch fixes */
+.hero-inner{position:relative;z-index:2}.hero .aurora{pointer-events:none}
+.folders{align-items:stretch!important}.folder{height:100%;display:flex;flex-direction:column}
+main section{scroll-margin-top:96px}body{padding-bottom:calc(86px + env(safe-area-inset-bottom))}
+body:has(.modal.open) .mobilebar,body:has(.drawer.open) .mobilebar,body.auth-open .mobilebar{display:none!important}
+.logo-bg{background-size:contain!important;background-repeat:no-repeat!important;background-position:center!important;overflow:visible}
+.mark{overflow:visible;flex:0 0 auto}
+.search{background:transparent!important;box-shadow:none}
+#cartItems .empty,#cartItems>div:first-child{margin-top:0}
+.sort-wrap[hidden]{display:none!important}
+@media(max-width:700px){main{padding-bottom:96px}.footer-inner{padding-bottom:24px}}
+</style>
+<script>/* Cycle 1: decoration-empty honesty, sort hide, no validation bubble over password */
+(function(){
+  document.querySelectorAll("form").forEach(function(f){f.setAttribute("novalidate","")});
+  new MutationObserver(function(){document.querySelectorAll("form:not([novalidate])").forEach(function(f){f.setAttribute("novalidate","")})}).observe(document.body,{childList:true,subtree:true});
+  function syncSort(){var sw=document.querySelector(".sort-wrap");if(!sw)return;
+    var empty=(typeof activeSection!=="undefined"&&activeSection==="decoration"&&typeof products!=="undefined"&&products.length===0);
+    sw.hidden=!!empty;}
+  setInterval(syncSort,800);syncSort();
+  try{fetch((typeof API_BASE!=="undefined"?API_BASE:"")+"/api/categories?section=decoration").then(function(r){return r.json()}).then(function(d){
+    if(d&&d.categories&&d.categories.length===0){var b=document.getElementById("sectionDecorationBtn");
+      if(b){var sm=b.querySelector("small");if(sm)sm.textContent="Coming soon";}}
+  }).catch(function(){})}catch(e){}
+})();
+</script>
 </body>
 </html>

@@ -467,7 +467,7 @@ async function ensureFolderSchema(env) {
 async function folderList(env) {
   await ensureFolderSchema(env);
   const { results } = await env.DB.prepare(`SELECT c.id,c.name,COALESCE(c.section,'product') AS section,c.sort_order,
-    COUNT(p.id) AS total_count,
+    SUM(CASE WHEN p.status='active' THEN 1 ELSE 0 END) AS total_count,
     SUM(CASE WHEN p.status='active' THEN 1 ELSE 0 END) AS product_count,
     (SELECT CASE WHEN length(p2.image_data)>900000 THEN '' ELSE p2.image_data END FROM products p2 WHERE p2.category=c.name AND p2.status='active'
       AND p2.image_data IS NOT NULL AND p2.image_data<>'' ORDER BY p2.id LIMIT 1) AS image_data,
@@ -550,7 +550,8 @@ async function handleApi(request, env, url) {
     const all = await folderList(env);
     // Storefront (section given): only folders of that section that have
     // live products. Admin (no section): every folder, even empty ones.
-    const results = section ? all.filter(c => c.section === section && c.product_count > 0) : all;
+    const results = section ? all.filter(c => c.section === section && c.product_count > 0)
+      : all.filter(c => c.product_count > 0); /* public list: live folders only (admin uses /api/admin/folders) */
     return json({ ok:true, section: section || "all", categories: results }, 200, 60);
   }
   const mediaMatch = path.match(/^\/api\/products\/(\d+)\/media\/(\d+)$/);
@@ -736,6 +737,11 @@ async function handleApi(request, env, url) {
   }
   const orderMatch = path.match(/^\/api\/orders\/([A-Za-z0-9-]{6,40})$/);
   if (orderMatch && request.method === "GET") {
+    // Order links are permanent and show customer details, so cap
+    // code-guessing from one IP (generous: sir opens many real links).
+    const orderIp = request.headers.get("cf-connecting-ip") || "unknown";
+    if (!(await checkRate(env, await sha256Hex("order-view:" + orderIp), 120, 900)))
+      return json({ok:false,error:"Too many requests. Try again after 15 minutes."},429);
     await ensureOrdersSchema(env);
     const code = orderMatch[1].toUpperCase();
     const row = await env.DB.prepare("SELECT * FROM orders WHERE code=?").bind(code).first();
