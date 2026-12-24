@@ -2083,7 +2083,7 @@ loadCategories();loadProducts();loadUser();renderCart();scheduleGooglePreload();
     var img=firstImageSrc(p);
     if(img.indexOf("data:")===0||img.indexOf("chunk:")===0)img=API_BASE+"/api/products/"+p.id+"/media/"+(idx>=0?idx:0);
     return {id:p.id,name:p.name,category:p.category,description:p.description||"",sku:orderId(p),
-      section:p.section||activeSection,price:p.price||0,mrp:p.mrp||0,stock:p.stock||0,
+      section:p.section||activeSection,status:p.status||"active",price:p.price||0,mrp:p.mrp||0,stock:p.stock||0,
       image_data:img,media:img?[{type:"image",src:img}]:[],media_count:p.media_count||(img?1:0),has_video:!!p.has_video};
   }
   function inWish(id){return wishlist.some(function(x){return x.id===id})}
@@ -2109,9 +2109,10 @@ loadCategories();loadProducts();loadUser();renderCart();scheduleGooglePreload();
     railsSig=sig;
     [["wishlistSection",wishlist],["recentSection",recent]].forEach(function(pair){
       var sec=$(pair[0]);if(!sec)return;
-      sec.style.display=pair[1].length?"":"none";
+      var visible=pair[1].filter(function(p){return !p.status||p.status==="active"});
+      sec.style.display=visible.length?"":"none";
       var rail=$(pair[0]+"Rail"),keepScroll=rail.scrollLeft;
-      rail.innerHTML=pair[1].map(function(p){return cardHtml(p)}).join("");
+      rail.innerHTML=visible.map(function(p){return cardHtml(p)}).join("");
       rail.scrollLeft=keepScroll;
     });
   }
@@ -2119,9 +2120,12 @@ loadCategories();loadProducts();loadUser();renderCart();scheduleGooglePreload();
     if(!allProducts.length)return;
     var byId={};allProducts.forEach(function(p){byId[p.id]=p});
     var changed=false;
+    /* Inactive/deleted products (e.g. junk test items) must not stay
+       visible to customers via stale wishlist/recent snapshots. */
+    wishlist=wishlist.filter(function(x){var keep=!!byId[x.id]||(x.section&&x.section!==activeSection);if(!keep)changed=true;return keep});
+    recent=recent.filter(function(x){var keep=!!byId[x.id]||(x.section&&x.section!==activeSection);if(!keep)changed=true;return keep});
     [wishlist,recent].forEach(function(list){
-      list.forEach(function(x,i){var p=byId[x.id];if(p){var s=snapshot(p);if(JSON.stringify(s)!==JSON.stringify(x)){list[i]=s;changed=true}}
-        else if(x.section&&x.section===activeSection&&x.stock!==0){x.stock=0;changed=true}});
+      list.forEach(function(x,i){var p=byId[x.id];if(p){var s=snapshot(p);if(JSON.stringify(s)!==JSON.stringify(x)){list[i]=s;changed=true}}});
     });
     if(changed){saveList("a1_wishlist",wishlist);saveList("a1_recent",recent);renderRails()}
   }
