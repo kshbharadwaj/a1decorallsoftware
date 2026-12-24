@@ -2395,7 +2395,7 @@ html{scroll-padding-bottom:180px}
 .a1up.open{opacity:1;pointer-events:auto}
 .a1up-card{width:min(430px,100%);max-height:calc(100dvh - 24px);overflow:auto;border-radius:30px;background:linear-gradient(180deg,#fff 0%,var(--a1up-card) 58%,#fff1f7 100%);color:var(--a1up-ink);box-shadow:0 30px 80px -24px rgba(43,8,28,.65),0 0 0 1px rgba(255,255,255,.75) inset;transform:translateY(14px) scale(.98);transition:transform .34s cubic-bezier(.22,1,.36,1);scrollbar-width:none}
 .a1up-card::-webkit-scrollbar{display:none}
-.a1up-card:focus{outline:none}
+.a1up-card:focus{outline:none!important}
 .a1up.open .a1up-card{transform:none}
 .a1up-head{display:flex;align-items:flex-start;gap:12px;padding:20px 20px 12px}
 .a1up-head-main{min-width:0;flex:1}
@@ -2655,7 +2655,7 @@ body.dark .a1up-hint{color:#ffb9d8}
     pillText.textContent='Saving…';render();open();
   }
   function fileStart(index,message){
-    var it=items[index];if(!it)return;activeIndex=index;it.status='uploading';it.progress=Math.max(it.progress||0,6);it.message=message||'';
+    var it=items[index];if(!it)return;activeIndex=index;it.status='uploading';it.progress=Math.max(it.progress||0,0);it.message=message||'';
     hintEl.textContent='Preparing '+it.name+'…';render();
   }
   function progress(index,pct,message){
