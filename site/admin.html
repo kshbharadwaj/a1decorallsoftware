@@ -1059,7 +1059,7 @@ document.querySelectorAll("[data-action]").forEach(b=>b.onclick=()=>{if(b.datase
 function editProduct(id){const p=products.find(x=>x.id===id);if(!p)return;window._editReturnY=window.scrollY;window._editReturnId=id;switchTab("products");$("editorCard").classList.remove("collapsed");$("productId").value=p.id;$("name").value=p.name;$("orderId").value=orderId(p);setCategoryValue(p.category);$("price").value=p.price>0?p.price:"";$("mrp").value=p.mrp>0?p.mrp:"";$("stock").value=p.stock;$("status").value=p.status;setSectionChoice(p.section==="decoration"?"decoration":"product");$("description").value=descriptionWithoutOrderId(p.description||"");setPreview(p.image_data||"");$("formTitle").textContent="Edit Product";$("saveBtn").textContent="Save Product Changes";$("cancelEdit").classList.remove("hidden");$("editorCard").scrollIntoView({behavior:"smooth",block:"start"})}
 async function deleteProduct(id){const p=products.find(x=>x.id===id);if(!await askDelete("Delete this product?","\""+(p?p.name:id)+"\" will be removed from the live store. This cannot be undone.","Delete Product"))return;try{await api("/api/admin/products/"+id,{method:"DELETE"});toast("The product has been deleted.");resetForm();await loadAll()}catch(e){toast(e.message)}}
 $("imageFile").onchange=e=>{const file=e.target.files&&e.target.files[0];if(!file)return;const reader=new FileReader();reader.onload=()=>{const img=new Image();img.onload=()=>{const max=900,scale=Math.min(1,max/Math.max(img.width,img.height)),canvas=document.createElement("canvas");canvas.width=Math.round(img.width*scale);canvas.height=Math.round(img.height*scale);canvas.getContext("2d").drawImage(img,0,0,canvas.width,canvas.height);setPreview(canvas.toDataURL("image/jpeg",0.82))};img.src=reader.result};reader.readAsDataURL(file)};
-$("productForm").onsubmit=async e=>{e.preventDefault();if(window._mediaBusy){toast("Please wait - photos/videos are still being prepared.");return}$("formError").textContent="";$("saveBtn").disabled=true;$("saveBtn").textContent="Saving to Live Store…";const saveAnim=window.A1UploadAnimation;const saveAnimOn=!!(saveAnim&&mediaItems.length);if(saveAnimOn)saveAnim.startSaving(mediaItems.map((m,i)=>(m.type==="video"?"Video ":"Photo ")+(i+1)),{title:"Saving to live store",subtitle:"Your product, photos and videos are being saved. Please keep this page open."});const id=$("productId").value,oid=$("orderId").value.trim(),desc=$("description").value.trim();try{if(typeof ensureMainPoster==="function")await ensureMainPoster()}catch(e){}const payload={name:$("name").value,category:$("category").value,price:$("price").value===""?0:Number($("price").value),mrp:$("mrp").value===""?0:Number($("mrp").value),stock:Number($("stock").value||0),status:$("status").value,section:$("section").value,description:(oid?"Order ID: "+oid+". ":"")+desc,image_data:imageData,media:mediaItems.map(m=>({type:m.type,src:m.src}))};try{/* Stable id for an identical re-save after a lost response, so the server de-duplicates instead of creating a second product. Changed payload = new id. */const _fpSrc=JSON.stringify(payload);let _h=2166136261>>>0;for(let i=0;i<_fpSrc.length;i++){_h^=_fpSrc.charCodeAt(i);_h=Math.imul(_h,16777619)>>>0}const _fp=_fpSrc.length+"-"+_h.toString(36);if(!window._pendingSave||window._pendingSave.fp!==_fp)window._pendingSave={fp:_fp,id:"req-"+Date.now()+"-"+Math.random().toString(36).slice(2)};payload.client_request_id=window._pendingSave.id;const bodyText=JSON.stringify(payload);if(bodyText.length>13500000)throw new Error("Photos and videos together are too large ("+(bodyText.length/1048576).toFixed(1)+" MB). Remove one item or use a shorter video, then save again.");await api(id?"/api/admin/products/"+id:"/api/admin/products",{method:id?"PUT":"POST",body:bodyText});if(saveAnimOn)saveAnim.finishSaving(true);window._pendingSave=null;toast(id?"Product updated on the live store.":"Product added to the live store.");if(currentDraftId){storeDrafts(loadDrafts().filter(x=>x.id!==currentDraftId));currentDraftId=null}resetForm();await loadAll()}catch(err){if(saveAnimOn)saveAnim.finishSaving(false,err.message);$("formError").textContent=err.message}finally{$("saveBtn").disabled=false;$("saveBtn").textContent=$("productId").value?"Save Product Changes":"Add Product to Live Store"}};
+$("productForm").onsubmit=async e=>{e.preventDefault();if(window._mediaBusy){toast("Please wait - photos/videos are still being prepared.");return}$("formError").textContent="";$("saveBtn").disabled=true;$("saveBtn").textContent="Saving to Live Store…";const saveAnim=window.A1UploadAnimation;const saveAnimOn=!!(saveAnim&&mediaItems.length);if(saveAnimOn)saveAnim.startSaving(mediaItems.map((m,i)=>(m.type==="video"?"Video ":"Photo ")+(i+1)),{focusId:"saveBtn",title:"Saving to live store",subtitle:"Your product, photos and videos are being saved. Please keep this page open."});const id=$("productId").value,oid=$("orderId").value.trim(),desc=$("description").value.trim();try{if(typeof ensureMainPoster==="function")await ensureMainPoster()}catch(e){}const payload={name:$("name").value,category:$("category").value,price:$("price").value===""?0:Number($("price").value),mrp:$("mrp").value===""?0:Number($("mrp").value),stock:Number($("stock").value||0),status:$("status").value,section:$("section").value,description:(oid?"Order ID: "+oid+". ":"")+desc,image_data:imageData,media:mediaItems.map(m=>({type:m.type,src:m.src}))};try{/* Stable id for an identical re-save after a lost response, so the server de-duplicates instead of creating a second product. Changed payload = new id. */const _fpSrc=JSON.stringify(payload);let _h=2166136261>>>0;for(let i=0;i<_fpSrc.length;i++){_h^=_fpSrc.charCodeAt(i);_h=Math.imul(_h,16777619)>>>0}const _fp=_fpSrc.length+"-"+_h.toString(36);if(!window._pendingSave||window._pendingSave.fp!==_fp)window._pendingSave={fp:_fp,id:"req-"+Date.now()+"-"+Math.random().toString(36).slice(2)};payload.client_request_id=window._pendingSave.id;const bodyText=JSON.stringify(payload);if(bodyText.length>13500000)throw new Error("Photos and videos together are too large ("+(bodyText.length/1048576).toFixed(1)+" MB). Remove one item or use a shorter video, then save again.");await api(id?"/api/admin/products/"+id:"/api/admin/products",{method:id?"PUT":"POST",body:bodyText});if(saveAnimOn)saveAnim.finishSaving(true);window._pendingSave=null;toast(id?"Product updated on the live store.":"Product added to the live store.");if(currentDraftId){storeDrafts(loadDrafts().filter(x=>x.id!==currentDraftId));currentDraftId=null}resetForm();await loadAll()}catch(err){if(saveAnimOn)saveAnim.finishSaving(false,err.message);$("formError").textContent=err.message}finally{$("saveBtn").disabled=false;$("saveBtn").textContent=$("productId").value?"Save Product Changes":"Add Product to Live Store"}};
 function renderCustomers(){const q=$("customerSearch").value.trim().toLowerCase(),qDigits=q.replace(/\D/g,""),arr=customers.filter(c=>!q||String(c.name||"").toLowerCase().includes(q)||(qDigits.length>=3&&String(c.mobile||"").replace(/\D/g,"").includes(qDigits)));$("customerResultText").textContent=arr.length+" customer"+(arr.length===1?"":"s")+" shown";if(!arr.length){$("customerList").innerHTML=(customersLoadError&&!customers.length)?emptyState("Customers could not load",customersLoadError+" Tap Refresh Data in Settings to try again."):emptyState(customers.length?"No customer found":"No customers yet",customers.length?"Try another name or mobile number.":"Registered storefront customers will appear here.",customers.length&&q?["Clear Search","clear-customerSearch"]:null);return}$("customerList").innerHTML='<div class="customers">'+arr.map((c,i)=>{const date=orderDateIst(c.created_at);const mobile=String(c.mobile||"").replace(/\D/g,"").slice(-10);return '<article class="customer"><span class="avatar">'+esc(initials(c.name))+'</span><div class="customer-main"><b>'+esc(c.name)+'</b><span>'+(mobile.length===10?'+91 '+mobile.slice(0,5)+' '+mobile.slice(5):esc(c.mobile||"No mobile number"))+'</span><span>Registered: '+esc(date||"—")+'</span></div><div class="customer-actions">'+(mobile.length===10?'<a class="btn btn-light tiny" href="tel:+91'+mobile+'" aria-label="Call '+esc(c.name)+'">Call</a><a class="btn btn-green tiny" target="_blank" rel="noopener" href="https://wa.me/91'+mobile+'" aria-label="WhatsApp '+esc(c.name)+'">WhatsApp</a>':"")+'</div></article>'}).join("")+'</div>'}
 $("customerSearch").oninput=debounce(renderCustomers);
 if($("orderSearch"))$("orderSearch").oninput=debounce(renderOrders);$("refreshOrdersBtn").onclick=async e=>{const b=e.currentTarget;b.disabled=true;b.textContent="Refreshing…";try{await loadOrders();renderOrders();toast(ordersLoadError?"Orders could not load. Please try again.":"Orders refreshed.")}finally{b.disabled=false;b.textContent="Refresh"}};$("refreshMonthlyBtn").onclick=async e=>{const b=e.currentTarget;b.disabled=true;b.textContent="Refreshing…";try{await loadMonthlyLogins();renderMonthlyLogins();toast(monthlyLoadError?"Monthly logins could not load. Please try again.":"Monthly logins refreshed.")}finally{b.disabled=false;b.textContent="Refresh"}};
@@ -1231,7 +1231,7 @@ $("imageFile").onchange=async e=>{
   const target=mediaItems;
   const uploadAnim=window.A1UploadAnimation;
   let uploadOk=0,uploadFailed=0;
-  if(uploadAnim)uploadAnim.start(files,{title:"Uploading photos & videos",subtitle:files.length+(files.length===1?" file":" files")+" selected. Photos and videos are prepared one by one. Please keep this page open.",pill:"Preparing media…"});
+  if(uploadAnim)uploadAnim.start(files,{focusId:"imageFile",title:"Uploading photos & videos",subtitle:files.length+(files.length===1?" file":" files")+" selected. Photos and videos are prepared one by one. Please keep this page open.",pill:"Preparing media…"});
   try{
   for(let uploadIndex=0;uploadIndex<files.length;uploadIndex++){
     const file=files[uploadIndex];window._a1UploadIndex=uploadIndex;
@@ -2401,7 +2401,7 @@ html{scroll-padding-bottom:180px}
 .a1up-head-main{min-width:0;flex:1}
 .a1up-title{font-size:21px;line-height:1.15;font-weight:850;letter-spacing:-.02em}
 .a1up-sub{margin-top:4px;font-size:13px;line-height:1.4;color:var(--a1up-muted);overflow-wrap:anywhere}
-.a1up-hide{flex:0 0 auto;border:1px solid var(--a1up-line);background:#fff;color:var(--a1up-accent);border-radius:999px;padding:8px 13px;font:inherit;font-size:13px;font-weight:800;cursor:pointer}
+.a1up-hide{flex:0 0 auto;min-height:44px;border:1px solid var(--a1up-line);background:#fff;color:var(--a1up-accent);border-radius:999px;padding:8px 13px;font:inherit;font-size:13px;font-weight:800;cursor:pointer}
 .a1up-hide:active{transform:scale(.97)}
 .a1up-hide:focus-visible{outline:3px solid rgba(224,33,138,.35);outline-offset:2px}
 .a1up.success #a1upLiquidGrad stop:nth-child(1){stop-color:#86efac}
@@ -2456,7 +2456,7 @@ html{scroll-padding-bottom:180px}
 .a1up-mini img{width:100%;height:100%;object-fit:cover;display:block}
 .a1up-row-main{position:relative;min-width:0;flex:1}
 .a1up-name{font-size:13.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.a1up-meta{margin-top:2px;font-size:11.5px;color:var(--a1up-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.a1up-meta{margin-top:2px;font-size:11.5px;line-height:1.35;color:var(--a1up-muted);overflow-wrap:anywhere}
 .a1up-row.failed .a1up-meta{color:#b91c1c}
 .a1up-state{position:relative;flex:0 0 auto;min-width:42px;text-align:right;font-size:14px;font-weight:850;color:var(--a1up-accent);font-variant-numeric:tabular-nums}
 .a1up-state.done,.a1up-state.failed{display:grid;place-items:center;min-width:28px;width:28px;height:28px;border-radius:50%;color:#fff;background:radial-gradient(circle at 35% 30%,#6ee7a0,var(--a1up-ok) 62%,#15a34a);box-shadow:0 5px 12px -5px rgba(34,197,94,.75)}
@@ -2553,7 +2553,7 @@ body.dark .a1up-hint{color:#ffb9d8}
   var cloudEl=document.getElementById('a1upCloud'),liquidEl=document.getElementById('a1upLiquid'),sparksEl=document.getElementById('a1upSparks');
   var hideBtn=document.getElementById('a1upHide'),progressEl=document.getElementById('a1upProgress'),cardEl=document.getElementById('a1upCard'),glyphAboveEl=document.getElementById('a1upGlyphAboveRect');
   var pillFill=document.getElementById('a1upPillFill'),pillText=document.getElementById('a1upPillText'),pillPct=document.getElementById('a1upPillPct');
-  var items=[],activeIndex=-1,mode='prepare',finished=false,hidden=false,closeTimer=0,lastFocus=null;
+  var items=[],activeIndex=-1,mode='prepare',finished=false,hidden=false,closeTimer=0,lastFocus=null,returnFocusId='';
   function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
   function fmtSize(n){n=Number(n)||0;if(n>=1048576)return (n/1048576).toFixed(1)+' MB';if(n>=1024)return Math.max(1,Math.round(n/1024))+' KB';return n+' B'}
   function extOf(name){var p=String(name||'').split('.');return p.length>1?p.pop().toUpperCase().slice(0,4):'FILE'}
@@ -2584,7 +2584,8 @@ body.dark .a1up-hint{color:#ffb9d8}
     queueEl.innerHTML=items.map(function(it,i){
       var state=it.status==='done'?'<span class="a1up-state done" aria-label="Done">✓</span>':it.status==='failed'?'<span class="a1up-state failed" aria-label="Failed">!</span>':'<span class="a1up-state">'+(it.status==='uploading'?Math.round(it.progress||0)+'%':'')+'</span>';
       var meta=it.message||(fmtSize(it.size)+' · '+(it.status==='done'?'Ready':it.status==='failed'?'Could not be added':it.status==='uploading'?'Preparing…':'Up next'));
-      return '<div class="a1up-row '+esc(it.status)+'" style="--p:'+((it.progress||0)/100)+';animation-delay:'+Math.min(i,8)*45+'ms"><div class="a1up-mini">'+miniHTML(it)+'</div><div class="a1up-row-main"><div class="a1up-name">'+esc(it.name)+'</div><div class="a1up-meta">'+esc(meta)+'</div></div>'+state+'</div>';
+      var shownName=it.name.length>36?it.name.slice(0,17)+'…'+it.name.slice(-15):it.name;
+      return '<div class="a1up-row '+esc(it.status)+'" style="--p:'+((it.progress||0)/100)+';animation-delay:'+Math.min(i,8)*45+'ms"><div class="a1up-mini">'+miniHTML(it)+'</div><div class="a1up-row-main"><div class="a1up-name" title="'+esc(it.name)+'">'+esc(shownName)+'</div><div class="a1up-meta">'+esc(meta)+'</div></div>'+state+'</div>';
     }).join('');
     var waiting=items.filter(function(it){return it.status==='waiting'}).slice(0,3);
     stackEl.innerHTML=waiting.map(function(it,i){
@@ -2602,7 +2603,7 @@ body.dark .a1up-hint{color:#ffb9d8}
     hideBtn.textContent=finished?'Close':'Hide';
   }
   function open(){
-    hidden=false;lastFocus=document.activeElement;
+    hidden=false;lastFocus=(returnFocusId&&document.getElementById(returnFocusId))||document.activeElement;
     root.classList.add('open');root.setAttribute('aria-hidden','false');
     document.documentElement.style.overflow='hidden';
     setTimeout(function(){try{cardEl.focus({preventScroll:true})}catch(e){}},60);
@@ -2633,7 +2634,7 @@ body.dark .a1up-hint{color:#ffb9d8}
     });
   }
   function start(files,opts){
-    opts=opts||{};clearTimeout(closeTimer);revokeThumbs();
+    opts=opts||{};clearTimeout(closeTimer);revokeThumbs();returnFocusId=opts.focusId||'';
     items=makeItems(files);activeIndex=-1;mode='prepare';finished=false;
     root.classList.remove('success','processing');root.classList.add('busy');
     titleEl.textContent=opts.title||'Uploading files';
@@ -2643,7 +2644,7 @@ body.dark .a1up-hint{color:#ffb9d8}
     render();open();
   }
   function startSaving(labels,opts){
-    opts=opts||{};clearTimeout(closeTimer);revokeThumbs();
+    opts=opts||{};clearTimeout(closeTimer);revokeThumbs();returnFocusId=opts.focusId||'';
     items=(labels&&labels.length?labels:['Product media']).map(function(label,i){
       return{name:String(label),size:0,kind:'file',ext:'A1',thumb:'',status:i===0?'uploading':'waiting',progress:i===0?58:0,message:i===0?'Saving to the live store…':'Up next'};
     });
@@ -2656,7 +2657,7 @@ body.dark .a1up-hint{color:#ffb9d8}
   }
   function fileStart(index,message){
     var it=items[index];if(!it)return;activeIndex=index;it.status='uploading';it.progress=Math.max(it.progress||0,0);it.message=message||'';
-    hintEl.textContent='Preparing '+it.name+'…';render();
+    hintEl.textContent='Preparing '+(it.name.length>30?it.name.slice(0,14)+'…'+it.name.slice(-12):it.name)+'…';render();
   }
   function progress(index,pct,message){
     var it=items[index];if(!it)return;activeIndex=index;it.status='uploading';
@@ -2683,7 +2684,7 @@ body.dark .a1up-hint{color:#ffb9d8}
     root.classList.toggle('success',allOk);
     titleEl.textContent=allOk?'All files ready':'Upload finished';
     subEl.textContent=message||(allOk?c.done+(c.done===1?' file is':' files are')+' ready.':c.done+' ready, '+c.failed+' could not be added.');
-    hintEl.textContent=allOk?'Everything is safely in the cloud.':'Please check the files marked with !.';
+    hintEl.textContent=allOk?'Everything is safely in the cloud.':'Please check the files marked with !. You can choose a failed file again.';
     pillText.textContent=allOk?'Done':'Finished';
     render();
     if(hidden&&!allOk)open();

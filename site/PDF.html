@@ -651,7 +651,7 @@ $("photoInput").addEventListener("change", async function(e){
   const seq=++photoPickSeq, prevLabel=$("photoLabel").textContent;
   $("photoLabel").textContent="Preparing photo…";
   const photoAnim=window.A1UploadAnimation;
-  if(photoAnim){photoAnim.start([f],{title:"Uploading photo",subtitle:"Your catalogue photo is being prepared. Please keep this page open.",pill:"Preparing photo…"});photoAnim.fileStart(0,"Preparing photo…")}
+  if(photoAnim){photoAnim.start([f],{focusId:"photoInput",title:"Uploading photo",subtitle:"Your catalogue photo is being prepared. Please keep this page open.",pill:"Preparing photo…"});photoAnim.fileStart(0,"Preparing photo…")}
   try{
     const img=await compressImage(f);
     if(seq!==photoPickSeq) return;
@@ -683,7 +683,7 @@ async function importManyPhotos(files){
   btn.classList.add("busy"); label.textContent="Importing photos…";
   prog.style.display="block";
   const bulkAnim=window.A1UploadAnimation;
-  if(bulkAnim)bulkAnim.start(files,{title:"Uploading catalogue photos",subtitle:files.length+(files.length===1?" photo":" photos")+" selected"+(skippedExtra?". Only the first 40 will be imported now.":".")+" Please keep this page open.",pill:"Importing photos…"});
+  if(bulkAnim)bulkAnim.start(files,{focusId:"bulkInput",title:"Uploading catalogue photos",subtitle:files.length+(files.length===1?" photo":" photos")+" selected"+(skippedExtra?". Only the first 40 will be imported now.":".")+" Please keep this page open.",pill:"Importing photos…"});
   const typeAtStart=activeType, list=catalogue[typeAtStart];
   const added=[]; const addedIndexes=[]; let failed=0;
   const bulkMax=files.length>10?900:1000, bulkQuality=files.length>10?0.78:0.82;
@@ -2562,7 +2562,7 @@ main{padding-bottom:110px}
 .a1up-head-main{min-width:0;flex:1}
 .a1up-title{font-size:21px;line-height:1.15;font-weight:850;letter-spacing:-.02em}
 .a1up-sub{margin-top:4px;font-size:13px;line-height:1.4;color:var(--a1up-muted);overflow-wrap:anywhere}
-.a1up-hide{flex:0 0 auto;border:1px solid var(--a1up-line);background:#fff;color:var(--a1up-accent);border-radius:999px;padding:8px 13px;font:inherit;font-size:13px;font-weight:800;cursor:pointer}
+.a1up-hide{flex:0 0 auto;min-height:44px;border:1px solid var(--a1up-line);background:#fff;color:var(--a1up-accent);border-radius:999px;padding:8px 13px;font:inherit;font-size:13px;font-weight:800;cursor:pointer}
 .a1up-hide:active{transform:scale(.97)}
 .a1up-hide:focus-visible{outline:3px solid rgba(224,33,138,.35);outline-offset:2px}
 .a1up.success #a1upLiquidGrad stop:nth-child(1){stop-color:#86efac}
@@ -2617,7 +2617,7 @@ main{padding-bottom:110px}
 .a1up-mini img{width:100%;height:100%;object-fit:cover;display:block}
 .a1up-row-main{position:relative;min-width:0;flex:1}
 .a1up-name{font-size:13.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.a1up-meta{margin-top:2px;font-size:11.5px;color:var(--a1up-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.a1up-meta{margin-top:2px;font-size:11.5px;line-height:1.35;color:var(--a1up-muted);overflow-wrap:anywhere}
 .a1up-row.failed .a1up-meta{color:#b91c1c}
 .a1up-state{position:relative;flex:0 0 auto;min-width:42px;text-align:right;font-size:14px;font-weight:850;color:var(--a1up-accent);font-variant-numeric:tabular-nums}
 .a1up-state.done,.a1up-state.failed{display:grid;place-items:center;min-width:28px;width:28px;height:28px;border-radius:50%;color:#fff;background:radial-gradient(circle at 35% 30%,#6ee7a0,var(--a1up-ok) 62%,#15a34a);box-shadow:0 5px 12px -5px rgba(34,197,94,.75)}
@@ -2714,7 +2714,7 @@ body.dark .a1up-hint{color:#ffb9d8}
   var cloudEl=document.getElementById('a1upCloud'),liquidEl=document.getElementById('a1upLiquid'),sparksEl=document.getElementById('a1upSparks');
   var hideBtn=document.getElementById('a1upHide'),progressEl=document.getElementById('a1upProgress'),cardEl=document.getElementById('a1upCard'),glyphAboveEl=document.getElementById('a1upGlyphAboveRect');
   var pillFill=document.getElementById('a1upPillFill'),pillText=document.getElementById('a1upPillText'),pillPct=document.getElementById('a1upPillPct');
-  var items=[],activeIndex=-1,mode='prepare',finished=false,hidden=false,closeTimer=0,lastFocus=null;
+  var items=[],activeIndex=-1,mode='prepare',finished=false,hidden=false,closeTimer=0,lastFocus=null,returnFocusId='';
   function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
   function fmtSize(n){n=Number(n)||0;if(n>=1048576)return (n/1048576).toFixed(1)+' MB';if(n>=1024)return Math.max(1,Math.round(n/1024))+' KB';return n+' B'}
   function extOf(name){var p=String(name||'').split('.');return p.length>1?p.pop().toUpperCase().slice(0,4):'FILE'}
@@ -2745,7 +2745,8 @@ body.dark .a1up-hint{color:#ffb9d8}
     queueEl.innerHTML=items.map(function(it,i){
       var state=it.status==='done'?'<span class="a1up-state done" aria-label="Done">✓</span>':it.status==='failed'?'<span class="a1up-state failed" aria-label="Failed">!</span>':'<span class="a1up-state">'+(it.status==='uploading'?Math.round(it.progress||0)+'%':'')+'</span>';
       var meta=it.message||(fmtSize(it.size)+' · '+(it.status==='done'?'Ready':it.status==='failed'?'Could not be added':it.status==='uploading'?'Preparing…':'Up next'));
-      return '<div class="a1up-row '+esc(it.status)+'" style="--p:'+((it.progress||0)/100)+';animation-delay:'+Math.min(i,8)*45+'ms"><div class="a1up-mini">'+miniHTML(it)+'</div><div class="a1up-row-main"><div class="a1up-name">'+esc(it.name)+'</div><div class="a1up-meta">'+esc(meta)+'</div></div>'+state+'</div>';
+      var shownName=it.name.length>36?it.name.slice(0,17)+'…'+it.name.slice(-15):it.name;
+      return '<div class="a1up-row '+esc(it.status)+'" style="--p:'+((it.progress||0)/100)+';animation-delay:'+Math.min(i,8)*45+'ms"><div class="a1up-mini">'+miniHTML(it)+'</div><div class="a1up-row-main"><div class="a1up-name" title="'+esc(it.name)+'">'+esc(shownName)+'</div><div class="a1up-meta">'+esc(meta)+'</div></div>'+state+'</div>';
     }).join('');
     var waiting=items.filter(function(it){return it.status==='waiting'}).slice(0,3);
     stackEl.innerHTML=waiting.map(function(it,i){
@@ -2763,7 +2764,7 @@ body.dark .a1up-hint{color:#ffb9d8}
     hideBtn.textContent=finished?'Close':'Hide';
   }
   function open(){
-    hidden=false;lastFocus=document.activeElement;
+    hidden=false;lastFocus=(returnFocusId&&document.getElementById(returnFocusId))||document.activeElement;
     root.classList.add('open');root.setAttribute('aria-hidden','false');
     document.documentElement.style.overflow='hidden';
     setTimeout(function(){try{cardEl.focus({preventScroll:true})}catch(e){}},60);
@@ -2794,7 +2795,7 @@ body.dark .a1up-hint{color:#ffb9d8}
     });
   }
   function start(files,opts){
-    opts=opts||{};clearTimeout(closeTimer);revokeThumbs();
+    opts=opts||{};clearTimeout(closeTimer);revokeThumbs();returnFocusId=opts.focusId||'';
     items=makeItems(files);activeIndex=-1;mode='prepare';finished=false;
     root.classList.remove('success','processing');root.classList.add('busy');
     titleEl.textContent=opts.title||'Uploading files';
@@ -2804,7 +2805,7 @@ body.dark .a1up-hint{color:#ffb9d8}
     render();open();
   }
   function startSaving(labels,opts){
-    opts=opts||{};clearTimeout(closeTimer);revokeThumbs();
+    opts=opts||{};clearTimeout(closeTimer);revokeThumbs();returnFocusId=opts.focusId||'';
     items=(labels&&labels.length?labels:['Product media']).map(function(label,i){
       return{name:String(label),size:0,kind:'file',ext:'A1',thumb:'',status:i===0?'uploading':'waiting',progress:i===0?58:0,message:i===0?'Saving to the live store…':'Up next'};
     });
@@ -2817,7 +2818,7 @@ body.dark .a1up-hint{color:#ffb9d8}
   }
   function fileStart(index,message){
     var it=items[index];if(!it)return;activeIndex=index;it.status='uploading';it.progress=Math.max(it.progress||0,0);it.message=message||'';
-    hintEl.textContent='Preparing '+it.name+'…';render();
+    hintEl.textContent='Preparing '+(it.name.length>30?it.name.slice(0,14)+'…'+it.name.slice(-12):it.name)+'…';render();
   }
   function progress(index,pct,message){
     var it=items[index];if(!it)return;activeIndex=index;it.status='uploading';
@@ -2844,7 +2845,7 @@ body.dark .a1up-hint{color:#ffb9d8}
     root.classList.toggle('success',allOk);
     titleEl.textContent=allOk?'All files ready':'Upload finished';
     subEl.textContent=message||(allOk?c.done+(c.done===1?' file is':' files are')+' ready.':c.done+' ready, '+c.failed+' could not be added.');
-    hintEl.textContent=allOk?'Everything is safely in the cloud.':'Please check the files marked with !.';
+    hintEl.textContent=allOk?'Everything is safely in the cloud.':'Please check the files marked with !. You can choose a failed file again.';
     pillText.textContent=allOk?'Done':'Finished';
     render();
     if(hidden&&!allOk)open();
