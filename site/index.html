@@ -494,7 +494,22 @@ html{overflow-x:clip}body{overflow-x:clip}
   </div>
 </div></header>
 
-<section class="hero" id="top"><div class="hero-inner">
+<style id="a1-aurora-21st">/* 21st.dev Aurora Background (sunset) adapted CSS-only: transform/opacity, no blur/library */
+.hero .aurora{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:0}
+.hero .aurora i{position:absolute;display:block;border-radius:50%;will-change:transform,opacity}
+.hero .aurora .a1{width:520px;height:520px;right:-140px;top:-260px;background:radial-gradient(circle,rgba(255,255,255,.55),rgba(255,180,220,.28) 45%,transparent 68%);animation:auroraDrift1 7s ease-in-out 3 alternate forwards}
+.hero .aurora .a2{width:420px;height:420px;left:-150px;bottom:-240px;background:radial-gradient(circle,rgba(255,205,120,.55),rgba(255,120,190,.30) 48%,transparent 70%);animation:auroraDrift2 9s ease-in-out 3 alternate forwards}
+.hero .aurora .a3{width:760px;height:190px;left:-18%;top:8%;border-radius:999px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.42),rgba(255,190,225,.30),transparent);transform:rotate(-14deg);animation:auroraRibbon 6s ease-in-out 3 alternate forwards}
+.hero .aurora .a4{width:640px;height:130px;right:-22%;bottom:4%;border-radius:999px;background:linear-gradient(90deg,transparent,rgba(255,215,150,.48),rgba(255,255,255,.30),transparent);transform:rotate(-14deg);animation:auroraRibbon 8s ease-in-out 3 alternate-reverse forwards}
+.hero .aurora .spark{width:10px;height:10px;background:#fff;box-shadow:0 0 14px 4px rgba(255,220,170,.85);animation:sparkFloat 3.6s ease-in-out 5 alternate forwards}
+.hero .aurora .s1{left:12%;top:20%}.hero .aurora .s2{left:46%;top:12%;width:7px;height:7px;animation-delay:.7s}.hero .aurora .s3{right:16%;top:30%;width:8px;height:8px;animation-delay:1.2s}.hero .aurora .s4{left:30%;bottom:18%;width:6px;height:6px;animation-delay:1.7s}.hero .aurora .s5{right:34%;bottom:24%;width:9px;height:9px;animation-delay:.4s}
+@keyframes auroraDrift1{from{transform:translate(0,0) scale(1);opacity:.75}to{transform:translate(-90px,70px) scale(1.18);opacity:1}}
+@keyframes auroraDrift2{from{transform:translate(0,0) scale(1.12);opacity:.9}to{transform:translate(100px,-60px) scale(.94);opacity:.65}}
+@keyframes auroraRibbon{from{translate:-70px 0;opacity:.45}to{translate:90px 26px;opacity:.95}}
+@keyframes sparkFloat{from{transform:translateY(10px) scale(.75);opacity:.35}to{transform:translateY(-16px) scale(1.25);opacity:1}}
+@media(prefers-reduced-motion:reduce){.hero .aurora i{animation:none!important}}
+</style>
+<section class="hero" id="top"><div class="aurora" aria-hidden="true"><i class="a1"></i><i class="a2"></i><i class="a3"></i><i class="a4"></i><i class="spark s1"></i><i class="spark s2"></i><i class="spark s3"></i><i class="spark s4"></i><i class="spark s5"></i></div><div class="hero-inner">
   <div>
     <div class="eyebrow">A1 Gifts &amp; Decor &bull; Khatima</div>
     <h1>Gifts, stationery &amp; decor — at simple prices.</h1>
