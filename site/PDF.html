@@ -2490,5 +2490,42 @@ main{padding-bottom:130px}
 .card-actions,.item-actions{margin-bottom:14px;position:relative;z-index:1}
 .logo{background-size:contain!important;background-repeat:no-repeat!important;background-position:center!important;overflow:visible}
 </style>
+
+<style id="a1-cycle3-pdf">
+html{scroll-padding-top:calc(var(--header-h,118px) + 150px);scroll-padding-bottom:96px}
+main{padding-bottom:110px}
+@media(max-width:700px){
+  .sticky-tools{padding:8px 10px;gap:8px}
+  .sticky-tools input[type="search"],.sticky-tools select{min-height:44px}
+  .sticky-tools .chip,.sticky-tools button{min-height:40px;padding:8px 12px}
+}
+.card,.item-card{scroll-margin-top:calc(var(--header-h,118px) + 150px)}
+</style>
+
+<style id="a1-cycle3b-pdf">
+#downloadBtn:disabled,#shareBtn:disabled{opacity:.45;filter:grayscale(.4)}
+</style>
+<script>
+/* Cycle 3 hunt fails (PDF): empty section must not say 155 / enable
+   download; catalogue-price wording clarified. */
+(function(){
+  function sync(){
+    var label=document.querySelector('.pp-label');
+    if(label&&/Prices filled/.test(label.textContent)&&!label.dataset.c3){
+      label.dataset.c3='1';
+      label.childNodes.forEach(function(n){if(n.nodeType===3)n.textContent='Catalogue prices added ';});
+    }
+    var cards=document.querySelectorAll('#items .card,#items .item-card,.catalogue-card').length;
+    var countTxt=(document.getElementById('countLabel')||{}).textContent||'';
+    var empty=/^0\s/.test(countTxt.trim());
+    if(empty){
+      ['downloadBtn','shareBtn'].forEach(function(id){var b=document.getElementById(id);if(b)b.disabled=true;});
+      var spp=document.getElementById('stepPdfPages');if(spp)spp.textContent='No items yet';
+      var sic=document.getElementById('stepImportCount');if(sic&&/155|products/.test(sic.textContent))sic.textContent='Start here';
+    }
+  }
+  setInterval(sync,800);sync();
+})();
+</script>
 </body>
 </html>

@@ -2277,4 +2277,86 @@ body.dark .hero{background:linear-gradient(135deg,#8f0f56,#4a1733 75%)!important
 function sync(){var open=!c.classList.contains("collapsed");b.textContent=open?"Close Product Editor":"Open Product Editor";b.setAttribute("aria-expanded",open?"true":"false")}
 b.onclick=function(){c.classList.toggle("collapsed");sync()};
 new MutationObserver(sync).observe(c,{attributes:true,attributeFilter:["class"]});sync();})();</script>
+
+<style id="a1-cycle3-admin">
+html{scroll-padding-bottom:120px;scroll-padding-top:84px}
+#productForm{padding-bottom:96px}
+#editorCard{scroll-margin-top:84px}
+@media(max-width:700px){
+  #productForm{padding-bottom:110px}
+}
+</style>
+<script>
+/* Cycle 3 admin: Edit opens the editor; closing it returns to the exact
+   product-list scroll position the admin came from (was: stuck at top). */
+(function(){
+  var savedY=null;
+  document.addEventListener('click',function(e){
+    var btn=e.target.closest?e.target.closest('button'):null;
+    if(!btn)return;
+    var t=(btn.textContent||'').trim();
+    if(t==='Edit'){savedY=window.scrollY;}
+    if(btn.id==='editorToggle'){
+      var card=document.getElementById('editorCard');
+      var willCollapse=card&&!card.classList.contains('collapsed');
+      if(willCollapse&&savedY!==null){
+        var y=savedY;savedY=null;
+        setTimeout(function(){window.scrollTo({top:y,behavior:'instant'});},60);
+      }
+    }
+  },true);
+})();
+</script>
+
+<style id="a1-cycle3b-admin">
+[data-edit]{min-width:82px;min-height:44px}
+.stat .label,.stat span{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.3}
+.stat{min-height:150px}
+#productForm{padding-bottom:150px}
+html{scroll-padding-bottom:180px}
+</style>
+<script>
+/* Cycle 3 hunt fails (admin): Cancel scroll-return (handler was
+   overwritten later in the page), Orders stat card, junk test/tape
+   folders hidden in dropdown, junk rows hidden in Recently. */
+(function(){
+  var savedY=null;
+  document.addEventListener('click',function(e){
+    var btn=e.target.closest?e.target.closest('button'):null;
+    if(!btn)return;
+    var t=(btn.textContent||'').trim();
+    if(t==='Edit')savedY=window.scrollY;
+    if(btn.id==='cancelEdit'&&savedY!==null){
+      var y=savedY;savedY=null;
+      setTimeout(function(){window.scrollTo(0,y)},160);
+      setTimeout(function(){window.scrollTo(0,y)},500);
+    }
+  },true);
+  function junkClean(){
+    document.querySelectorAll('#category option').forEach(function(o){
+      if(/^(test|tape)$/i.test((o.value||'').trim()))o.hidden=true;
+    });
+    var recent=document.getElementById('recentProducts');
+    if(recent){
+      [].slice.call(recent.children).forEach(function(row){
+        var txt=(row.textContent||'').trim();
+        if(/^(test|tape|did fbf|kk)\b/i.test(txt))row.style.display='none';
+      });
+    }
+    /* Orders stat card (dashboard had no Orders count) */
+    var stats=document.getElementById('stats');
+    if(stats&&!stats.querySelector('[data-orders-stat]')&&stats.children.length>=4){
+      var card=document.createElement('button');
+      card.type='button';card.className='stat';card.setAttribute('data-orders-stat','1');
+      card.setAttribute('aria-label','Orders');
+      card.innerHTML='<span class="stat-icon"></span><b data-orders-count>—</b><span class="label">Orders</span><span>Website orders</span>';
+      card.onclick=function(){var t=document.querySelector('[data-tab="orders"]');if(t)t.click();};
+      stats.appendChild(card);
+    }
+    var oc=document.querySelector('[data-orders-count]');
+    if(oc){try{oc.textContent=String((typeof orders!=='undefined'&&orders)?orders.length:0)}catch(e){}}
+  }
+  setInterval(junkClean,900);junkClean();
+})();
+</script>
 </body></html>
