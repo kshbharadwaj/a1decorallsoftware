@@ -24,7 +24,7 @@
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "Store", "name": "A1 Gifts & Decor", "alternateName": ["A-One Gifts & Decor", "A One Decoration Khatima", "A1 Decoration Khatima"], "description": "Gift, decoration, stationery and toys shop in Khatima, Uttarakhand. Browse products online and order on WhatsApp.", "url": "https://aonegiftsanddecor.pages.dev/", "telephone": "+916396123180", "priceRange": "₹", "currenciesAccepted": "INR", "paymentAccepted": "Cash, UPI", "areaServed": "Khatima, Udham Singh Nagar, Uttarakhand", "image": "https://aonegiftsanddecor.pages.dev/products/bags/sb-258-10bb-p138.webp", "address": {"@type": "PostalAddress", "streetAddress": "Degree College Road", "addressLocality": "Khatima", "addressRegion": "Uttarakhand", "addressCountry": "IN"}, "openingHoursSpecification": {"@type": "OpeningHoursSpecification", "opens": "10:00", "closes": "17:00"}, "sameAs": ["https://www.instagram.com/a_one_decoration_khatima"]}</script>
 <link rel="icon" href="/favicon.svg">
 <link rel="preconnect" href="https://a1-decoration-store.bharadwajrudraksh22-f35.workers.dev" crossorigin>
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://accounts.google.com"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
 <style>
 :root{--pink:#e0218a;--pink-dark:#b3125f;--pink-light:#fff3f8;--pink-border:#f4c9dd;--ink:#1f1f23;--muted:#6d6d78;--line:#eae3e7;--bg:#f7f4f5;--green:#067647;--wa:#128c4a;--red:#d92d20;--shadow:0 10px 30px rgba(80,20,50,.12);--soft:0 1px 2px rgba(31,31,35,.05),0 8px 24px rgba(80,20,50,.06)}
@@ -508,6 +508,12 @@ html{overflow-x:clip}body{overflow-x:clip}
 @keyframes a1Pop{from{transform:scale(0) rotate(-40deg)}to{transform:scale(1) rotate(0)}}
 .a1auth .google-auth{margin:2px 0 4px}.a1auth .google-btn-wrap{min-height:48px;display:flex;justify-content:center}
 .a1auth .google-privacy{font-size:12.5px;color:var(--ink2);text-align:center;margin:8px 0 0}
+.a1auth .google-status{display:none;align-items:center;justify-content:center;gap:10px;min-height:48px;padding:10px 14px;border-radius:999px;background:#fff0f7;border:1px solid #f4c9dd;color:#8a1455;font-size:14px;font-weight:700;text-align:center}
+.a1auth .google-status.show{display:flex}
+.a1auth .google-status .a1auth-spin{border-color:rgba(194,24,122,.25);border-top-color:#c2187a;flex:0 0 auto}
+.a1auth .google-cancel{display:none;margin:8px auto 0;border:0;background:none;color:var(--ink2);font-size:13px;font-weight:700;text-decoration:underline;cursor:pointer;padding:6px 10px}
+.a1auth .google-cancel.show{display:block}
+.a1auth.google-busy .google-btn-wrap,.a1auth.google-busy .google-privacy{opacity:.45;pointer-events:none}
 .a1auth .auth-divider{display:flex;align-items:center;gap:12px;color:var(--ink3);font-size:12.5px;font-weight:600;margin:16px 0}
 .a1auth .auth-divider:before,.a1auth .auth-divider:after{content:"";height:1px;background:#e3e4ec;flex:1}
 .a1field{position:relative;margin-bottom:14px}
@@ -1437,7 +1443,7 @@ function openAuth(mode="email",message="",email=""){
    const d=await api("/api/auth/email-otp/request",{method:"POST",body:JSON.stringify({email:enteredEmail})});
    otpState={name:"",email:enteredEmail,google:false};
    a1BtnDone(btn);
-   setTimeout(()=>{showOtpStep(d.retry_after||60);toast("OTP sent to your Gmail.")},authReduce()?120:520);
+   setTimeout(()=>{showOtpStep(d.retry_after||60);toast("OTP sent to your Gmail.")},authReduce()?60:180);
   }catch(error){
    err.textContent=error.message||"We could not send the OTP. Please try again.";
    a1FieldError("authEmail","Could not send OTP");
@@ -1813,9 +1819,27 @@ function showNameStep(d){
 
 
 const GOOGLE_CLIENT_ID="496723515173-beo88qgijlblltjjsbsus6u9cofhreo3.apps.googleusercontent.com";
-let googleCredential="",googleScriptPromise=null,googleInitDone=false;
+let googleCredential="",googleScriptPromise=null,googleInitDone=false,googleBusy=false,googleAbort=null,googleStatusTimers=[];
+function scheduleGooglePreload(){
+  const go=()=>{loadGoogleScript()};
+  if("requestIdleCallback" in window)requestIdleCallback(go,{timeout:2500});
+  else setTimeout(go,1200);
+}
+function setGoogleStatus(text){
+  const st=$("googleStatus"),tx=$("googleStatusText"),cancel=$("googleCancelBtn");
+  const shell=document.querySelector(".a1auth");
+  if(st)st.classList.toggle("show",!!text);
+  if(tx&&text)tx.textContent=text;
+  if(cancel)cancel.classList.toggle("show",!!text);
+  if(shell)shell.classList.toggle("google-busy",!!text);
+  const send=$("sendOtpBtn");if(send)send.disabled=!!text;
+  const email=$("authEmail");if(email)email.disabled=!!text;
+}
+function clearGoogleStatusTimers(){googleStatusTimers.forEach(t=>clearTimeout(t));googleStatusTimers=[]}
 function googleAuthBlock(){
   return '<div class="google-auth"><div class="google-btn-wrap" id="googleBtnWrap"></div>'
+    +'<div class="google-status" id="googleStatus" role="status" aria-live="polite"><span class="a1auth-spin" aria-hidden="true"></span><span id="googleStatusText">Verifying Google account...</span></div>'
+    +'<button type="button" class="google-cancel" id="googleCancelBtn">Cancel</button>'
     +'<p class="google-privacy">Continue with Google, then enter the OTP we email to your Gmail. <a href="/privacy" target="_blank" rel="noopener">Privacy</a></p>'
     +'<div class="auth-divider"><span>or sign in with email OTP</span></div></div>';
 }
@@ -1848,24 +1872,42 @@ async function initGoogleButton(){
   }
 }
 async function onGoogleCredential(resp){
-  if(!resp||!resp.credential)return;
+  if(!resp||!resp.credential||googleBusy)return;
   googleCredential=resp.credential;
   await submitGoogleCredential();
 }
 async function submitGoogleCredential(){
   const errEl=$("authError")||$("otpError");
+  if(errEl)errEl.textContent="";
+  googleBusy=true;
+  setGoogleStatus("Verifying Google account...");
+  clearGoogleStatusTimers();
+  googleStatusTimers.push(setTimeout(()=>{if(googleBusy)setGoogleStatus("Sending OTP to your Gmail...")},900));
+  googleStatusTimers.push(setTimeout(()=>{if(googleBusy)setGoogleStatus("Still sending OTP... Gmail can take a few seconds.")},3500));
+  const cancel=$("googleCancelBtn");
+  googleAbort=("AbortController" in window)?new AbortController():null;
+  if(cancel)cancel.onclick=()=>{
+    if(googleAbort)googleAbort.abort();
+    googleBusy=false;clearGoogleStatusTimers();setGoogleStatus("");
+    googleCredential="";
+    const e=$("authError");if(e)e.textContent="Google sign-in cancelled. You can try again or sign in with email OTP.";
+  };
   try{
-    const d=await api("/api/auth/google",{method:"POST",body:JSON.stringify({credential:googleCredential})});
+    const d=await api("/api/auth/google",{method:"POST",body:JSON.stringify({credential:googleCredential}),signal:googleAbort?googleAbort.signal:undefined});
     if(d&&d.ok&&d.code==="OTP_REQUIRED"){
       otpState={name:d.google_name||"Customer",email:d.email||"",google:true};
       googleCredential="";
+      googleBusy=false;clearGoogleStatusTimers();
       showOtpStep(d.retry_after||60);
       toast("OTP sent to your Gmail.");
       return;
     }
+    googleBusy=false;clearGoogleStatusTimers();setGoogleStatus("");
     if(errEl)errEl.textContent=(d&&d.error)||"Google sign-in failed. Please try again.";
   }catch(err){
-    if(errEl)errEl.textContent=err.message||"Google sign-in failed. Please try again or sign in with email OTP.";
+    const wasCancelled=!googleBusy;
+    googleBusy=false;clearGoogleStatusTimers();setGoogleStatus("");
+    if(!wasCancelled&&errEl)errEl.textContent=err.message||"Google sign-in failed. Please try again or sign in with email OTP.";
   }
 }
 async function connectGoogleFromAccount(){
@@ -1997,7 +2039,7 @@ document.addEventListener("error",e=>{
   else if(img.closest(".pp-thumb,.gallery-thumb"))img.outerHTML='<span class="fallback" style="height:100%">A1</span>';
   else img.remove();
 },true);
-loadCategories();loadProducts();loadUser();renderCart();
+loadCategories();loadProducts();loadUser();renderCart();scheduleGooglePreload();
 </script>
 <style id="final-sweep-extra">
 /* Final sweep extra (local only): skip link, wishlist + recently viewed. */
@@ -2178,6 +2220,7 @@ loadCategories();loadProducts();loadUser();renderCart();
     "We will email a 6-digit OTP to this Gmail. After the OTP, we will ask your name and finish your account. No password needed.":"हम इस Gmail पर 6 अंकों का OTP भेजेंगे। OTP डालने के बाद आपका अकाउंट बनेगा। पासवर्ड की ज़रूरत नहीं है।",
     "or sign in with email OTP":"या ईमेल OTP से साइन इन करें",
     "Continue with Google, then enter the OTP we email to your Gmail.":"Google से आगे बढ़ें, फिर अपने Gmail पर आया OTP डालें।",
+    "Verifying Google account...":"Google अकाउंट जांच रहे हैं...","Sending OTP to your Gmail...":"आपके Gmail पर OTP भेज रहे हैं...","Still sending OTP... Gmail can take a few seconds.":"OTP अभी भेज रहे हैं... Gmail में कुछ सेकंड लग सकते हैं।","Cancel":"रद्द करें",
     "Verify Email":"ईमेल सत्यापित करें","Enter OTP":"OTP डालें","Verify & Continue":"सत्यापित करें और आगे बढ़ें",
     "Resend OTP":"OTP फिर भेजें","Change Email":"ईमेल बदलें",
     "OTP sent to your Gmail.":"OTP आपके Gmail पर भेज दिया गया है।",

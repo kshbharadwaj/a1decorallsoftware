@@ -274,7 +274,8 @@ async function sendEmailOtp(env, email, otp) {
     res = await fetch(OTP_SENDER_URL, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ secret, email, otp })
+      body: JSON.stringify({ secret, email, otp }),
+      signal: AbortSignal.timeout ? AbortSignal.timeout(12000) : undefined
     });
     try { data = await res.json(); } catch (e) { data = null; }
   } catch (e) {
@@ -290,16 +291,20 @@ async function sendEmailOtp(env, email, otp) {
 async function createEmailOtpChallenge(env, request, name, email, googleSub) {
   await ensureEmailOtpSchema(env);
   const now = Math.floor(Date.now() / 1000);
-  const existing = await env.DB.prepare("SELECT last_sent_at FROM email_otps WHERE email=?").bind(email).first();
+  const ip = request.headers.get("cf-connecting-ip") || "unknown";
+  const [existing, ipRateOk, emailRateOk] = await Promise.all([
+    env.DB.prepare("SELECT last_sent_at FROM email_otps WHERE email=?").bind(email).first(),
+    sha256Hex("email-otp-ip:" + ip).then(k => checkRate(env, k, 10, 900)),
+    sha256Hex("email-otp-email:" + email).then(k => checkRate(env, k, 5, 900))
+  ]);
   if (existing && now - Number(existing.last_sent_at || 0) < EMAIL_OTP_RESEND_SECONDS) {
     const retryAfter = EMAIL_OTP_RESEND_SECONDS - (now - Number(existing.last_sent_at || 0));
     return { ok:false, status:429, code:"OTP_RESEND_WAIT", retry_after:retryAfter,
       error:"Please wait " + retryAfter + " seconds before asking for another OTP." };
   }
-  const ip = request.headers.get("cf-connecting-ip") || "unknown";
-  if (!(await checkRate(env, await sha256Hex("email-otp-ip:" + ip), 10, 900)))
+  if (!ipRateOk)
     return { ok:false, status:429, code:"OTP_RATE_LIMITED", error:"Too many OTP requests. Try again after 15 minutes." };
-  if (!(await checkRate(env, await sha256Hex("email-otp-email:" + email), 5, 900)))
+  if (!emailRateOk)
     return { ok:false, status:429, code:"OTP_RATE_LIMITED", error:"Too many OTP requests for this email. Try again after 15 minutes." };
   if (!String(env.OTP_SENDER_SECRET || ""))
     return { ok:false, status:503, code:"OTP_SENDER_NOT_CONFIGURED",
@@ -924,7 +929,7 @@ async function handleApi(request, env, url) {
     const email = normalizeEmail(body.email);
     if (!validEmail(email)) return json({ok:false,error:"Please enter a valid email address."},400);
     await ensureEmailOtpSchema(env);
-    const existing = await env.DB.prepare("SELECT id,role FROM users WHERE lower(email)=? ORDER BY id ASC").bind(email).first();
+    const existing = existingByEmail;
     if (existing && existing.role === "admin")
       return json({ok:false,error:"This email belongs to a store account. Please use the admin sign-in."},403);
     const result = await createEmailOtpChallenge(env, request, name, email, "");
@@ -1108,16 +1113,21 @@ async function handleApi(request, env, url) {
     if (origin && !isAllowedOrigin(origin)) return json({ok:false,error:"This sign-in is not allowed from this site."},403);
     const body = await readJson(request, 16384); if (!body) return json({ok:false,error:"Invalid request"},400);
     const ip = request.headers.get("cf-connecting-ip") || "unknown";
-    if (!(await checkRate(env, await sha256Hex("google:" + ip), 30, 900)))
+    const [rateOk, claims] = await Promise.all([
+      sha256Hex("google:" + ip).then(k => checkRate(env, k, 30, 900)),
+      verifyGoogleIdToken(String(body.credential || "")).catch(() => null),
+      ensureEmailOtpSchema(env)
+    ]);
+    if (!rateOk)
       return json({ok:false,error:"Too many sign-in attempts. Try again after 15 minutes."},429);
-    let claims = null;
-    try { claims = await verifyGoogleIdToken(String(body.credential || "")); } catch (e) { claims = null; }
     if (!claims) return json({ok:false,code:"GOOGLE_INVALID",error:"Google sign-in could not be verified. Please try again or sign in with email OTP."},401);
-    await ensureEmailOtpSchema(env);
     const sub = String(claims.sub);
     const email = normalizeEmail(claims.email);
     const gName = cleanText(claims.name || "", 80) || "Customer";
-    const identity = await env.DB.prepare("SELECT * FROM auth_identities WHERE provider='google' AND provider_sub=?").bind(sub).first();
+    const [identity, existingByEmail] = await Promise.all([
+      env.DB.prepare("SELECT * FROM auth_identities WHERE provider='google' AND provider_sub=?").bind(sub).first(),
+      env.DB.prepare("SELECT id,role FROM users WHERE lower(email)=? ORDER BY id ASC").bind(email).first()
+    ]);
     // Link flow: already signed-in customer connecting Google
     if (path === "/api/auth/google/link") {
       const me = await currentUser(request, env);
