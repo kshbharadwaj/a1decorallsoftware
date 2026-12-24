@@ -1,18 +1,27 @@
-# A1 Gifts & Decor
+# A1 Gifts & Decor, Khatima
 
-> A1 Gifts & Decor (A-One Decoration) is a gift and decor shop in Khatima, Uttarakhand, India — gifts, decoration, stationery, toys and school items at simple prices. Browse products online and order on WhatsApp.
+> A1 Gifts & Decor (also written A-One Gifts & Decor, A1 Gifts and Decor, A One Decoration) is a gift and decoration shop in Khatima, Uttarakhand, India. Gifts, hampers, birthday items, decoration, stationery, toys and school items. Browse products online and order on WhatsApp.
+
+## Shop details
+
+- Gift shop: Degree College Road, opposite Vidya Guru Coaching, Khatima, Uttarakhand 262308, India
+- Decoration studio: Pilibhit Road, Khatima, Uttarakhand, India
+- Open: 10:00 AM to 5:00 PM
+- Helpline / WhatsApp: +91 63961 23180
+- Email: aonegiftsanddecor@gmail.com
+- Instagram (gifts): https://www.instagram.com/a_one_gifts_decor
+- Instagram (decoration): https://www.instagram.com/a_one_decoration_khatima
+- Google Maps: https://www.google.com/maps/search/?api=1&query=A1+Gifts+And+Decor+Degree+College+Road+Khatima
 
 ## Ordering
 
-- Browse the online store, add items to cart, and confirm the order on WhatsApp.
-- Shop phone / WhatsApp: +91 63961 23180
-- Sign-in is available with mobile number and password, or Continue with Google.
+- Browse the online store by category, add items to cart, and confirm the order on WhatsApp with the product Order ID.
+- Sign-in is email OTP only: enter Gmail or Continue with Google, then enter the OTP emailed to that Gmail. New accounts add name and WhatsApp mobile number.
+- The store confirms availability, price, pickup or delivery on WhatsApp.
 
 ## Links
 
-- [Online store](https://aonegiftsanddecor.pages.dev/): product catalogue and ordering
+- [Online store](https://aonegiftsanddecor.pages.dev/): A1 Gifts & Decor Khatima product catalogue and WhatsApp ordering
 - [Privacy Policy](https://aonegiftsanddecor.pages.dev/privacy)
+- [Terms & Conditions](https://aonegiftsanddecor.pages.dev/terms)
 - [Sitemap](https://aonegiftsanddecor.pages.dev/sitemap.xml)
-
-Helpline: +91 63961 23180
-Email: aonegiftsanddecor@gmail.com
