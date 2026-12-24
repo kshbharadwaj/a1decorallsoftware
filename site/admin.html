@@ -1039,7 +1039,7 @@ function renderOrders(){const el=$("orderList");if(!el)return;const q=($("orderS
 async function loadCustomers(){try{const d=await api("/api/admin/customers");customers=d.customers||[];customersLoadError=""}catch(e){customersLoadError=e.message||"Please check your internet connection."}}
 function isEmptyTestFolder(c){return c&&c.name!=="All"&&!c.product_count&&/(^|[\s_-])(test|testing|tape|tapes|demo|sample|dummy)([\s_-]|$)/i.test(String(c.name||""))}
 function catalogueCounts(){const folders=folderCounts().slice(1);return{total:products.length,active:products.filter(p=>p.status==="active").length,decoration:products.filter(p=>p.section==="decoration").length,folders:folders.filter(c=>c.product_count>0).length,customers:customers.length}}
-function isJunkProduct(p){const n=String((p&&p.name)||"").trim().toLowerCase();return n==="did fbf"||n==="kk"||/^(test|testing|demo|sample|dummy)([\s_-]|$)/.test(n)}
+function isJunkProduct(p){const n=String((p&&p.name)||"").trim().toLowerCase();return n==="did fbf"||/^(test|testing|demo|sample|dummy)([\s_-]|$)/.test(n)}
 function folderCounts(){const counts=new Map(categories.map(c=>[c.name,0])),photos=new Map(),meta=new Map(categories.map(c=>[c.name,c]));products.forEach(p=>{if(p.status==="active"&&!isJunkProduct(p))counts.set(p.category,(counts.get(p.category)||0)+1);/* Folder cover: first ACTIVE real product photo only, never inactive/test items. */if(p.status==="active"&&!isJunkProduct(p)&&p.image_data&&!photos.has(p.category))photos.set(p.category,p.image_data)});const allPhoto=(products.find(p=>p.status==="active"&&!isJunkProduct(p)&&p.image_data)||{}).image_data||"";return [{name:"All",product_count:products.filter(p=>p.status==="active"&&!isJunkProduct(p)).length,image_data:allPhoto},...[...counts.entries()].map(([name,product_count])=>({name,product_count,id:(meta.get(name)||{}).id||0,section:(meta.get(name)||{}).section||"product",image_data:photos.get(name)||allPhoto||(meta.get(name)||{}).image_data||""})).sort((a,b)=>((a.section==="decoration")-(b.section==="decoration"))||a.name.localeCompare(b.name))]}
 function stockCounts(){let low=0,out=0;products.forEach(p=>{if(p.status!=="active")return;const st=Number(p.stock||0);if(st===0)out++;else if(st<=5)low++});return{low,out}}
 function renderStockStatus(){const c=stockCounts();if($("lowStockCount"))$("lowStockCount").textContent=dataReady?c.low:"—";if($("outStockCount"))$("outStockCount").textContent=dataReady?c.out:"—"}
@@ -2366,7 +2366,7 @@ html{scroll-padding-bottom:180px}
     if(recent){
       [].slice.call(recent.children).forEach(function(row){
         var txt=(row.textContent||'').trim();
-        if(/^(test|tape|did fbf|kk)\b/i.test(txt))row.style.display='none';
+        if(/^(test|tape|did fbf)\b/i.test(txt))row.style.display='none';
       });
     }
     /* Orders stat card (dashboard had no Orders count) */
