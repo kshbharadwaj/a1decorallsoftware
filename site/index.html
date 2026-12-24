@@ -547,7 +547,7 @@ html{overflow-x:clip}body{overflow-x:clip}
   <div><h4>A1 Gifts &amp; Decor</h4><p>Gifts, stationery, home decor and event decoration in Khatima.</p></div>
   <div><h4>Contact</h4><div class="footer-contact-actions"><a class="footer-btn footer-call" href="tel:+916396123180" aria-label="Call A1 Gifts &amp; Decor on 63961 23180">Call: 63961 23180</a><a class="footer-btn footer-wa" target="_blank" rel="noopener" href="https://wa.me/916396123180" aria-label="Chat with A1 Gifts &amp; Decor on WhatsApp on 63961 23180">WhatsApp: 63961 23180</a><a class="footer-btn footer-insta" target="_blank" rel="noopener" href="https://www.instagram.com/a_one_decoration_khatima?evlk=MWF4NzVyZXE2dWo5dQ==">Instagram</a></div></div>
   <div><h4>Visit Us</h4><p>Degree College Road, Khatima<br>Pilibhit Road, Khatima<br>Open 10:00 AM&ndash;5:00 PM</p></div>
-</div><div class="footer-bottom"><span>A1 Gifts &amp; Decor &bull; Khatima</span><span>Degree College Road &bull; Pilibhit Road</span></div></footer>
+</div><div class="footer-bottom"><span>A1 Gifts &amp; Decor &bull; Khatima</span><span>Degree College Road &bull; Pilibhit Road</span><a href="/privacy" style="color:#ffe6f2;text-decoration:underline">Privacy Policy</a></div></footer>
 
 <nav class="mobilebar" aria-label="Main navigation"><a href="#top"><span class="nav-ico"><svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M9.5 21v-6h5v6"/></svg></span>Home</a><a href="#folders"><span class="nav-ico"><svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></span>Categories</a><button type="button" id="mobileCart"><span class="nav-ico nav-ico-badge"><svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="20" r="1.6"/><circle cx="17" cy="20" r="1.6"/><path d="M3 3h2l2.4 12.2a1.5 1.5 0 0 0 1.5 1.2h7.9a1.5 1.5 0 0 0 1.5-1.2L20 7H6"/></svg><span class="nav-badge" id="mobileCartCount" hidden>0</span></span>Cart</button><button type="button" id="mobileAccount"><span class="nav-ico"><svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/></svg></span>Account</button></nav>
 
@@ -1074,7 +1074,7 @@ function authMessage(message){return message?'<div class="note">'+message+"</div
 function openAuth(mode="mobile",message="",mobile=""){
   if(user){showAccount();return}
   $("authModal").classList.add("open");syncScrollLock();document.body.classList.add("auth-open");
-  $("authBody").innerHTML=authMessage(message)+'<div class="tabs auth-tabs" role="group" aria-label="Sign in or create account"><button type="button" id="authTabSignIn" aria-pressed="true">Sign In</button><button type="button" id="authTabSignUp" aria-pressed="false">Create Account</button></div><form class="form" id="authContinueForm"><div class="field hidden" id="authNameField"><label for="authName">Your Name</label><input id="authName" name="name" autocomplete="name" placeholder="Your full name"></div><div class="field"><label for="authMobile">Mobile Number</label><input id="authMobile" name="mobile" inputmode="numeric" autocomplete="tel" maxlength="15" placeholder="10-digit mobile number" value="'+esc(mobile)+'" required></div><div class="field"><label for="authPassword">Password</label><div class="pw-wrap"><input id="authPassword" name="password" type="password" autocomplete="current-password" minlength="6" placeholder="Your password" required><button type="button" class="pw-toggle" aria-label="Show password" aria-pressed="false">Show</button></div><p class="sub auth-hint" id="authHint">Enter your mobile number and password to sign in.</p></div><div class="error" id="authError" role="alert"></div><button class="btn btn-maroon" id="authContinueBtn">Sign In</button></form>';
+  $("authBody").innerHTML=authMessage(message)+googleAuthBlock()+'<div class="tabs auth-tabs" role="group" aria-label="Sign in or create account"><button type="button" id="authTabSignIn" aria-pressed="true">Sign In</button><button type="button" id="authTabSignUp" aria-pressed="false">Create Account</button></div><form class="form" id="authContinueForm"><div class="field hidden" id="authNameField"><label for="authName">Your Name</label><input id="authName" name="name" autocomplete="name" placeholder="Your full name"></div><div class="field"><label for="authMobile">Mobile Number</label><input id="authMobile" name="mobile" inputmode="numeric" autocomplete="tel" maxlength="15" placeholder="10-digit mobile number" value="'+esc(mobile)+'" required></div><div class="field"><label for="authPassword">Password</label><div class="pw-wrap"><input id="authPassword" name="password" type="password" autocomplete="current-password" minlength="6" placeholder="Your password" required><button type="button" class="pw-toggle" aria-label="Show password" aria-pressed="false">Show</button></div><p class="sub auth-hint" id="authHint">Enter your mobile number and password to sign in.</p></div><div class="error" id="authError" role="alert"></div><button class="btn btn-maroon" id="authContinueBtn">Sign In</button></form>';
   let creating=(mode==="signup"||mode==="create");
   function setAuthMode(signUp,hint){
     creating=!!signUp;
@@ -1093,6 +1093,7 @@ function openAuth(mode="mobile",message="",mobile=""){
   $("authTabSignIn").onclick=()=>setAuthMode(false);
   $("authTabSignUp").onclick=()=>setAuthMode(true);
   setAuthMode(creating);
+  initGoogleButton();
   const pwToggle=document.querySelector(".pw-toggle");
   if(pwToggle)pwToggle.onclick=()=>{const inp=document.querySelector('#authContinueForm input[name="password"]');const show=inp.type==="password";inp.type=show?"text":"password";pwToggle.textContent=show?"Hide":"Show";pwToggle.setAttribute("aria-label",show?"Hide password":"Show password");pwToggle.setAttribute("aria-pressed",show?"true":"false");inp.focus()};
   $("authContinueForm").onsubmit=async e=>{
@@ -1121,6 +1122,107 @@ function openAuth(mode="mobile",message="",mobile=""){
     }
   };
 }
+
+const GOOGLE_CLIENT_ID="496723515173-beo88qgijlblltjjsbsus6u9cofhreo3.apps.googleusercontent.com";
+let googleCredential="",googleScriptPromise=null,googleInitDone=false;
+function googleAuthBlock(){
+  return '<div class="google-auth"><div class="google-btn-wrap" id="googleBtnWrap"></div>'
+    +'<p class="google-privacy">We use your Google name and email only to sign you in. Your mobile number is asked once for WhatsApp orders. <a href="/privacy" target="_blank" rel="noopener">Privacy</a></p>'
+    +'<div class="auth-divider"><span>or sign in with mobile</span></div></div>';
+}
+function loadGoogleScript(){
+  if(window.google&&window.google.accounts&&window.google.accounts.id)return Promise.resolve(true);
+  if(googleScriptPromise)return googleScriptPromise;
+  googleScriptPromise=new Promise(resolve=>{
+    const sc=document.createElement("script");
+    sc.src="https://accounts.google.com/gsi/client";sc.async=true;sc.defer=true;
+    sc.onload=()=>resolve(!!(window.google&&window.google.accounts&&window.google.accounts.id));
+    sc.onerror=()=>{googleScriptPromise=null;resolve(false)};
+    document.head.appendChild(sc);
+  });
+  return googleScriptPromise;
+}
+async function initGoogleButton(){
+  const wrap=$("googleBtnWrap");if(!wrap)return;
+  const ok=await loadGoogleScript();
+  if(!document.body.contains(wrap))return;
+  if(!ok){wrap.innerHTML='<p class="sub" style="text-align:center;margin:6px 0">Google sign-in could not load. Please sign in with your mobile number below.</p>';return}
+  try{
+    if(!googleInitDone){
+      window.google.accounts.id.initialize({client_id:GOOGLE_CLIENT_ID,callback:onGoogleCredential,auto_select:false,cancel_on_tap_outside:true});
+      googleInitDone=true;
+    }
+    wrap.innerHTML="";
+    window.google.accounts.id.renderButton(wrap,{type:"standard",theme:"outline",size:"large",text:"continue_with",shape:"pill",logo_alignment:"left",width:Math.min(380,wrap.clientWidth||340),locale:(function(){try{return localStorage.getItem("a1_lang")==="hi"?"hi":"en"}catch(e){return "en"}})()});
+  }catch(e){
+    wrap.innerHTML='<p class="sub" style="text-align:center;margin:6px 0">Google sign-in could not load. Please sign in with your mobile number below.</p>';
+  }
+}
+async function onGoogleCredential(resp){
+  if(!resp||!resp.credential)return;
+  googleCredential=resp.credential;
+  await submitGoogleCredential({});
+}
+async function submitGoogleCredential(extra){
+  const errEl=$("authError")||$("googleError");
+  try{
+    const d=await api("/api/auth/google",{method:"POST",body:JSON.stringify({credential:googleCredential,...extra})});
+    if(d&&d.ok&&d.token){googleCredential="";completeAuth(d,"Welcome, "+d.user.name+".");return}
+    if(d&&d.code==="GOOGLE_MOBILE_REQUIRED"){showGoogleMobileStep(d,false);return}
+    if(d&&d.code==="LINK_PASSWORD_REQUIRED"){showGoogleMobileStep(d,true);return}
+    if(errEl)errEl.textContent=(d&&d.error)||"Google sign-in failed. Please try again.";
+  }catch(err){
+    if(errEl)errEl.textContent=err.message||"Google sign-in failed. Please try again or sign in with your mobile number.";
+  }
+}
+function showGoogleMobileStep(d,needPassword){
+  $("authTitle").textContent="Almost Done";
+  const name=esc(d.google_name||""),email=esc(d.google_email||"");
+  $("authBody").innerHTML='<div class="google-step-note">'
+    +(needPassword
+      ? "This mobile number already has an A1 account. Enter its password once to link Google to it."
+      : "Add your WhatsApp mobile number to finish signing in. We ask this only once, for your WhatsApp orders.")
+    +(name||email?'<br><b>'+name+'</b>'+(email?' · '+email:""):"")
+    +'</div><form class="form" id="googleMobileForm">'
+    +'<div class="field"><label for="googleMobile">WhatsApp Mobile Number</label><input id="googleMobile" name="mobile" inputmode="numeric" autocomplete="tel" maxlength="15" placeholder="10-digit mobile number" required></div>'
+    +(needPassword?'<div class="field"><label for="googleLinkPassword">Account Password</label><div class="pw-wrap"><input id="googleLinkPassword" name="password" type="password" autocomplete="current-password" placeholder="Your A1 password" required><button type="button" class="pw-toggle" aria-label="Show password" aria-pressed="false">Show</button></div></div>':"")
+    +'<div class="error" id="googleError" role="alert"></div>'
+    +'<button class="btn btn-maroon" id="googleMobileBtn">Finish Sign In</button>'
+    +'<button type="button" class="btn btn-light" id="googleBackBtn">Back</button></form>';
+  const pwToggle=document.querySelector("#googleMobileForm .pw-toggle");
+  if(pwToggle)pwToggle.onclick=()=>{const inp=$("googleLinkPassword");const show=inp.type==="password";inp.type=show?"text":"password";pwToggle.textContent=show?"Hide":"Show";inp.focus()};
+  $("googleBackBtn").onclick=()=>{googleCredential="";openAuth("mobile")};
+  $("googleMobileForm").onsubmit=async e=>{
+    e.preventDefault();
+    let entered=String(new FormData(e.target).get("mobile")||"").replace(/\D/g,"");
+    if(entered.length===12&&entered.startsWith("91"))entered=entered.slice(2);
+    else if(entered.length===11&&entered.startsWith("0"))entered=entered.slice(1);
+    if(!/^[6-9]\d{9}$/.test(entered)){$("googleError").textContent="Please enter a valid 10-digit mobile number.";return}
+    const btn=$("googleMobileBtn");btn.disabled=true;btn.textContent="Please wait...";
+    const extra={mobile:entered};
+    if(needPassword)extra.password=String(new FormData(e.target).get("password")||"");
+    await submitGoogleCredential(extra);
+    if($("googleMobileBtn")){btn.disabled=false;btn.textContent="Finish Sign In"}
+  };
+  const m=$("googleMobile");if(m)m.focus();
+}
+async function connectGoogleFromAccount(){
+  const ok=await loadGoogleScript();
+  if(!ok){toast("Google sign-in could not load. Please try again.");return}
+  try{
+    window.google.accounts.id.initialize({client_id:GOOGLE_CLIENT_ID,auto_select:false,callback:async resp=>{
+      if(!resp||!resp.credential)return;
+      try{
+        const d=await api("/api/auth/google/link",{method:"POST",body:JSON.stringify({credential:resp.credential})});
+        if(d.user){user=d.user;saveSession()}
+        toast("Google is now connected to your account.");
+        showAccount();
+      }catch(err){toast(err.message||"Could not connect Google. Please try again.")}
+      googleInitDone=false;
+    }});
+    window.google.accounts.id.prompt();
+  }catch(e){toast("Google sign-in could not load. Please try again.")}
+}
 function completeAuth(d,successMessage){
   token=d.token;user=d.user;saveSession();
   closeAuth();renderAccount();
@@ -1137,15 +1239,17 @@ function completeAuth(d,successMessage){
 }
 function showAccount(){
   $("authModal").classList.add("open");syncScrollLock();$("authTitle").textContent="My Account";
-  $("authBody").innerHTML='<div class="form"><div class="note"><b>'+esc(user.name)+'</b><br>Mobile: '+esc(user.mobile||"")+'<br>Account type: '+esc(user.role||"customer")+'</div><button class="btn btn-light" id="changePassBtn">Change Password</button><button class="btn btn-maroon" id="logoutBtn">Sign Out</button></div>';
-  $("logoutBtn").onclick=async()=>{try{await api("/api/auth/logout",{method:"POST",body:"{}"})}catch(e){}token="";user=null;saveSession();try{localStorage.removeItem("a1_checkout_details")}catch(e){}renderAccount();closeAuth();toast("You have been signed out.")};
+  $("authBody").innerHTML='<div class="form"><div class="note"><b>'+esc(user.name)+'</b><br>Mobile: '+esc(user.mobile||"")+(user.email?'<br>Email: '+esc(user.email):"")+'<br>Google: '+(user.google_linked?"Connected":"Not connected")+'<br>Account type: '+esc(user.role||"customer")+'</div>'+(user.google_linked?"":'<button class="btn btn-light" id="connectGoogleBtn">Connect Google</button>')+'<button class="btn btn-light" id="changePassBtn">'+(user.password_set===false?"Set Password":"Change Password")+'</button><button class="btn btn-maroon" id="logoutBtn">Sign Out</button></div>';
+  const cg=$("connectGoogleBtn");if(cg)cg.onclick=connectGoogleFromAccount;
+  $("logoutBtn").onclick=async()=>{try{await api("/api/auth/logout",{method:"POST",body:"{}"})}catch(e){}token="";user=null;saveSession();try{localStorage.removeItem("a1_checkout_details")}catch(e){}renderAccount();closeAuth();try{if(window.google&&window.google.accounts&&window.google.accounts.id)window.google.accounts.id.disableAutoSelect()}catch(e){}toast("You have been signed out.")};
   $("changePassBtn").onclick=renderChangePassword;
 }
 function renderChangePassword(){
-  $("authBody").innerHTML='<form class="form" id="cpForm"><div class="field"><label for="cpCurrent">Current Password</label><input id="cpCurrent" name="current" type="password" autocomplete="current-password" required></div><div class="field"><label for="cpNext">New Password</label><input id="cpNext" name="next" type="password" autocomplete="new-password" minlength="6" required></div><div class="error" id="cpError" role="alert"></div><button class="btn btn-maroon" id="cpBtn">Update Password</button></form>';
+  const setting=user&&user.password_set===false;
+  $("authBody").innerHTML='<form class="form" id="cpForm">'+(setting?'<p class="sub" style="margin:0">Set a password so you can also sign in with your mobile number.</p>':'<div class="field"><label for="cpCurrent">Current Password</label><input id="cpCurrent" name="current" type="password" autocomplete="current-password" required></div>')+'<div class="field"><label for="cpNext">New Password</label><input id="cpNext" name="next" type="password" autocomplete="new-password" minlength="6" required></div><div class="error" id="cpError" role="alert"></div><button class="btn btn-maroon" id="cpBtn">'+(setting?"Set Password":"Update Password")+'</button></form>';
   $("cpForm").onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target);const btn=$("cpBtn");btn.disabled=true;btn.textContent="Please wait...";
-    try{const d=await api("/api/auth/change-password",{method:"POST",body:JSON.stringify({current_password:f.get("current"),new_password:f.get("next")})});token=d.token;if(d.user)user=d.user;saveSession();toast("Your password has been updated.");showAccount()}
-    catch(err){$("cpError").textContent=err.message;btn.disabled=false;btn.textContent="Update Password"}};
+    try{const d=await api("/api/auth/change-password",{method:"POST",body:JSON.stringify({current_password:f.get("current")||"",new_password:f.get("next")})});token=d.token;if(d.user)user=d.user;saveSession();toast(setting?"Your password has been set.":"Your password has been updated.");showAccount()}
+    catch(err){$("cpError").textContent=err.message;btn.disabled=false;btn.textContent=setting?"Set Password":"Update Password"}};
 }
 function closeAuth(){$("authModal").classList.remove("open");document.body.classList.remove("auth-open");syncScrollLock()}
 $("searchForm").onsubmit=e=>{e.preventDefault();searchText=$("searchInput").value.trim();applyFilters();document.getElementById("shop").scrollIntoView({behavior:window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"})};
@@ -1350,7 +1454,14 @@ loadCategories();loadProducts();loadUser();renderCart();
     "Show":"दिखाएँ","Hide":"छिपाएँ","Change Password":"पासवर्ड बदलें","Sign Out":"साइन आउट",
     "Current Password":"मौजूदा पासवर्ड","New Password":"नया पासवर्ड","Update Password":"पासवर्ड अपडेट करें",
     "Enter your mobile number and password to sign in.":"साइन इन करने के लिए मोबाइल नंबर और पासवर्ड डालें।",
-    "Create Account & Sign In":"अकाउंट बनाएँ और साइन इन करें","Account type:":"अकाउंट प्रकार:"
+    "Create Account & Sign In":"अकाउंट बनाएँ और साइन इन करें","Account type:":"अकाउंट प्रकार:","or sign in with mobile":"या मोबाइल से साइन इन करें",
+    "We use your Google name and email only to sign you in. Your mobile number is asked once for WhatsApp orders.":"हम आपका Google नाम और ईमेल सिर्फ़ साइन इन के लिए इस्तेमाल करते हैं। WhatsApp ऑर्डर के लिए मोबाइल नंबर एक बार पूछा जाता है।",
+    "Privacy":"प्राइवेसी","Almost Done":"बस हो गया","WhatsApp Mobile Number":"WhatsApp मोबाइल नंबर",
+    "Add your WhatsApp mobile number to finish signing in. We ask this only once, for your WhatsApp orders.":"साइन इन पूरा करने के लिए अपना WhatsApp मोबाइल नंबर डालें। यह सिर्फ़ एक बार पूछा जाता है, आपके WhatsApp ऑर्डर के लिए।",
+    "This mobile number already has an A1 account. Enter its password once to link Google to it.":"इस मोबाइल नंबर पर पहले से A1 अकाउंट है। Google जोड़ने के लिए उसका पासवर्ड एक बार डालें।",
+    "Account Password":"अकाउंट पासवर्ड","Finish Sign In":"साइन इन पूरा करें","Back":"पीछे",
+    "Connect Google":"Google जोड़ें","Connected":"जुड़ा हुआ","Not connected":"नहीं जुड़ा","Google:":"Google:",
+    "Set Password":"पासवर्ड सेट करें","Email:":"ईमेल:","Mobile:":"मोबाइल:"
     ,"A1 Gifts & Decor, Khatima • Open 10:00 AM–5:00 PM • Call / WhatsApp 63961 23180":"A1 Gifts & Decor, खटीमा • सुबह 10:00 – शाम 5:00 खुला • कॉल / WhatsApp 63961 23180",
     "A1 Gifts & Decor • Khatima":"A1 Gifts & Decor • खटीमा","2 Stores":"2 दुकानें",
     "Open 10:00 AM–5:00 PM":"सुबह 10:00 – शाम 5:00 खुला","10:00 AM–5:00 PM":"सुबह 10:00 – शाम 5:00",
@@ -2063,6 +2174,16 @@ footer a.footer-btn:active{transform:scale(.98)}
 .cart-note{font-size:13px;line-height:1.5}
 #cartSummary .btn{min-height:52px}
 /* Auth: compact, panda, hint under password (template), no forgot-password */
+
+/* Sign in with Google */
+.google-auth{margin:2px 0 4px}
+.google-btn-wrap{display:flex;justify-content:center;min-height:44px}
+.google-btn-wrap>div{width:100%}
+.google-privacy{font-size:12px;line-height:1.45;color:var(--muted,#7a5a68);text-align:center;margin:8px 2px 0}
+.google-privacy a{color:inherit;text-decoration:underline}
+.auth-divider{display:flex;align-items:center;gap:12px;margin:14px 0 2px;color:var(--muted,#7a5a68);font-size:12.5px;font-weight:650}
+.auth-divider::before,.auth-divider::after{content:"";flex:1;height:1px;background:rgba(160,60,100,.22)}
+.google-step-note{background:#fff4f8;border:1px solid rgba(200,80,130,.25);border-radius:14px;padding:12px 14px;font-size:14px;line-height:1.5;margin-bottom:12px}
 #authModal .modal-card{width:min(440px,94vw)!important;padding:20px;border-radius:var(--r-modal)}
 .auth-head{gap:11px;justify-content:flex-start}
 .auth-head h2{font-size:20px;flex:1;min-width:0}

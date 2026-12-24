@@ -102,8 +102,14 @@ async function currentUser(request, env) {
   const auth = request.headers.get("authorization") || "";
   if (!auth.startsWith("Bearer ")) return null;
   const tokenHash = await sha256Hex(auth.slice(7).trim());
-  const row = await env.DB.prepare(`SELECT u.id,u.name,u.username,u.mobile,u.role,COALESCE(u.is_developer,0) AS is_developer,u.created_at,s.expires_at
-    FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=?`).bind(tokenHash).first();
+  let row = null;
+  try {
+    row = await env.DB.prepare(`SELECT u.id,u.name,u.username,u.mobile,u.role,COALESCE(u.is_developer,0) AS is_developer,u.created_at,COALESCE(u.email,'') AS email,COALESCE(u.password_set,1) AS password_set,EXISTS(SELECT 1 FROM auth_identities ai WHERE ai.user_id=u.id AND ai.provider='google') AS google_linked,s.expires_at
+      FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=?`).bind(tokenHash).first();
+  } catch (e) {
+    row = await env.DB.prepare(`SELECT u.id,u.name,u.username,u.mobile,u.role,COALESCE(u.is_developer,0) AS is_developer,u.created_at,s.expires_at
+      FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=?`).bind(tokenHash).first();
+  }
   if (!row || row.expires_at < Math.floor(Date.now()/1000)) return null;
   // Sliding renewal: an active sign-in never expires under the user.
   // When less than half the lifetime remains, extend it back to full.
@@ -130,7 +136,79 @@ async function readJson(request, maxBytes = 65536) {
   if (declared > maxBytes) return null;
   try { return await request.json(); } catch { return null; }
 }
-function publicUser(u) { const isDeveloper = Number(u.is_developer || 0) === 1; return { id:u.id, name:u.name, username:u.username, mobile:u.mobile, role:u.role, is_developer:isDeveloper, account_type:isDeveloper ? "Developer" : (u.role === "admin" ? "Shop Admin" : "Customer"), created_at:u.created_at }; }
+function publicUser(u) { const isDeveloper = Number(u.is_developer || 0) === 1; return { id:u.id, name:u.name, username:u.username, mobile:u.mobile, role:u.role, email:u.email||'', google_linked:!!u.google_linked, password_set:u.password_set==null?true:Number(u.password_set)===1, is_developer:isDeveloper, account_type:isDeveloper ? "Developer" : (u.role === "admin" ? "Shop Admin" : "Customer"), created_at:u.created_at }; }
+
+// ---- Sign in with Google (customer only) ----
+const GOOGLE_CLIENT_ID = "496723515173-beo88qgijlblltjjsbsus6u9cofhreo3.apps.googleusercontent.com";
+let googleSchemaReady = null;
+async function ensureGoogleSchema(env) {
+  if (!googleSchemaReady) googleSchemaReady = (async () => {
+    try { await env.DB.prepare("ALTER TABLE users ADD COLUMN email TEXT NOT NULL DEFAULT ''").run(); } catch (e) {}
+    try { await env.DB.prepare("ALTER TABLE users ADD COLUMN password_set INTEGER NOT NULL DEFAULT 1").run(); } catch (e) {}
+    await env.DB.prepare(`CREATE TABLE IF NOT EXISTS auth_identities (
+      provider TEXT NOT NULL, provider_sub TEXT NOT NULL,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      email TEXT NOT NULL DEFAULT '', email_verified INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')), last_login_at TEXT,
+      PRIMARY KEY (provider, provider_sub))`).run();
+    await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_auth_identities_user ON auth_identities(user_id)").run();
+  })();
+  try { return await googleSchemaReady; } catch (e) { googleSchemaReady = null; throw e; }
+}
+function b64urlToBytes(str) {
+  let b = String(str).replace(/-/g, "+").replace(/_/g, "/");
+  while (b.length % 4) b += "=";
+  return unb64(b);
+}
+let googleJwksCache = { keys: null, expires: 0 };
+async function googleJwks(force) {
+  const now = Date.now();
+  if (!force && googleJwksCache.keys && googleJwksCache.expires > now) return googleJwksCache.keys;
+  const res = await fetch("https://www.googleapis.com/oauth2/v3/certs");
+  if (!res.ok) throw new Error("jwks fetch failed");
+  const data = await res.json();
+  const cc = res.headers.get("cache-control") || "";
+  const m = cc.match(/max-age=(\d+)/);
+  googleJwksCache = { keys: data.keys || [], expires: now + (m ? Number(m[1]) * 1000 : 3600000) };
+  return googleJwksCache.keys;
+}
+async function verifyGoogleIdToken(credential) {
+  if (!credential || typeof credential !== "string" || credential.length > 8192) return null;
+  const parts = credential.split(".");
+  if (parts.length !== 3) return null;
+  let header, payload;
+  try {
+    header = JSON.parse(new TextDecoder().decode(b64urlToBytes(parts[0])));
+    payload = JSON.parse(new TextDecoder().decode(b64urlToBytes(parts[1])));
+  } catch (e) { return null; }
+  if (header.alg !== "RS256" || !header.kid) return null;
+  let keys = await googleJwks(false);
+  let jwk = keys.find(k => k.kid === header.kid);
+  if (!jwk) { keys = await googleJwks(true); jwk = keys.find(k => k.kid === header.kid); }
+  if (!jwk) return null;
+  let ok = false;
+  try {
+    const key = await crypto.subtle.importKey("jwk", jwk, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
+    ok = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, b64urlToBytes(parts[2]),
+      new TextEncoder().encode(parts[0] + "." + parts[1]));
+  } catch (e) { return null; }
+  if (!ok) return null;
+  const now = Math.floor(Date.now() / 1000);
+  if (payload.aud !== GOOGLE_CLIENT_ID) return null;
+  if (payload.iss !== "https://accounts.google.com" && payload.iss !== "accounts.google.com") return null;
+  if (!payload.exp || payload.exp <= now) return null;
+  if (payload.iat && payload.iat > now + 300) return null;
+  if (payload.nbf && payload.nbf > now + 300) return null;
+  if (!payload.sub) return null;
+  if (!payload.email || payload.email_verified !== true) return null;
+  return payload;
+}
+async function googleUserRow(env, userId) {
+  return env.DB.prepare(`SELECT u.*, COALESCE(u.email,'') AS email, COALESCE(u.password_set,1) AS password_set,
+    EXISTS(SELECT 1 FROM auth_identities ai WHERE ai.user_id=u.id AND ai.provider='google') AS google_linked
+    FROM users u WHERE u.id=?`).bind(userId).first();
+}
+
 let mediaSchemaReady = null;
 async function ensureMediaSchema(env) {
   if (!mediaSchemaReady) mediaSchemaReady = (async () => {
@@ -585,6 +663,92 @@ async function handleApi(request, env, url) {
     const { results } = await env.DB.prepare(sql).bind(...binds).all();
     return json({ ok:true, products: results.map(r => productListRow(r)) }, 200, 60);
   }
+
+  if (path === "/api/auth/config" && request.method === "GET") {
+    return json({ ok:true, google_client_id: GOOGLE_CLIENT_ID });
+  }
+  if ((path === "/api/auth/google" || path === "/api/auth/google/link") && request.method === "POST") {
+    const origin = request.headers.get("origin") || "";
+    if (origin && !isAllowedOrigin(origin)) return json({ok:false,error:"This sign-in is not allowed from this site."},403);
+    const body = await readJson(request, 16384); if (!body) return json({ok:false,error:"Invalid request"},400);
+    const ip = request.headers.get("cf-connecting-ip") || "unknown";
+    if (!(await checkRate(env, await sha256Hex("google:" + ip), 30, 900)))
+      return json({ok:false,error:"Too many sign-in attempts. Try again after 15 minutes."},429);
+    let claims = null;
+    try { claims = await verifyGoogleIdToken(String(body.credential || "")); } catch (e) { claims = null; }
+    if (!claims) return json({ok:false,code:"GOOGLE_INVALID",error:"Google sign-in could not be verified. Please try again or sign in with your mobile number."},401);
+    await ensureGoogleSchema(env);
+    const sub = String(claims.sub);
+    const email = cleanText(claims.email, 160).toLowerCase();
+    const gName = cleanText(claims.name || "", 80) || "Customer";
+    const identity = await env.DB.prepare("SELECT * FROM auth_identities WHERE provider='google' AND provider_sub=?").bind(sub).first();
+    // Link flow: already signed-in customer connecting Google
+    if (path === "/api/auth/google/link") {
+      const me = await currentUser(request, env);
+      if (!me) return json({ok:false,error:"Please sign in first."},401);
+      if (me.role !== "customer") return json({ok:false,error:"Google sign-in is for customers only."},403);
+      if (identity && identity.user_id !== me.id)
+        return json({ok:false,code:"GOOGLE_LINKED_ELSEWHERE",error:"This Google account is already linked to another A1 account."},409);
+      if (!identity) {
+        await env.DB.prepare("INSERT INTO auth_identities(provider,provider_sub,user_id,email,email_verified,last_login_at) VALUES('google',?,?,?,?,datetime('now'))")
+          .bind(sub, me.id, email, 1).run();
+      }
+      await env.DB.prepare("UPDATE users SET email=? WHERE id=? AND (email IS NULL OR email='')").bind(email, me.id).run();
+      const linked = await googleUserRow(env, me.id);
+      return json({ ok:true, user: publicUser(linked) });
+    }
+    if (identity) {
+      const linkedUser = await googleUserRow(env, identity.user_id);
+      if (!linkedUser || linkedUser.role !== "customer")
+        return json({ok:false,error:"Google sign-in is for customers only. Please use the admin sign-in."},403);
+      await env.DB.prepare("UPDATE auth_identities SET email=?,email_verified=1,last_login_at=datetime('now') WHERE provider='google' AND provider_sub=?").bind(email, sub).run();
+      await recordCustomerLogin(env, linkedUser, "login");
+      const token = await createSession(env, linkedUser.id, SESSION_DAYS.customer);
+      return json({ ok:true, token, user: publicUser(linkedUser) });
+    }
+    // New Google identity: WhatsApp mobile is required once
+    const mobile = normalizeMobile(body.mobile);
+    if (!validMobile(mobile)) {
+      return json({ ok:false, code:"GOOGLE_MOBILE_REQUIRED",
+        error:"Add your WhatsApp mobile number to finish signing in.",
+        google_name: gName, google_email: email }, 200);
+    }
+    const existing = await env.DB.prepare("SELECT * FROM users WHERE mobile=?").bind(mobile).first();
+    if (existing) {
+      if (existing.role !== "customer")
+        return json({ok:false,error:"This mobile number belongs to a store account. Please sign in with your mobile number and password."},403);
+      const password = String(body.password ?? "");
+      if (!password) {
+        return json({ ok:false, code:"LINK_PASSWORD_REQUIRED",
+          error:"This mobile number already has an A1 account. Enter its password once to link Google to it.",
+          google_name: gName, google_email: email }, 200);
+      }
+      if (!(await checkRate(env, await sha256Hex("google-link:" + ip + ":" + mobile), 12, 900)))
+        return json({ok:false,error:"Too many attempts. Try again after 15 minutes."},429);
+      const { hash } = await hashPassword(password, existing.password_salt);
+      if (!timingSafeEqual(hash, existing.password_hash))
+        return json({ok:false,code:"INVALID_CREDENTIALS",error:"Incorrect password for this mobile number. Please try again."},401);
+      await env.DB.prepare("INSERT INTO auth_identities(provider,provider_sub,user_id,email,email_verified,last_login_at) VALUES('google',?,?,?,?,datetime('now'))")
+        .bind(sub, existing.id, email, 1).run();
+      await env.DB.prepare("UPDATE users SET email=? WHERE id=? AND (email IS NULL OR email='')").bind(email, existing.id).run();
+      const linkedUser = await googleUserRow(env, existing.id);
+      await recordCustomerLogin(env, linkedUser, "login");
+      const token = await createSession(env, existing.id, SESSION_DAYS.customer);
+      return json({ ok:true, token, user: publicUser(linkedUser) });
+    }
+    // Brand-new customer: Google identity + mobile, random unusable password
+    const randomPw = randomToken() + randomToken();
+    const { hash, salt } = await hashPassword(randomPw);
+    const inserted = await env.DB.prepare(
+      "INSERT INTO users(name,mobile,password_hash,password_salt,role,email,password_set) VALUES(?,?,?,?,'customer',?,0) RETURNING id")
+      .bind(gName, mobile, hash, salt, email).first();
+    await env.DB.prepare("INSERT INTO auth_identities(provider,provider_sub,user_id,email,email_verified,last_login_at) VALUES('google',?,?,?,?,datetime('now'))")
+      .bind(sub, inserted.id, email, 1).run();
+    const newUser = await googleUserRow(env, inserted.id);
+    await recordCustomerLogin(env, newUser, "register");
+    const token = await createSession(env, inserted.id, SESSION_DAYS.customer);
+    return json({ ok:true, token, user: publicUser(newUser) }, 201);
+  }
   if (path === "/api/auth/mobile-check" && request.method === "POST") {
     const body = await readJson(request); if (!body) return json({ok:false,error:"Invalid request"},400);
     const mobile = normalizeMobile(body.mobile);
@@ -651,13 +815,19 @@ async function handleApi(request, env, url) {
     const body = await readJson(request); if (!body) return json({ok:false,error:"Invalid request"},400);
     if (!(await checkRate(env, "pwcheck:" + user.id, 12, 900))) return json({ok:false,error:"Too many attempts. Try again after 15 minutes."},429);
     const password = String(body.password ?? "");
+    await ensureGoogleSchema(env);
     const full = await env.DB.prepare("SELECT * FROM users WHERE id=?").bind(user.id).first();
-    const { hash } = await hashPassword(password, full.password_salt);
-    if (!timingSafeEqual(hash, full.password_hash)) return json({ok:false,error:"Password is incorrect."},401);
+    if (Number(full.password_set == null ? 1 : full.password_set) === 1) {
+      const { hash } = await hashPassword(password, full.password_salt);
+      if (!timingSafeEqual(hash, full.password_hash)) return json({ok:false,error:"Password is incorrect."},401);
+    } else if (String(body.confirm ?? "") !== "DELETE") {
+      return json({ok:false,error:"Please type DELETE to confirm."},401);
+    }
     await ensureOrdersSchema(env);
     await env.DB.batch([
       env.DB.prepare("DELETE FROM orders WHERE user_id=?").bind(user.id),
       env.DB.prepare("DELETE FROM sessions WHERE user_id=?").bind(user.id),
+      env.DB.prepare("DELETE FROM auth_identities WHERE user_id=?").bind(user.id),
       env.DB.prepare("DELETE FROM users WHERE id=? AND role='customer'").bind(user.id)
     ]);
     return json({ok:true,deleted:true});
@@ -679,11 +849,14 @@ async function handleApi(request, env, url) {
     const current = String(body.current_password ?? "");
     const next = String(body.new_password ?? "");
     if (next.length < 6 || next.length > 128) return json({ok:false,error:"New password must be at least 6 characters"},400);
+    await ensureGoogleSchema(env);
     const full = await env.DB.prepare("SELECT * FROM users WHERE id=?").bind(user.id).first();
-    const { hash } = await hashPassword(current, full.password_salt);
-    if (!timingSafeEqual(hash, full.password_hash)) return json({ok:false,error:"Current password is wrong"},401);
+    if (Number(full.password_set == null ? 1 : full.password_set) === 1) {
+      const { hash } = await hashPassword(current, full.password_salt);
+      if (!timingSafeEqual(hash, full.password_hash)) return json({ok:false,error:"Current password is wrong"},401);
+    }
     const fresh = await hashPassword(next);
-    await env.DB.prepare("UPDATE users SET password_hash=?,password_salt=? WHERE id=?").bind(fresh.hash,fresh.salt,user.id).run();
+    await env.DB.prepare("UPDATE users SET password_hash=?,password_salt=?,password_set=1 WHERE id=?").bind(fresh.hash,fresh.salt,user.id).run();
     await env.DB.prepare("DELETE FROM sessions WHERE user_id=?").bind(user.id).run();
     const token = await createSession(env, user.id, user.role === "admin" ? SESSION_DAYS.admin : SESSION_DAYS.customer);
     return json({ok:true,token,user:publicUser(user)});
@@ -693,6 +866,7 @@ async function handleApi(request, env, url) {
   if (path === "/api/orders" && request.method === "POST") {
     const user = await currentUser(request, env);
     if (!user) return json({ok:false,error:"Please sign in to place your order."},401);
+    if (!validMobile(normalizeMobile(user.mobile))) return json({ok:false,code:"MOBILE_REQUIRED",error:"Please add your WhatsApp mobile number in My Account before ordering."},400);
     const body = await readJson(request); if (!body) return json({ok:false,error:"Invalid request"},400);
     if (!(await checkRate(env, "order:" + user.id, 30, 900))) return json({ok:false,error:"Too many orders in a short time. Please wait a few minutes and try again."},429);
     const rawItems = Array.isArray(body.items) ? body.items : [];
