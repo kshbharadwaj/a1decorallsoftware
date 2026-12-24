@@ -519,6 +519,8 @@ html{overflow-x:clip}body{overflow-x:clip}
 .a1field.error input{background:#fff;box-shadow:inset 0 0 0 2px var(--bad),0 0 0 4px rgba(229,72,77,.12)}
 .a1field.error label{color:#ce2c31}
 .a1field.shake{animation:a1Shake .48s ease-in-out}
+.a1field-prefix{position:absolute;left:16px;top:29px;font-size:15.5px;font-weight:650;color:var(--ink2);pointer-events:none}
+.a1field.has-prefix input{padding-left:56px}.a1field.has-prefix label{left:56px}
 @keyframes a1Shake{0%,100%{transform:translateX(0)}18%{transform:translateX(-9px)}36%{transform:translateX(8px)}54%{transform:translateX(-6px)}72%{transform:translateX(4px)}88%{transform:translateX(-2px)}}
 .a1auth-btn{position:relative;width:100%;height:52px;border:0;border-radius:16px;background:linear-gradient(180deg,#f24ba3,var(--accent) 55%,#b3125f);color:#fff;font-size:15.5px;font-weight:700;cursor:pointer;box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 14px 28px -12px rgba(216,27,122,.65);display:flex;align-items:center;justify-content:center;gap:8px;transition:transform .12s,opacity .2s}
 .a1auth-btn:active{transform:scale(.97)}.a1auth-btn:disabled{opacity:.75;cursor:wait}
@@ -1416,7 +1418,7 @@ function openAuth(mode="email",message="",email=""){
   +a1Field("authEmail","Gmail Address","email",'name="email" inputmode="email" autocomplete="email" required',email)
   +'<div class="error" id="authError" role="alert"></div>'
   +'<button class="a1auth-btn" id="sendOtpBtn" type="submit">Send OTP <span aria-hidden="true">→</span></button>'
-  +'<div class="a1auth-note"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#c2187a" stroke-width="2.2" stroke-linecap="round"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><span>After the OTP, we will ask your name and finish your account. Every new sign-in asks for an OTP.</span></div>'
+  +'<div class="a1auth-note"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#c2187a" stroke-width="2.2" stroke-linecap="round"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><span>After the OTP, we will ask your name and WhatsApp mobile number, then finish your account. Every new sign-in asks for an OTP.</span></div>'
   +"</form>",
   {email,caption:"Your account builds as you type."});
  initGoogleButton();
@@ -1748,7 +1750,7 @@ function showOtpStep(retryAfter){
   if(result){
    googleCredential="";
    successFold(()=>{
-    if(result.code==="NAME_REQUIRED"){showNameStep(result);return}
+    if(result.code==="NAME_REQUIRED"||result.code==="MOBILE_REQUIRED"||result.code==="DETAILS_REQUIRED"){showNameStep(result);return}
     authSuccessThen("Welcome, "+result.user.name+".",()=>completeAuth(result,"Welcome, "+result.user.name+"."));
    });
   }else{
@@ -1759,14 +1761,20 @@ function showOtpStep(retryAfter){
 }
 function showNameStep(d){
  clearInterval(otpResendTimer);a1KillTweens();
- $("authTitle").textContent="Your Name";
+ const needsName=d.needs_name!==false;
+ const needsMobile=d.needs_mobile!==false;
+ $("authTitle").textContent=needsName?"Your Name":"WhatsApp Number";
  const suggested=d.suggested_name||otpState.name||"";
- $("authBody").innerHTML=a1Shell(3,"Almost there","OTP verified for <b>"+esc(otpState.email)+"</b>. Enter your name to finish creating your account.",
+ const sub=needsName
+  ?"OTP verified for <b>"+esc(otpState.email)+"</b>. Enter your name and WhatsApp mobile number to finish creating your account."
+  :"OTP verified for <b>"+esc(otpState.email)+"</b>. Add your WhatsApp mobile number once, so the store can message you about your orders.";
+ $("authBody").innerHTML=a1Shell(3,"Almost there",sub,
   '<form id="nameStepForm" class="a1auth-rise" novalidate>'
-  +a1Field("authName","Your Name","text",'name="name" autocomplete="name" required',suggested)
-  +'<div class="error" id="nameError" role="alert"></div>'
+  +(needsName?a1Field("authName","Your Name","text",'name="name" autocomplete="name" required',suggested):"")
+  +(needsMobile?'<div class="a1field has-prefix" id="wrap-authMobile"><label for="authMobile">WhatsApp Mobile Number</label><span class="a1field-prefix" aria-hidden="true">+91</span><input id="authMobile" type="tel" name="mobile" inputmode="numeric" autocomplete="tel-national" maxlength="13" required value=""></div>':"")
+  +'<div class="error" id="nameError" role="alert">'+esc(d.mobile_error||"")+'</div>'
   +'<button class="a1auth-btn" id="finishAccountBtn" type="submit">Finish <span aria-hidden="true">→</span></button>'
-  +'<div class="a1auth-note"><span>Your name will appear on your orders. You can change it later in My Account.</span></div></form>',
+  +'<div class="a1auth-note"><span>'+(needsName?"Your name will appear on your orders. ":"")+'The store can send you WhatsApp messages about your orders on this number. It is not your account password.</span></div></form>',
   {email:otpState.email,name:suggested,verified:true,caption:"Your profile builds as you type."});
  const paintName=v=>{
   otpState.name=v.trim();
@@ -1774,22 +1782,33 @@ function showNameStep(d){
   if(n)n.innerHTML=v.trim()?a1Chars(v.trim()):'<span style="color:#c3c6d4">Your name</span>';
   if(av)av.innerHTML=ini?'<span class="initials">'+esc(ini)+"</span>":'<span class="logo-bg" role="img" aria-label="A-One Gifts and Decor logo"></span>';
  };
- a1BindField("authName",paintName);paintName(suggested);
+ if(needsName){a1BindField("authName",paintName);paintName(suggested)}
+ if(needsMobile){
+  a1BindField("authMobile",v=>{
+   const el=$("authMobile");const clean=v.replace(/[^\d+ ]/g,"").slice(0,13);
+   if(el.value!==clean)el.value=clean;
+  });
+ }
  $("nameStepForm").onsubmit=async e=>{
   e.preventDefault();
-  const name=$("authName").value.trim(),err=$("nameError");
-  if(name.length<2){a1FieldError("authName","Please enter your name");err.textContent="Please enter your name.";$("authName").focus();return}
-  const btn=$("finishAccountBtn");a1BtnBusy(btn,"Creating your account...");err.textContent="";
+  const err=$("nameError");
+  const name=needsName?$("authName").value.trim():suggested;
+  const mobile=needsMobile?normalizeCheckoutMobile($("authMobile").value):"";
+  if(needsName&&name.length<2){a1FieldError("authName","Please enter your name");err.textContent="Please enter your name.";$("authName").focus();return}
+  if(needsMobile&&!/^[6-9]\d{9}$/.test(mobile)){a1FieldError("authMobile","Enter a valid WhatsApp number");err.textContent="Please enter a valid 10-digit WhatsApp mobile number.";$("authMobile").focus();return}
+  const btn=$("finishAccountBtn");a1BtnBusy(btn,needsName?"Creating your account...":"Saving your number...");err.textContent="";
   try{
-   const done=await api("/api/auth/email-otp/complete",{method:"POST",body:JSON.stringify({email:otpState.email,completion_token:d.completion_token,name})});
+   const done=await api("/api/auth/email-otp/complete",{method:"POST",body:JSON.stringify({email:otpState.email,completion_token:d.completion_token,name,mobile})});
    a1BtnDone(btn);
    setTimeout(()=>authSuccessThen("Welcome, "+done.user.name+".",()=>completeAuth(done,"Welcome, "+done.user.name+".")),authReduce()?150:560);
   }catch(error){
    err.textContent=error.message||"We could not finish your account. Please try again.";
+   if(error.code==="MOBILE_IN_USE"||/already used/i.test(err.textContent))a1FieldError("authMobile","Number already used");
    a1BtnReset(btn);
   }
  };
- const nameInput=$("authName");if(nameInput)setTimeout(()=>{nameInput.focus();nameInput.select()},350);
+ const first=needsName?$("authName"):$("authMobile");
+ if(first)setTimeout(()=>{first.focus();if(needsName&&suggested)first.select()},350);
 }
 
 
@@ -1891,7 +1910,7 @@ function showAccount(){
     +(user.google_linked?"":'<button class="btn btn-light" id="connectGoogleBtn">Connect Google</button>')
     +'<div class="field"><label for="accountMobile">WhatsApp Mobile Number</label>'
     +'<input id="accountMobile" inputmode="numeric" autocomplete="tel" maxlength="15" placeholder="10-digit mobile number" value="'+esc(user.mobile||"")+'">'
-    +'<p class="sub auth-hint">Only for WhatsApp orders. It is not your account password.</p></div>'
+    +'<p class="sub auth-hint">The store can send you WhatsApp messages about your orders on this number. It is not your account password.</p></div>'
     +'<div class="error" id="accountError" role="alert"></div>'
     +'<button class="btn btn-light" id="saveMobileBtn">Save WhatsApp Number</button>'
     +'<button class="btn btn-maroon" id="logoutBtn">Sign Out</button>'
@@ -2173,6 +2192,12 @@ loadCategories();loadProducts();loadUser();renderCart();
     "Please enter a valid 10-digit WhatsApp mobile number.":"कृपया सही 10 अंकों का WhatsApp मोबाइल नंबर डालें।",
     "Welcome back":"फिर स्वागत है","Sign in with OTP":"OTP से साइन इन करें","Enter your Gmail and we will email you a 6-digit OTP. No password needed.":"अपना Gmail डालें, हम आपको 6 अंकों का OTP ईमेल करेंगे। पासवर्ड की ज़रूरत नहीं है।","Check your Gmail":"अपना Gmail देखें","We sent a 6-digit OTP to":"हमने 6 अंकों का OTP भेजा है","It is valid for 5 minutes.":"यह 5 मिनट के लिए मान्य है।","Checking your OTP...":"आपका OTP जाँचा जा रहा है...","OTP verified":"OTP सत्यापित हो गया","Almost there":"बस थोड़ा और","Enter your name to finish creating your account.":"अपना अकाउंट पूरा करने के लिए अपना नाम डालें।","Finish":"पूरा करें","You are signed in":"आप साइन इन हो गए हैं","Welcome to A1 Gifts & Decor":"A1 Gifts & Decor में आपका स्वागत है","Gifts, decor and celebrations in Khatima":"खटीमा में गिफ्ट, डेकोर और सेलिब्रेशन","Please enter your name.":"कृपया अपना नाम डालें।",
     "Your WhatsApp number has been saved.":"आपका WhatsApp नंबर सेव हो गया है।",
+    "After the OTP, we will ask your name and WhatsApp mobile number, then finish your account. Every new sign-in asks for an OTP.":"OTP के बाद हम आपका नाम और WhatsApp मोबाइल नंबर पूछेंगे, फिर आपका अकाउंट पूरा होगा। हर नए साइन इन पर OTP मांगी जाएगी।",
+    "Enter your name and WhatsApp mobile number to finish creating your account.":"अपना अकाउंट पूरा करने के लिए अपना नाम और WhatsApp मोबाइल नंबर डालें।",
+    "Add your WhatsApp mobile number once, so the store can message you about your orders.":"अपना WhatsApp मोबाइल नंबर एक बार डालें, ताकि दुकान आपके ऑर्डर के बारे में आपको संदेश भेज सके।",
+    "The store can send you WhatsApp messages about your orders on this number. It is not your account password.":"दुकान इस नंबर पर आपके ऑर्डर के बारे में WhatsApp संदेश भेज सकती है। यह आपके अकाउंट का पासवर्ड नहीं है।",
+    "This WhatsApp number is already used by another account. Please enter a different number or contact the store.":"यह WhatsApp नंबर पहले से किसी दूसरे अकाउंट में इस्तेमाल हो रहा है। कृपया दूसरा नंबर डालें या दुकान से संपर्क करें।",
+    "WhatsApp Number":"WhatsApp नंबर","Creating your account...":"आपका अकाउंट बनाया जा रहा है...","Saving your number...":"आपका नंबर सेव किया जा रहा है...",
     "Delete Account":"अकाउंट हटाएँ","Delete My Account":"मेरा अकाउंट हटाएँ",
     "Type DELETE to confirm":"पुष्टि के लिए DELETE लिखें",
     "Please type DELETE to confirm.":"कृपया पुष्टि के लिए DELETE लिखें।",

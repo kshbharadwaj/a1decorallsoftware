@@ -73,6 +73,13 @@ function normalizeMobile(v) {
   return d;
 }
 function validMobile(d) { return /^[6-9]\d{9}$/.test(d); }
+async function mobileOwner(env, mobile, excludeId) {
+  const row = await env.DB.prepare(
+    "SELECT id,role FROM users WHERE mobile=? OR mobile=? OR mobile=? ORDER BY id ASC")
+    .bind(mobile, "+91" + mobile, "91" + mobile).first();
+  return row && Number(row.id) !== Number(excludeId || 0) ? row : null;
+}
+const MOBILE_IN_USE_ERROR = "This WhatsApp number is already used by another account. Please enter a different number or contact the store.";
 function b64(bytes) { let s = ""; for (const b of bytes) s += String.fromCharCode(b); return btoa(s); }
 function unb64(s) { const bin = atob(s); const out = new Uint8Array(bin.length); for (let i=0;i<bin.length;i++) out[i]=bin.charCodeAt(i); return out; }
 async function hashPassword(password, saltB64) {
@@ -973,29 +980,40 @@ async function handleApi(request, env, url) {
       }
     }
     let created = false;
+    const suppliedName = cleanText(body.name, 80);
+    const suppliedMobile = normalizeMobile(body.mobile || body.customer_mobile);
+    const needsName = !customer && suppliedName.length < 2;
+    const needsMobile = (!customer || !validMobile(normalizeMobile(customer.mobile))) && !validMobile(suppliedMobile);
+    let mobileError = "";
+    if (!needsMobile && validMobile(suppliedMobile) && (!customer || !validMobile(normalizeMobile(customer.mobile)))) {
+      if (await mobileOwner(env, suppliedMobile, customer && customer.id)) mobileError = MOBILE_IN_USE_ERROR;
+    }
+    if (needsName || needsMobile || mobileError) {
+      // OTP is correct; ask name (new account) and/or WhatsApp mobile next.
+      const completionToken = randomToken() + randomToken();
+      const completionHash = await sha256Hex(email + ":complete:" + completionToken + ":" + String(env.OTP_SENDER_SECRET || ""));
+      await env.DB.prepare("UPDATE email_otps SET verified_at=?,completion_hash=?,expires_at=?,attempts=0 WHERE email=?")
+        .bind(now, completionHash, now + 600, email).run();
+      return json({ ok:true, code:"NAME_REQUIRED", email,
+        needs_name: needsName, needs_mobile: needsMobile || !!mobileError,
+        suggested_name: customer ? cleanText(customer.name, 80) : cleanText(challenge.name, 80),
+        mobile_error: mobileError || undefined,
+        completion_token: completionToken,
+        message: mobileError || "OTP verified. Please add your details to finish." });
+    }
     if (!customer) {
-      const suppliedName = cleanText(body.name, 80);
-      if (suppliedName.length < 2) {
-        // OTP is correct; ask the name next, then finish the account.
-        const completionToken = randomToken() + randomToken();
-        const completionHash = await sha256Hex(email + ":complete:" + completionToken + ":" + String(env.OTP_SENDER_SECRET || ""));
-        await env.DB.prepare("UPDATE email_otps SET verified_at=?,completion_hash=?,expires_at=?,attempts=0 WHERE email=?")
-          .bind(now, completionHash, now + 600, email).run();
-        return json({ ok:true, code:"NAME_REQUIRED", email,
-          suggested_name: cleanText(challenge.name, 80),
-          completion_token: completionToken, expires_in:600,
-          message:"OTP verified. Please enter your name to finish creating your account." });
-      }
       const randomPw = randomToken() + randomToken();
       const { hash, salt } = await hashPassword(randomPw);
-      const displayName = suppliedName;
       const inserted = await env.DB.prepare(
-        "INSERT INTO users(name,mobile,password_hash,password_salt,role,email,password_set) VALUES(?,NULL,?,?,'customer',?,0) RETURNING id")
-        .bind(displayName, hash, salt, email).first();
+        "INSERT INTO users(name,mobile,password_hash,password_salt,role,email,password_set) VALUES(?,?,?,?,'customer',?,0) RETURNING id")
+        .bind(suppliedName, suppliedMobile, hash, salt, email).first();
       customer = await googleUserRow(env, inserted.id);
       created = true;
     } else {
-      await env.DB.prepare("UPDATE users SET email=? WHERE id=?").bind(email, customer.id).run();
+      if (validMobile(suppliedMobile) && !validMobile(normalizeMobile(customer.mobile)))
+        await env.DB.prepare("UPDATE users SET email=?,mobile=? WHERE id=?").bind(email, suppliedMobile, customer.id).run();
+      else
+        await env.DB.prepare("UPDATE users SET email=? WHERE id=?").bind(email, customer.id).run();
       customer = await googleUserRow(env, customer.id);
     }
     if (googleSub) {
@@ -1020,9 +1038,9 @@ async function handleApi(request, env, url) {
     const body = await readJson(request, 4096); if (!body) return json({ok:false,error:"Invalid request"},400);
     const email = normalizeEmail(body.email);
     const name = cleanText(body.name, 80);
+    const mobile = normalizeMobile(body.mobile || body.customer_mobile);
     const completionToken = String(body.completion_token ?? "");
     if (!validEmail(email)) return json({ok:false,error:"Please enter a valid email address."},400);
-    if (name.length < 2) return json({ok:false,error:"Please enter your name."},400);
     if (!completionToken) return json({ok:false,code:"OTP_EXPIRED",error:"This OTP has expired. Please ask for a new OTP."},401);
     const ip = request.headers.get("cf-connecting-ip") || "unknown";
     if (!(await checkRate(env, await sha256Hex("email-otp-complete:" + ip + ":" + email), 20, 900)))
@@ -1050,16 +1068,24 @@ async function handleApi(request, env, url) {
           return json({ok:false,error:"Google sign-in is for customers only. Please use the admin sign-in."},403);
       }
     }
+    const needsMobile = !customer || !validMobile(normalizeMobile(customer.mobile));
+    if (!customer && name.length < 2) return json({ok:false,error:"Please enter your name."},400);
+    if (needsMobile && !validMobile(mobile))
+      return json({ok:false,code:"MOBILE_REQUIRED",error:"Please enter a valid 10-digit WhatsApp mobile number."},400);
+    if (needsMobile && await mobileOwner(env, mobile, customer && customer.id))
+      return json({ok:false,code:"MOBILE_IN_USE",error:MOBILE_IN_USE_ERROR},409);
     let created = false;
     if (!customer) {
       const randomPw = randomToken() + randomToken();
       const { hash, salt } = await hashPassword(randomPw);
       const inserted = await env.DB.prepare(
-        "INSERT INTO users(name,mobile,password_hash,password_salt,role,email,password_set) VALUES(?,NULL,?,?,'customer',?,0) RETURNING id")
-        .bind(name, hash, salt, email).first();
+        "INSERT INTO users(name,mobile,password_hash,password_salt,role,email,password_set) VALUES(?,?,?,?,'customer',?,0) RETURNING id")
+        .bind(name, mobile, hash, salt, email).first();
       customer = await googleUserRow(env, inserted.id);
       created = true;
     } else {
+      if (needsMobile)
+        await env.DB.prepare("UPDATE users SET email=?,mobile=? WHERE id=?").bind(email, mobile, customer.id).run();
       customer = await googleUserRow(env, customer.id);
     }
     if (googleSub) {
@@ -1211,10 +1237,12 @@ async function handleApi(request, env, url) {
     if (!validMobile(mobile)) return json({ok:false,error:"Please enter a valid 10-digit WhatsApp mobile number."},400);
     if (!(await checkRate(env, "mobile-update:" + user.id, 20, 900)))
       return json({ok:false,error:"Too many updates. Please wait a few minutes and try again."},429);
+    if (await mobileOwner(env, mobile, user.id))
+      return json({ok:false,code:"MOBILE_IN_USE",error:MOBILE_IN_USE_ERROR},409);
     try {
       await env.DB.prepare("UPDATE users SET mobile=? WHERE id=? AND role='customer'").bind(mobile, user.id).run();
     } catch (e) {
-      return json({ok:false,code:"MOBILE_IN_USE",error:"This mobile number is already used by another account."},409);
+      return json({ok:false,code:"MOBILE_IN_USE",error:MOBILE_IN_USE_ERROR},409);
     }
     const updated = await googleUserRow(env, user.id);
     return json({ ok:true, user: publicUser(updated || { ...user, mobile }) });
