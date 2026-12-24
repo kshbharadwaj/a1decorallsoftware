@@ -244,6 +244,7 @@ async function ensureEmailOtpSchema(env) {
     await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_email_otps_expires ON email_otps(expires_at)").run();
     try { await env.DB.prepare("ALTER TABLE email_otps ADD COLUMN verified_at INTEGER NOT NULL DEFAULT 0").run(); } catch (e) {}
     try { await env.DB.prepare("ALTER TABLE email_otps ADD COLUMN completion_hash TEXT NOT NULL DEFAULT ''").run(); } catch (e) {}
+    try { await env.DB.prepare("ALTER TABLE email_otps ADD COLUMN send_status TEXT NOT NULL DEFAULT ''").run(); } catch (e) {}
     // One customer account per email. If old duplicate emails exist this
     // index creation fails safely and OTP verify still picks the oldest
     // customer row; account cleanup can then add the index.
@@ -288,16 +289,16 @@ async function sendEmailOtp(env, email, otp) {
   return { ok:false, status:502, code:"OTP_SEND_FAILED",
     error:"We could not send the OTP email. Please try again in a moment." };
 }
-async function createEmailOtpChallenge(env, request, name, email, googleSub) {
+async function createEmailOtpChallenge(env, request, name, email, googleSub, ctx) {
   await ensureEmailOtpSchema(env);
   const now = Math.floor(Date.now() / 1000);
   const ip = request.headers.get("cf-connecting-ip") || "unknown";
   const [existing, ipRateOk, emailRateOk] = await Promise.all([
-    env.DB.prepare("SELECT last_sent_at FROM email_otps WHERE email=?").bind(email).first(),
+    env.DB.prepare("SELECT last_sent_at,send_status FROM email_otps WHERE email=?").bind(email).first(),
     sha256Hex("email-otp-ip:" + ip).then(k => checkRate(env, k, 10, 900)),
     sha256Hex("email-otp-email:" + email).then(k => checkRate(env, k, 5, 900))
   ]);
-  if (existing && now - Number(existing.last_sent_at || 0) < EMAIL_OTP_RESEND_SECONDS) {
+  if (existing && String(existing.send_status || "") !== "failed" && now - Number(existing.last_sent_at || 0) < EMAIL_OTP_RESEND_SECONDS) {
     const retryAfter = EMAIL_OTP_RESEND_SECONDS - (now - Number(existing.last_sent_at || 0));
     return { ok:false, status:429, code:"OTP_RESEND_WAIT", retry_after:retryAfter,
       error:"Please wait " + retryAfter + " seconds before asking for another OTP." };
@@ -311,21 +312,33 @@ async function createEmailOtpChallenge(env, request, name, email, googleSub) {
       error:"Email OTP is not configured yet. Please try again later." };
   const otp = randomOtp();
   const otpHash = await emailOtpHash(env, email, otp);
-  await env.DB.prepare(`INSERT INTO email_otps(email,name,google_sub,otp_hash,expires_at,attempts,last_sent_at)
-    VALUES(?,?,?,?,?,0,?)
+  await env.DB.prepare(`INSERT INTO email_otps(email,name,google_sub,otp_hash,expires_at,attempts,last_sent_at,send_status)
+    VALUES(?,?,?,?,?,0,?,'sending')
     ON CONFLICT(email) DO UPDATE SET
       name=CASE WHEN excluded.name<>'' THEN excluded.name ELSE email_otps.name END,
       google_sub=CASE WHEN excluded.google_sub<>'' THEN excluded.google_sub ELSE email_otps.google_sub END,
       otp_hash=excluded.otp_hash, expires_at=excluded.expires_at,
-      attempts=0, last_sent_at=excluded.last_sent_at`)
+      attempts=0, last_sent_at=excluded.last_sent_at, send_status='sending',
+      verified_at=0, completion_hash=''`)
     .bind(email, name || "", googleSub || "", otpHash, now + EMAIL_OTP_TTL_SECONDS, now).run();
-  const sent = await sendEmailOtp(env, email, otp);
-  if (!sent.ok) {
-    // Do not leave a live challenge for an OTP that never reached the inbox.
-    try { await env.DB.prepare("DELETE FROM email_otps WHERE email=? AND otp_hash=?").bind(email, otpHash).run(); } catch (e) {}
-    return sent;
-  }
-  return { ok:true, email, retry_after:EMAIL_OTP_RESEND_SECONDS, expires_in:EMAIL_OTP_TTL_SECONDS };
+  // Do NOT wait for the Gmail sender in the HTTP response: it can take
+  // 8-10s and made the sign-in screen look stuck. The challenge is
+  // stored, the client moves to the OTP step at once, and the email
+  // is sent in the background. send_status lets the client poll and
+  // offer an immediate resend if the background send fails.
+  const sendTask = (async () => {
+    let status = "failed";
+    try {
+      const sent = await sendEmailOtp(env, email, otp);
+      status = sent && sent.ok ? "sent" : "failed";
+    } catch (e) { status = "failed"; }
+    try {
+      await env.DB.prepare("UPDATE email_otps SET send_status=? WHERE email=? AND otp_hash=?")
+        .bind(status, email, otpHash).run();
+    } catch (e) {}
+  })();
+  if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(sendTask);
+  return { ok:true, email, sending:true, retry_after:EMAIL_OTP_RESEND_SECONDS, expires_in:EMAIL_OTP_TTL_SECONDS };
 }
 
 let mediaSchemaReady = null;
@@ -869,7 +882,7 @@ function publicOrder(row) {
     items, total:Number(row.total || 0), status:row.status, created_at:row.created_at };
 }
 
-async function handleApi(request, env, url) {
+async function handleApi(request, env, url, ctx) {
   const path = url.pathname.length > 1 ? url.pathname.replace(/\/+$/, "") : url.pathname;
   if (request.method === "OPTIONS") return json({ ok:true });
   if (path === "/api/health" && request.method === "GET") {
@@ -929,13 +942,24 @@ async function handleApi(request, env, url) {
     const email = normalizeEmail(body.email);
     if (!validEmail(email)) return json({ok:false,error:"Please enter a valid email address."},400);
     await ensureEmailOtpSchema(env);
-    const existing = existingByEmail;
+    const existing = await env.DB.prepare("SELECT id,role FROM users WHERE lower(email)=? ORDER BY id ASC").bind(email).first();
     if (existing && existing.role === "admin")
       return json({ok:false,error:"This email belongs to a store account. Please use the admin sign-in."},403);
-    const result = await createEmailOtpChallenge(env, request, name, email, "");
+    const result = await createEmailOtpChallenge(env, request, name, email, "", ctx);
     if (!result.ok) return json({ok:false,code:result.code,error:result.error,retry_after:result.retry_after||undefined}, result.status || 400);
-    return json({ ok:true, code:"OTP_SENT", email, retry_after:result.retry_after, expires_in:result.expires_in,
-      message:"We sent a 6-digit OTP to your email." });
+    return json({ ok:true, code:"OTP_SENDING", sending:true, email, retry_after:result.retry_after, expires_in:result.expires_in,
+      message:"Sending a 6-digit OTP to your email." });
+  }
+  if (path === "/api/auth/email-otp/status" && request.method === "GET") {
+    const email = normalizeEmail(url.searchParams.get("email") || "");
+    if (!validEmail(email)) return json({ok:false,error:"Please enter a valid email address."},400);
+    await ensureEmailOtpSchema(env);
+    const row = await env.DB.prepare("SELECT send_status,last_sent_at,expires_at FROM email_otps WHERE email=?").bind(email).first();
+    if (!row) return json({ ok:true, send_status:"none" });
+    const nowS = Math.floor(Date.now() / 1000);
+    return json({ ok:true, send_status:String(row.send_status || "sent"),
+      retry_after:Math.max(0, EMAIL_OTP_RESEND_SECONDS - (nowS - Number(row.last_sent_at || 0))),
+      expires_in:Math.max(0, Number(row.expires_at || 0) - nowS) });
   }
   if (path === "/api/auth/email-otp/verify" && request.method === "POST") {
     const origin = request.headers.get("origin") || "";
@@ -1150,14 +1174,13 @@ async function handleApi(request, env, url) {
       if (!linkedUser || linkedUser.role !== "customer")
         return json({ok:false,error:"Google sign-in is for customers only. Please use the admin sign-in."},403);
     }
-    const existing = await env.DB.prepare("SELECT id,role FROM users WHERE lower(email)=? ORDER BY id ASC").bind(email).first();
-    if (existing && existing.role === "admin")
+    if (existingByEmail && existingByEmail.role === "admin")
       return json({ok:false,error:"This email belongs to a store account. Please use the admin sign-in."},403);
-    const result = await createEmailOtpChallenge(env, request, gName, email, sub);
+    const result = await createEmailOtpChallenge(env, request, gName, email, sub, ctx);
     if (!result.ok) return json({ok:false,code:result.code,error:result.error,retry_after:result.retry_after||undefined}, result.status || 400);
-    return json({ ok:true, code:"OTP_REQUIRED", email, google_name:gName,
+    return json({ ok:true, code:"OTP_REQUIRED", sending:true, email, google_name:gName,
       retry_after:result.retry_after, expires_in:result.expires_in,
-      message:"We sent a 6-digit OTP to your Gmail." });
+      message:"Sending a 6-digit OTP to your Gmail." });
   }
   if ((path === "/api/auth/mobile-check" || path === "/api/auth/signup") && request.method === "POST") {
     return json({ok:false,code:"EMAIL_OTP_ONLY",
@@ -1631,11 +1654,11 @@ async function handleApi(request, env, url) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     try {
       if (url.pathname === "/api" || url.pathname.startsWith("/api/")) {
-        return applyCors(request, await handleApi(request, env, url), url.pathname.replace(/\/+$/, ""));
+        return applyCors(request, await handleApi(request, env, url, ctx), url.pathname.replace(/\/+$/, ""));
       }
       if (url.pathname === "/admin" || url.pathname === "/admin/") return html(ADMIN_HTML);
       if (url.pathname === "/" || url.pathname === "/index.html") return html(STORE_HTML);
