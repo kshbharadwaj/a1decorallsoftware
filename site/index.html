@@ -479,7 +479,73 @@ html{overflow-x:clip}body{overflow-x:clip}
 }
 </style>
 <style id="safari-compat">/* Safari/iOS/macOS compatibility (local, unpublished) */html{-webkit-text-size-adjust:100%;text-size-adjust:100%}body{-webkit-tap-highlight-color:transparent}input,select,textarea{font-size:16px!important}input[type="search"]{-webkit-appearance:none;appearance:none;border-radius:999px}input[type="search"]::-webkit-search-decoration,input[type="search"]::-webkit-search-cancel-button{-webkit-appearance:none;appearance:none}input[type="date"],input[type="time"],input[type="datetime-local"]{-webkit-appearance:none;appearance:none;min-height:52px;text-align:left}input[type="date"]::-webkit-date-and-time-value{text-align:left}input[type="file"]{max-width:100%;font-size:16px}input[type="file"]::-webkit-file-upload-button{-webkit-appearance:none;appearance:none;border:0;border-radius:999px;padding:10px 16px;margin-right:10px;background:#e0218a;color:#fff;font:inherit;font-weight:700;cursor:pointer}select{-webkit-appearance:none;appearance:none;min-height:52px}select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23c91872' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center;background-size:16px;padding-right:42px}button,a,input,select,textarea,label{-webkit-tap-highlight-color:transparent;touch-action:manipulation}video{max-width:100%}@supports (-webkit-touch-callout:none){input,select,textarea{font-size:16px!important}}.backdrop{-webkit-backdrop-filter:none}header{-webkit-backdrop-filter:none!important}.hero-panel{-webkit-backdrop-filter:none}/* Auth performance fix */
-.modal{-webkit-backdrop-filter:none!important}.modal,.drawer,.sheet{-webkit-backdrop-filter:none!important}.mobile-nav,nav,header{-webkit-backdrop-filter:blur(22px) saturate(180%)!important}.detail-actions{position:-webkit-sticky;position:sticky}.pp-gallery{position:-webkit-sticky;position:sticky}.pp-top{position:-webkit-sticky;position:sticky}header{position:-webkit-sticky;position:sticky}@supports not (height:100dvh){body{min-height:100vh}.modal-card{max-height:calc(100vh - 24px);max-height:calc(100vh - 16px)}.panel{height:100vh}}@supports not (aspect-ratio:1/1){.preview,.media-item,.folder-photo,.pimg,.gallery-main,.pp-main,.card .media,.thumb-preview img,.product-modal img{min-height:180px}.pp-main,.gallery-main{min-height:300px}.media-item{min-height:120px}}@supports not (gap:1px){.btn>*+*{margin-left:8px}}</style><script>/* Safari polyfills: Promise.allSettled (Safari<13), Element.replaceChildren fallback not needed */if(window.Promise&&!Promise.allSettled){Promise.allSettled=function(ps){return Promise.all(ps.map(function(p){return Promise.resolve(p).then(function(v){return{status:"fulfilled",value:v}},function(r){return{status:"rejected",reason:r}})}))}}if(!window.AbortController){window.AbortController=function(){this.signal={aborted:false};this.abort=function(){this.signal.aborted=true}}}</script></head>
+.modal{-webkit-backdrop-filter:none!important}.modal,.drawer,.sheet{-webkit-backdrop-filter:none!important}.mobile-nav,nav,header{-webkit-backdrop-filter:blur(22px) saturate(180%)!important}.detail-actions{position:-webkit-sticky;position:sticky}.pp-gallery{position:-webkit-sticky;position:sticky}.pp-top{position:-webkit-sticky;position:sticky}header{position:-webkit-sticky;position:sticky}@supports not (height:100dvh){body{min-height:100vh}.modal-card{max-height:calc(100vh - 24px);max-height:calc(100vh - 16px)}.panel{height:100vh}}@supports not (aspect-ratio:1/1){.preview,.media-item,.folder-photo,.pimg,.gallery-main,.pp-main,.card .media,.thumb-preview img,.product-modal img{min-height:180px}.pp-main,.gallery-main{min-height:300px}.media-item{min-height:120px}}@supports not (gap:1px){.btn>*+*{margin-left:8px}}</style><script>/* Safari polyfills: Promise.allSettled (Safari<13), Element.replaceChildren fallback not needed */if(window.Promise&&!Promise.allSettled){Promise.allSettled=function(ps){return Promise.all(ps.map(function(p){return Promise.resolve(p).then(function(v){return{status:"fulfilled",value:v}},function(r){return{status:"rejected",reason:r}})}))}}if(!window.AbortController){window.AbortController=function(){this.signal={aborted:false};this.abort=function(){this.signal.aborted=true}}}</script>
+<style id="a1-signup-otp-design">
+/* Starloom signup-flow-web + otp-twofold, vanilla adaptation for A1 */
+#authModal .modal-card{width:min(460px,94vw)!important;padding:0!important;overflow:hidden;border-radius:30px}
+#authModal .auth-head{padding:16px 18px 0}
+#authBody{margin-top:0!important;padding:14px 18px 20px}
+.a1auth{position:relative}
+.a1auth-hero{position:relative;overflow:hidden;border-radius:24px;padding:18px 18px 16px;margin-bottom:16px;color:#fff;background:linear-gradient(135deg,#7c0d4e,#c2187a 55%,#ff4fa3);box-shadow:0 16px 34px -18px rgba(168,15,93,.65)}
+.a1auth-hero:before{content:"";position:absolute;inset:-40% -20% auto auto;width:220px;height:220px;border-radius:50%;background:radial-gradient(circle,rgba(255,215,130,.55),transparent 65%);animation:a1authGlow 5s ease-in-out infinite alternate}
+.a1auth-hero:after{content:"";position:absolute;left:-30px;bottom:-70px;width:170px;height:170px;border-radius:50%;border:22px solid rgba(255,255,255,.14)}
+@keyframes a1authGlow{from{transform:translate(0,0) scale(1)}to{transform:translate(-18px,14px) scale(1.12)}}
+.a1auth-brand{position:relative;z-index:1;display:flex;align-items:center;gap:12px}
+.a1auth-brand .logo-bg{width:58px;height:46px;flex:0 0 auto;background-color:rgba(255,255,255,.92);border-radius:16px}
+.a1auth-brand b{display:block;font-size:19px;line-height:1.2;letter-spacing:-.02em}
+.a1auth-brand span{display:block;font-size:12.5px;opacity:.88;margin-top:2px}
+.a1auth-steps{position:relative;z-index:1;display:flex;gap:7px;margin-top:16px}
+.a1auth-steps i{height:5px;flex:1;border-radius:99px;background:rgba(255,255,255,.32);overflow:hidden;position:relative}
+.a1auth-steps i.on{background:linear-gradient(90deg,#ffd782,#fff)}
+.a1auth-rise{animation:a1authRise .5s cubic-bezier(.22,1,.36,1) both}
+.a1auth-rise:nth-child(2){animation-delay:.05s}.a1auth-rise:nth-child(3){animation-delay:.1s}.a1auth-rise:nth-child(4){animation-delay:.15s}
+@keyframes a1authRise{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+.a1auth h3{margin:2px 0 6px;font-size:23px;letter-spacing:-.025em;color:#2b1220}
+.a1auth-sub{margin:0 0 16px;color:#7a5266;font-size:14px;line-height:1.55;overflow-wrap:anywhere}
+.a1auth .field label{font-size:11.5px;font-weight:750;letter-spacing:.07em;text-transform:uppercase;color:#9a6a80}
+.a1auth .field input{min-height:58px;border-radius:16px;background:#f7f3f6;border:1px solid rgba(124,13,78,.14);font-size:16px;padding:14px 16px;width:100%;box-sizing:border-box}
+.a1auth .field input:focus{background:#fff;border-color:#d81b7a;box-shadow:0 0 0 4px rgba(216,27,122,.14);outline:none}
+.a1auth .btn{min-height:56px;border-radius:16px;font-size:15.5px}
+.a1auth-google .google-btn-wrap{min-height:48px}
+.a1auth-note{display:flex;gap:9px;align-items:flex-start;background:#fff4f8;border:1px solid rgba(200,80,130,.22);border-radius:16px;padding:12px 14px;font-size:13.5px;line-height:1.5;color:#6f3552;margin:14px 0 0}
+.a1auth-note svg{flex:0 0 auto;margin-top:1px;color:#c2187a}
+/* OTP twofold */
+.a1otp{position:relative;margin:8px auto 4px;max-width:360px}
+.a1otp-field{position:relative;display:grid;grid-template-columns:1fr 26px 1fr;align-items:center;gap:0;height:92px}
+.a1otp-half{position:relative;height:76px;border-radius:22px;background:#f2eef2;box-shadow:inset 0 0 0 1px rgba(43,18,32,.08),inset 0 10px 18px rgba(43,18,32,.05);display:flex;align-items:center;justify-content:center;gap:12px;transition:transform .45s cubic-bezier(.34,1.56,.64,1),background .3s,color .3s;transform-origin:50% 100%}
+.a1otp-half b{font-size:31px;font-weight:650;letter-spacing:.08em;font-variant-numeric:tabular-nums;color:#2b1220;min-width:22px;text-align:center}
+.a1otp-half b.empty{color:rgba(43,18,32,.22)}
+.a1otp-half.full{background:linear-gradient(135deg,#2b1220,#571636);color:#fff;box-shadow:0 14px 26px -14px rgba(43,18,32,.7)}
+.a1otp-half.full b{color:#fff}
+.a1otp-half.tip-l{transform:rotate(-2.4deg) translateY(-3px)}
+.a1otp-half.tip-r{transform:rotate(2.4deg) translateY(-3px)}
+.a1otp-dash{height:4px;border-radius:99px;background:#c9a7ba;margin:0 5px;transition:all .3s;position:relative}
+.a1otp.checking .a1otp-half{background:linear-gradient(135deg,#2b1220,#571636)}
+.a1otp.checking .a1otp-half b{color:#fff}
+.a1otp.checking .a1otp-dash{height:12px;width:12px;border-radius:50%;background:#ffd782;margin:0 auto;animation:a1otpPulse .68s ease-in-out infinite}
+@keyframes a1otpPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.45)}}
+.a1otp.success .a1otp-half{background:linear-gradient(135deg,#12805c,#16a34a)}
+.a1otp.success .a1otp-half b{color:#fff}
+.a1otp.success .a1otp-half:first-child{transform:rotate(-13deg) translate(10px,6px) scale(.92)}
+.a1otp.success .a1otp-half:last-child{transform:rotate(11deg) translate(-8px,-5px) scale(.96)}
+.a1otp.success .a1otp-dash{background:#16a34a;height:14px;width:14px;border-radius:50%;margin:0 auto}
+.a1otp.wrong .a1otp-half{background:#fff1f2;box-shadow:inset 0 0 0 2px rgba(229,72,77,.55)}
+.a1otp.wrong .a1otp-half b{color:#b42318}
+.a1otp.wrong .a1otp-half:first-child{transform:translateX(-9px) rotate(-1.6deg)}
+.a1otp.wrong .a1otp-half:last-child{transform:translateX(9px) rotate(1.6deg)}
+.a1otp.wrong .a1otp-dash{background:#e5484d;height:26px;width:5px;margin:0 auto;border-radius:99px}
+.a1otp.wrong .a1otp-dash:after{content:"";position:absolute;left:0;bottom:-11px;width:5px;height:5px;border-radius:50%;background:#e5484d}
+.a1otp-input{position:absolute;inset:0;width:100%;height:100%;opacity:0;border:0;padding:0;margin:0;font-size:16px;color:transparent;caret-color:transparent;cursor:text;z-index:3}
+.a1otp-status{min-height:22px;text-align:center;font-size:13.5px;color:#7a5266;margin:4px 0 10px}
+.a1otp-status .struck{text-decoration:line-through;text-decoration-color:#ce2c31;text-decoration-thickness:1.5px;font-weight:700;color:#2b1220;letter-spacing:.06em}
+.a1otp-status.err{color:#ce2c31}
+.a1auth-success{text-align:center;padding:18px 6px 8px}
+.a1auth-tick{width:86px;height:86px;margin:0 auto 16px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,#12805c,#22c55e);color:#fff;box-shadow:0 20px 36px -16px rgba(22,163,74,.75);animation:a1authPop .55s cubic-bezier(.34,1.56,.64,1) both}
+@keyframes a1authPop{from{transform:scale(.55);opacity:0}to{transform:scale(1);opacity:1}}
+@media(max-width:380px){#authBody{padding:12px 14px 18px}.a1otp-half b{font-size:27px;min-width:19px}.a1otp-field{height:84px}.a1otp-half{height:68px;gap:9px}}
+@media(prefers-reduced-motion:reduce){.a1auth-hero:before,.a1auth-rise,.a1auth-tick,.a1otp.checking .a1otp-dash{animation:none!important}.a1otp-half,.a1otp-dash{transition:opacity .15s ease!important;transform:none!important}}
+</style>
+</head>
 <body>
 <a class="skip-link" href="#shop">Skip to products</a>
 <div class="utility">A1 Gifts &amp; Decor, Khatima &bull; Open 10:00 AM&ndash;5:00 PM &bull; Call / WhatsApp 63961 23180</div>
@@ -633,7 +699,7 @@ async function restoreCartOnLoad(){
 }
 function toast(message,cartAction){const t=$("toast");t.innerHTML="";const m=document.createElement("span");m.className="toast-msg";m.textContent=message;t.appendChild(m);if(cartAction){const b=document.createElement("button");b.type="button";b.className="toast-cart-btn";b.textContent="Open Cart";b.onclick=function(){t.classList.remove("show");clearTimeout(t._timer);openCart()};t.appendChild(b)}t.classList.toggle("toast-cart",!!cartAction);t.classList.remove("show");void t.offsetWidth;t.classList.add("show");clearTimeout(t._timer);t._timer=setTimeout(()=>t.classList.remove("show"),cartAction?3400:2800)}
 function cartToast(){toast("Item added to your cart",true)}
-async function api(path,opts={}){const headers={"content-type":"application/json",...(opts.headers||{})};if(token)headers.authorization="Bearer "+token;let signal=opts.signal,timer=null;if(!signal&&"AbortController" in window){const c=new AbortController();signal=c.signal;timer=setTimeout(()=>c.abort(),20000)}let r;try{r=await fetch(API_BASE+path,{...opts,headers,signal})}catch(e){if(timer)clearTimeout(timer);throw new Error(e&&e.name==="AbortError"?"The connection is slow. Please try again.":"Network error. Please check your internet and try again.")}if(timer)clearTimeout(timer);const data=await r.json().catch(()=>({ok:false,error:"Server error"}));if(!r.ok){const err=new Error(data.error||"Something went wrong");err.code=data.code||"";err.status=r.status;throw err}return data}
+async function api(path,opts={}){const headers={"content-type":"application/json",...(opts.headers||{})};if(token)headers.authorization="Bearer "+token;let signal=opts.signal,timer=null;if(!signal&&"AbortController" in window){const c=new AbortController();signal=c.signal;timer=setTimeout(()=>c.abort(),20000)}let r;try{r=await fetch(API_BASE+path,{...opts,headers,signal})}catch(e){if(timer)clearTimeout(timer);throw new Error(e&&e.name==="AbortError"?"The connection is slow. Please try again.":"Network error. Please check your internet and try again.")}if(timer)clearTimeout(timer);const data=await r.json().catch(()=>({ok:false,error:"Server error"}));if(!r.ok){const err=new Error(data.error||"Something went wrong");err.code=data.code||"";err.status=r.status;err.attempts_remaining=data.attempts_remaining;err.retry_after=data.retry_after;throw err}return data}
 function orderId(p){if(p.sku)return p.sku;const m=String(p.description||"").match(/Order ID:\s*([^.\n]+)/i);return m?m[1].trim():"A1-"+p.id}
 function cleanDescription(p){return String(p.description||"").replace(/^Order ID:\s*[^.]+\.\s*/i,"")}
 function imageSrc(p){const src=String((p&&p.image_data)||"").trim();if(!src)return "";if(src.startsWith("chunk:"))return p&&p.id?API_BASE+"/api/products/"+p.id+"/media/0":"";if(src.startsWith("/api/"))return API_BASE+src;if(src.startsWith("/"))return "https://aonegiftsanddecor.pages.dev"+src;if(src.startsWith("products/"))return "https://aonegiftsanddecor.pages.dev/"+src;return src}
@@ -1154,17 +1220,32 @@ async function loadUser(){renderAccount();if(!token){user=null;renderAccount();r
 function renderAccount(){$("accountBtn").textContent=user?("Hi, "+String(user.name||"Account").split(" ")[0]):"Sign In"}
 function authMessage(message){return message?'<div class="note">'+message+"</div>":""}
 let otpState={name:"",email:"",google:false},otpResendTimer=null;
+
+function authHero(step){
+  const dots=[1,2,3].map(i=>'<i class="'+(i<=step?"on":"")+'"></i>').join("");
+  return '<div class="a1auth-hero a1auth-rise"><div class="a1auth-brand"><span class="logo-bg" role="img" aria-label="A-One Gifts and Decor logo"></span><div><b>A1 Gifts &amp; Decor</b><span>Gifts, decor and celebrations in Khatima</span></div></div><div class="a1auth-steps" aria-hidden="true">'+dots+'</div></div>';
+}
+function authSuccessThen(message,fn){
+  $("authTitle").textContent="Welcome";
+  $("authBody").innerHTML='<div class="a1auth"><div class="a1auth-success"><div class="a1auth-tick"><svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12.5 9.5 18 20 6.5"/></svg></div><h3>You are signed in</h3><p class="a1auth-sub">'+esc(message)+'</p></div></div>';
+  const reduce=window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches;
+  setTimeout(fn,reduce?250:950);
+}
+
 function openAuth(mode="email",message="",email=""){
   if(user){showAccount();return}
   clearInterval(otpResendTimer);
   $("authModal").classList.add("open");syncScrollLock();document.body.classList.add("auth-open");
   $("authTitle").textContent="Sign In";
-  $("authBody").innerHTML=authMessage(message)+googleAuthBlock()
-    +'<form class="form" id="emailOtpForm">'
+  $("authBody").innerHTML='<div class="a1auth">'+authHero(1)+authMessage(message)
+    +'<div class="a1auth-rise"><h3>Welcome back</h3><p class="a1auth-sub">Enter your Gmail and we will email you a 6-digit OTP. No password needed.</p></div>'
+    +'<div class="a1auth-google a1auth-rise">'+googleAuthBlock()+'</div>'
+    +'<form class="form a1auth-rise" id="emailOtpForm">'
     +'<div class="field"><label for="authEmail">Gmail Address</label><input id="authEmail" name="email" type="email" inputmode="email" autocomplete="email" placeholder="you@gmail.com" value="'+esc(email)+'" required></div>'
-    +'<p class="sub auth-hint">We will email a 6-digit OTP to this Gmail. After the OTP, we will ask your name and finish your account. No password needed.</p>'
     +'<div class="error" id="authError" role="alert"></div>'
-    +'<button class="btn btn-maroon" id="sendOtpBtn">Send OTP</button></form>';
+    +'<button class="btn btn-maroon" id="sendOtpBtn">Send OTP</button>'
+    +'<div class="a1auth-note"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><span>After the OTP, we will ask your name and finish your account. Every new sign-in asks for an OTP.</span></div>'
+    +'</form></div>';
   initGoogleButton();
   $("emailOtpForm").onsubmit=async e=>{
     e.preventDefault();
@@ -1188,18 +1269,46 @@ function openAuth(mode="email",message="",email=""){
 function showOtpStep(retryAfter){
   clearInterval(otpResendTimer);
   $("authTitle").textContent="Verify Email";
-  $("authBody").innerHTML='<div class="google-step-note">We sent a 6-digit OTP to <b>'+esc(otpState.email)+'</b>. It is valid for 5 minutes.</div>'
-    +'<form class="form" id="otpVerifyForm">'
-    +'<div class="field"><label for="authOtp">Enter OTP</label><input id="authOtp" name="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="6-digit OTP" required></div>'
+  const half=(id)=>'<div class="a1otp-half" id="'+id+'"><b class="empty">•</b><b class="empty">•</b><b class="empty">•</b></div>';
+  $("authBody").innerHTML='<div class="a1auth">'+authHero(2)
+    +'<div class="a1auth-rise"><h3>Check your Gmail</h3><p class="a1auth-sub">We sent a 6-digit OTP to <b>'+esc(otpState.email)+'</b>. It is valid for 5 minutes.</p></div>'
+    +'<form class="form a1auth-rise" id="otpVerifyForm">'
+    +'<div class="a1otp" id="a1OtpBox"><div class="a1otp-field" aria-hidden="true">'+half("otpHalfL")+'<div class="a1otp-dash"></div>'+half("otpHalfR")+'</div>'
+    +'<label class="sr-only" for="authOtp" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Enter OTP</label>'
+    +'<input class="a1otp-input" id="authOtp" name="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="12" pattern="[0-9 ]*" aria-label="Enter OTP" required></div>'
+    +'<div class="a1otp-status" id="otpStatus" role="status" aria-live="polite"></div>'
     +'<div class="error" id="otpError" role="alert"></div>'
     +'<button class="btn btn-maroon" id="verifyOtpBtn">Verify &amp; Continue</button>'
     +'<div class="otp-actions"><button type="button" class="btn btn-light" id="resendOtpBtn">Resend OTP</button>'
-    +'<button type="button" class="btn btn-light" id="changeEmailBtn">Change Email</button></div></form>';
+    +'<button type="button" class="btn btn-light" id="changeEmailBtn">Change Email</button></div></form></div>';
+  const box=$("a1OtpBox"),input=$("authOtp"),status=$("otpStatus"),err=$("otpError");
+  const halves=[$("otpHalfL"),$("otpHalfR")];
+  let checking=false;
+  const digits=()=>input.value.replace(/\D/g,"").slice(0,6);
+  const paint=()=>{
+    const d=digits();
+    if(input.value!==d)input.value=d;
+    halves.forEach((h,hi)=>{
+      const part=d.slice(hi*3,hi*3+3);
+      [...h.children].forEach((b,i)=>{b.textContent=part[i]||"•";b.className=part[i]?"":"empty"});
+      h.classList.toggle("full",part.length===3);
+    });
+    box.classList.remove("wrong");
+    if(d.length===3){halves[0].classList.add("tip-l");setTimeout(()=>halves[0].classList.remove("tip-l"),480)}
+    if(d.length===6){halves[1].classList.add("tip-r");setTimeout(()=>halves[1].classList.remove("tip-r"),480)}
+  };
+  input.addEventListener("input",()=>{err.textContent="";status.textContent="";status.className="a1otp-status";paint();if(digits().length===6&&!checking)$("otpVerifyForm").requestSubmit()});
+  input.addEventListener("paste",e=>{
+    const text=(e.clipboardData||window.clipboardData).getData("text")||"";
+    const found=text.replace(/\D/g,"").slice(0,6);
+    if(found){e.preventDefault();input.value=found;input.dispatchEvent(new Event("input",{bubbles:true}))}
+  });
+  paint();
   const resendBtn=$("resendOtpBtn");
   let wait=Math.max(0,Math.round(Number(retryAfter)||0));
   const paintResend=()=>{
     if(!document.body.contains(resendBtn)){clearInterval(otpResendTimer);return}
-    resendBtn.disabled=wait>0;
+    resendBtn.disabled=wait>0||checking;
     resendBtn.textContent=wait>0?("Resend OTP in "+wait+"s"):"Resend OTP";
   };
   paintResend();
@@ -1211,39 +1320,57 @@ function showOtpStep(retryAfter){
       toast("A new OTP has been sent to your Gmail.");
       showOtpStep(d.retry_after||60);
     }catch(error){
-      $("otpError").textContent=error.message||"We could not resend the OTP. Please try again.";
       showOtpStep(error.retry_after||60);
+      const e2=$("otpError");if(e2)e2.textContent=error.message||"We could not resend the OTP. Please try again.";
     }
   };
   $("changeEmailBtn").onclick=()=>{clearInterval(otpResendTimer);googleCredential="";openAuth("email","",otpState.email)};
   $("otpVerifyForm").onsubmit=async e=>{
     e.preventDefault();
-    const otp=String(new FormData(e.target).get("otp")||"").replace(/\D/g,"");
-    const err=$("otpError");
-    if(!/^\d{6}$/.test(otp)){err.textContent="Please enter the 6-digit OTP.";return}
-    const btn=$("verifyOtpBtn");btn.disabled=true;btn.textContent="Please wait...";err.textContent="";
+    if(checking)return;
+    const otp=digits();
+    if(!/^\d{6}$/.test(otp)){err.textContent="Please enter the 6-digit OTP.";input.focus();return}
+    checking=true;paintResend();
+    box.classList.remove("wrong","success");box.classList.add("checking");
+    box.setAttribute("aria-busy","true");
+    status.textContent="Checking your OTP...";status.className="a1otp-status";err.textContent="";
+    const btn=$("verifyOtpBtn");btn.disabled=true;btn.textContent="Checking...";
+    input.readOnly=true;
     try{
       const d=await api("/api/auth/email-otp/verify",{method:"POST",body:JSON.stringify({email:otpState.email,otp})});
       clearInterval(otpResendTimer);googleCredential="";
-      if(d&&d.code==="NAME_REQUIRED"){showNameStep(d);return}
-      completeAuth(d,"Welcome, "+d.user.name+".");
+      box.classList.remove("checking");box.classList.add("success");box.removeAttribute("aria-busy");
+      status.textContent="OTP verified";status.className="a1otp-status";
+      const reduce=window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches;
+      setTimeout(()=>{
+        if(d&&d.code==="NAME_REQUIRED"){showNameStep(d);return}
+        authSuccessThen("Welcome, "+d.user.name+".",()=>completeAuth(d,"Welcome, "+d.user.name+"."));
+      },reduce?200:900);
     }catch(error){
+      checking=false;box.classList.remove("checking");box.classList.add("wrong");box.removeAttribute("aria-busy");
+      input.readOnly=false;
+      const left=error.attempts_remaining;
+      status.innerHTML='<span class="struck">'+esc(otp.slice(0,3)+" · "+otp.slice(3))+'</span> '+(left!=null?("· "+left+" attempt"+(left===1?"":"s")+" left"):"");
+      status.className="a1otp-status err";
       err.textContent=error.message||"Incorrect OTP. Please try again.";
-      btn.disabled=false;btn.textContent="Verify & Continue";
+      btn.disabled=false;btn.textContent="Verify & Continue";paintResend();
+      setTimeout(()=>{if(document.body.contains(input)){input.value="";paint();input.focus()}},reduceMotion()?100:1600);
     }
   };
-  const otpInput=$("authOtp");if(otpInput)otpInput.focus();
+  function reduceMotion(){return window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches}
+  if(input)input.focus();
 }
 
 function showNameStep(d){
   clearInterval(otpResendTimer);
   $("authTitle").textContent="Your Name";
   const suggested=esc(d.suggested_name||otpState.name||"");
-  $("authBody").innerHTML='<div class="google-step-note">OTP verified for <b>'+esc(otpState.email)+'</b>. Enter your name to finish creating your account.</div>'
-    +'<form class="form" id="nameStepForm">'
+  $("authBody").innerHTML='<div class="a1auth">'+authHero(3)
+    +'<div class="a1auth-rise"><h3>Almost there</h3><p class="a1auth-sub">OTP verified for <b>'+esc(otpState.email)+'</b>. Enter your name to finish creating your account.</p></div>'
+    +'<form class="form a1auth-rise" id="nameStepForm">'
     +'<div class="field"><label for="authName">Your Name</label><input id="authName" name="name" autocomplete="name" placeholder="Your full name" value="'+suggested+'" required></div>'
     +'<div class="error" id="nameError" role="alert"></div>'
-    +'<button class="btn btn-maroon" id="finishAccountBtn">Finish</button></form>';
+    +'<button class="btn btn-maroon" id="finishAccountBtn">Finish</button></form></div>';
   $("nameStepForm").onsubmit=async e=>{
     e.preventDefault();
     const name=String(new FormData(e.target).get("name")||"").trim();
@@ -1252,7 +1379,7 @@ function showNameStep(d){
     const btn=$("finishAccountBtn");btn.disabled=true;btn.textContent="Please wait...";err.textContent="";
     try{
       const done=await api("/api/auth/email-otp/complete",{method:"POST",body:JSON.stringify({email:otpState.email,completion_token:d.completion_token,name})});
-      completeAuth(done,"Welcome, "+done.user.name+".");
+      authSuccessThen("Welcome, "+done.user.name+".",()=>completeAuth(done,"Welcome, "+done.user.name+"."));
     }catch(error){
       err.textContent=error.message||"We could not finish your account. Please try again.";
       btn.disabled=false;btn.textContent="Finish";
@@ -1639,6 +1766,7 @@ loadCategories();loadProducts();loadUser();renderCart();
     "Only for WhatsApp orders. It is not your account password.":"सिर्फ़ WhatsApp ऑर्डर के लिए। यह आपके अकाउंट का पासवर्ड नहीं है।",
     "Only for this WhatsApp order. It is not your account password.":"सिर्फ़ इस WhatsApp ऑर्डर के लिए। यह आपके अकाउंट का पासवर्ड नहीं है।",
     "Please enter a valid 10-digit WhatsApp mobile number.":"कृपया सही 10 अंकों का WhatsApp मोबाइल नंबर डालें।",
+    "Welcome back":"फिर स्वागत है","Sign in with OTP":"OTP से साइन इन करें","Enter your Gmail and we will email you a 6-digit OTP. No password needed.":"अपना Gmail डालें, हम आपको 6 अंकों का OTP ईमेल करेंगे। पासवर्ड की ज़रूरत नहीं है।","Check your Gmail":"अपना Gmail देखें","We sent a 6-digit OTP to":"हमने 6 अंकों का OTP भेजा है","It is valid for 5 minutes.":"यह 5 मिनट के लिए मान्य है।","Checking your OTP...":"आपका OTP जाँचा जा रहा है...","OTP verified":"OTP सत्यापित हो गया","Almost there":"बस थोड़ा और","Enter your name to finish creating your account.":"अपना अकाउंट पूरा करने के लिए अपना नाम डालें।","Finish":"पूरा करें","You are signed in":"आप साइन इन हो गए हैं","Welcome to A1 Gifts & Decor":"A1 Gifts & Decor में आपका स्वागत है","Gifts, decor and celebrations in Khatima":"खटीमा में गिफ्ट, डेकोर और सेलिब्रेशन","Please enter your name.":"कृपया अपना नाम डालें।",
     "Your WhatsApp number has been saved.":"आपका WhatsApp नंबर सेव हो गया है।",
     "Delete Account":"अकाउंट हटाएँ","Delete My Account":"मेरा अकाउंट हटाएँ",
     "Type DELETE to confirm":"पुष्टि के लिए DELETE लिखें",
