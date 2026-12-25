@@ -11,8 +11,8 @@ const { checkForUpdate, downloadAndInstall } = require('./electron/updater');
 // Keep in sync with package.json "version". Bump on each EXE release;
 // updater compares release EXE upload time with BUILD_DATE_UTC
 // (+ size guard so a fresh build never prompts to update to itself).
-const BUILD_VERSION = '7.1';
-const BUILD_DATE_UTC = '2026-12-21T08:35:00Z';
+const BUILD_VERSION = '8.0';
+const BUILD_DATE_UTC = '2026-12-25T05:50:00Z';
 const UPDATE_API = 'https://api.github.com/repos/kshbharadwaj/a1decorallsoftware/releases/tags/v4.0';
 const ADMIN_URL = 'https://aonegiftsanddecor.pages.dev/admin?v=windows-' + BUILD_VERSION;
 
@@ -81,14 +81,19 @@ function createWindow() {
   win.webContents.on('did-fail-load', (_e, code, _desc, url, isMainFrame) => {
     if (isMainFrame && code !== -3 && !String(url).startsWith('data:')) win.loadURL(OFFLINE_PAGE);
   });
-  // Admin stays in-app; only https links open externally (WhatsApp/order).
+  // Admin stays in-app; https links (WhatsApp/order) and tel:/mailto:
+  // (Call Customer) open externally. tel: was silently swallowed.
+  const openExternal = (url) => {
+    if (/^https:\/\//i.test(url) || /^tel:\+?[0-9\s-]+$/i.test(url)
+        || /^mailto:[^\s]+$/i.test(url)) shell.openExternal(url);
+  };
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https:\/\//i.test(url)) shell.openExternal(url);
+    openExternal(url);
     return { action: 'deny' };
   });
   win.webContents.on('will-navigate', (e, url) => {
     const ok = url.startsWith('https://aonegiftsanddecor.pages.dev/') || url.startsWith('data:');
-    if (!ok) { e.preventDefault(); if (/^https:\/\//i.test(url)) shell.openExternal(url); }
+    if (!ok) { e.preventDefault(); openExternal(url); }
   });
   setTimeout(runUpdateCheck, 6000); // non-blocking, silent on failure
 }

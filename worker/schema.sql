@@ -79,6 +79,7 @@ CREATE TABLE IF NOT EXISTS orders (
   items_json TEXT NOT NULL DEFAULT '[]',
   total INTEGER NOT NULL DEFAULT 0,
   status TEXT NOT NULL DEFAULT 'pending',
+  accepted_at TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_orders_created ON orders(created_at);
@@ -101,6 +102,9 @@ CREATE TABLE IF NOT EXISTS idempotency_keys (
 );
 CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at);
 CREATE INDEX IF NOT EXISTS idx_products_updated ON products(updated_at);
+CREATE INDEX IF NOT EXISTS idx_products_status_category_name ON products(status, category, name);
+CREATE INDEX IF NOT EXISTS idx_users_role_id ON users(role, id);
+CREATE INDEX IF NOT EXISTS idx_categories_section_sort ON categories(section, sort_order, name);
 
 -- Sign in with Google (customer only). users.email / users.password_set
 -- are added by ensureGoogleSchema on live DBs.

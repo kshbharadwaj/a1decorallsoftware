@@ -104,8 +104,8 @@ public class MainActivity extends Activity {
     private static final String IMAGE_BASE = "https://aonegiftsanddecor.pages.dev";
     private static final int REQ_PICK_PHOTO = 41;
     // Embedded app version: keep in sync with AndroidManifest.xml.
-    private static final String APP_VERSION = "10.0";
-    private static final int APP_VERSION_CODE = 100;
+    private static final String APP_VERSION = "11.0";
+    private static final int APP_VERSION_CODE = 110;
     // The GitHub release tag stays "v4.0"; the release NAME carries the
     // real version, e.g. "A1 Gifts & Decor Admin v9.1".
     private static final String UPDATE_API_URL =
@@ -4145,6 +4145,7 @@ public class MainActivity extends Activity {
                     + o.optString("customer_mobile", "") + " "
                     + o.optString("customer_address", "") + " "
                     + o.optString("customer_message", "") + " "
+                    + o.optString("status", "pending") + " "
                     + o.optString("code", "")).toLowerCase();
             if (!q.isEmpty() && !hay.contains(q)) continue;
             shown++;
@@ -4154,6 +4155,31 @@ public class MainActivity extends Activity {
             card.setPadding(dp(18), dp(14), dp(18), dp(16));
             card.addView(text(o.optString("customer_name", "Customer"), 17, cText, true));
             card.addView(text(o.optString("code", "") + "  -  " + o.optString("created_at", ""), 12, cMuted, false));
+            // Order status badge: Pending (amber) / Accepted (green).
+            // Orders from an older backend have no status yet and are
+            // treated as pending.
+            final boolean orderAccepted =
+                    "accepted".equalsIgnoreCase(o.optString("status", "pending").trim());
+            LinearLayout statusRow = row();
+            statusRow.setPadding(0, dp(8), 0, 0);
+            TextView statusBadge = text(orderAccepted ? "Accepted" : "Pending",
+                    12, Color.WHITE, true);
+            statusBadge.setPadding(dp(12), dp(4), dp(12), dp(4));
+            statusBadge.setBackground(rounded(orderAccepted ? cGreen : cAmber, 999));
+            squircleClip(statusBadge, 999);
+            statusRow.addView(statusBadge, lp(ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT));
+            String acceptedAt = o.optString("accepted_at", "").trim();
+            if (orderAccepted && !acceptedAt.isEmpty() && !"null".equals(acceptedAt)) {
+                TextView acceptedAtView = text("  " + acceptedAt, 12, cMuted, false);
+                acceptedAtView.setMaxLines(1);
+                acceptedAtView.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                LinearLayout.LayoutParams aap = lp(0, ViewGroup.LayoutParams.WRAP_CONTENT);
+                aap.weight = 1;
+                statusRow.addView(acceptedAtView, aap);
+            }
+            card.addView(statusRow, lp(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT));
             String custAddress = o.optString("customer_address", "").trim();
             if (!custAddress.isEmpty())
                 card.addView(text("Address: " + custAddress, 13, cText, false),
@@ -4209,6 +4235,45 @@ public class MainActivity extends Activity {
             }
             card.addView(text("Total: " + money(o.optInt("total", 0)), 16, cPrimaryDark, true),
                     lpMargins(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0, 10, 0, 0));
+            if (!orderAccepted) {
+                final Button acceptOrder = primaryButton("Order Accepted");
+                acceptOrder.setOnClickListener(new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        final String code = o.optString("code", "").trim();
+                        if (code.isEmpty()) {
+                            toast("No order code for this order.");
+                            return;
+                        }
+                        // One tap only: disable while the request runs
+                        // so a double tap cannot accept twice.
+                        acceptOrder.setEnabled(false);
+                        acceptOrder.setText("Accepting...");
+                        api("POST", "/api/orders/" + Uri.encode(code) + "/accept",
+                                new JSONObject(), new ApiCallback() {
+                            @Override public void onOk(JSONObject json) {
+                                try {
+                                    o.put("status", "accepted");
+                                    JSONObject updated = json.optJSONObject("order");
+                                    String at = updated != null
+                                            ? updated.optString("accepted_at", "")
+                                            : json.optString("accepted_at", "");
+                                    if (!at.isEmpty()) o.put("accepted_at", at);
+                                } catch (Exception ignored) { }
+                                toast("Order accepted.");
+                                if (listBox.isAttachedToWindow()) fillOrderList(listBox);
+                                refreshOrdersOnly(listBox);
+                            }
+                            @Override public void onError(String m, int c) {
+                                acceptOrder.setEnabled(true);
+                                acceptOrder.setText("Order Accepted");
+                                toast(m);
+                            }
+                        });
+                    }
+                });
+                card.addView(acceptOrder, lpMargins(ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT, 0, 12, 0, 0));
+            }
             // Normalize like the Customers tab: stored numbers may
             // already carry +91, which used to become +91+91... in
             // the dialer / wa.me link and fail.
@@ -4301,6 +4366,27 @@ public class MainActivity extends Activity {
                 @Override public void run() { sc.scrollTo(0, keepY); }
             });
         }
+    }
+
+    /** Re-fetch only the orders list (e.g. after accepting an order)
+     *  and repaint it in place, keeping search text and scroll. A
+     *  failed refresh keeps the locally updated list instead of
+     *  blanking it. */
+    private void refreshOrdersOnly(final LinearLayout listBox) {
+        api("GET", "/api/admin/orders", null, new ApiCallback() {
+            @Override public void onOk(JSONObject json) {
+                JSONArray arr = json.optJSONArray("orders");
+                if (arr != null) {
+                    orders.clear();
+                    for (int i = 0; i < arr.length(); i++)
+                        orders.add(arr.optJSONObject(i));
+                }
+                if (listBox.isAttachedToWindow()) fillOrderList(listBox);
+            }
+            @Override public void onError(String m, int c) {
+                if (c == 401) sessionExpired();
+            }
+        });
     }
 
     // ================= customers =================

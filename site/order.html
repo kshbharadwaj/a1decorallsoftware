@@ -66,6 +66,16 @@ body{margin:0;font-family:Inter,Roboto,ui-sans-system,system-ui,-apple-system,"S
 @media print{.actions,.order-tools,.cust-actions,#toast{display:none!important}body{background:#fff;padding:0}.card,.head{box-shadow:none}}
 a:focus-visible,button:focus-visible{outline:3px solid rgba(224,33,138,.5);outline-offset:2px}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
+/* Order Accepted (2026-12-25) */
+.status-pill.status-pending{background:#fff4e0;border-color:#f0d9a8;color:#8a5a00}
+.status-pill.status-accepted{background:#e6f7ee;border-color:#bfe6d2;color:#067647}
+.accept-card{text-align:center}
+.accept-card h2{margin-bottom:6px}
+.accept-card p{color:var(--muted);font-size:14.5px;line-height:1.6;margin:0 0 16px}
+.accept-btn{width:100%;border:0;cursor:pointer;font-family:inherit;background:linear-gradient(135deg,#12a150,#0e7a3e);color:#fff;border-radius:999px;padding:17px 20px;font-size:17px;font-weight:900;min-height:58px;box-shadow:0 12px 28px rgba(14,122,62,.30)}
+.accept-btn:disabled{background:#e6f7ee;color:#067647;box-shadow:none;cursor:default;border:1.5px solid #bfe6d2}
+.accept-note{font-size:13px;color:var(--muted);margin-top:12px;line-height:1.55}
+@media print{.accept-card{display:none!important}}
 </style>
 <script>
 /* A1 domain transfer: old a1decor.pages.dev -> aonegiftsanddecor.pages.dev
@@ -154,7 +164,7 @@ a:focus-visible,button:focus-visible{outline:3px solid rgba(224,33,138,.5);outli
     <a class="btn btn-light" href="https://aonegiftsanddecor.pages.dev/">Open Store Website</a>
   </div>
   <div id="toast" role="status" aria-live="polite"></div>
-  <p class="foot">A1 Gifts &amp; Decor, Khatima &bull; Helpline +91 63961 23180 &bull; <a href="mailto:aonegiftsanddecor@gmail.com">aonegiftsanddecor@gmail.com</a></p>
+  <p class="foot">A1 Gifts &amp; Decor, Khatima &bull; Helpline <a href="tel:+916396123180">+91 63961 23180</a> &bull; <a href="mailto:aonegiftsanddecor@gmail.com">aonegiftsanddecor@gmail.com</a></p>
 </div>
 <script>
 const API_BASE=location.hostname.endsWith(".pages.dev")?"https://a1-decoration-store.bharadwajrudraksh22-f35.workers.dev":"";
@@ -203,7 +213,8 @@ function orderSummaryText(o){
   if(address)lines.push("Address: "+address);
   const message=firstText(o,["customer_message","message","note","notes"]);
   if(message)lines.push("Message: "+message);
-  const orderedAt=orderDate(o.created_at);if(orderedAt)lines.push("Ordered: "+orderedAt);lines.push("");
+  const orderedAt=orderDate(o.created_at);if(orderedAt)lines.push("Ordered: "+orderedAt);
+  lines.push("Status: "+(String(o.status||"pending").toLowerCase()==="accepted"?"Accepted":"Pending"));lines.push("");
   items.forEach((x,i)=>{
     lines.push((i+1)+". "+(x.name||"Item")+" (Order ID: "+(x.sku||"")+") x "+Number(x.qty||1)+
       (x.price>0?" — "+money(x.price*Number(x.qty||1)):""));
@@ -218,14 +229,16 @@ function renderOrder(o){
   const mobile=mobile10(o.customer_mobile);
   const address=firstText(o,["customer_address","address","delivery_address"]);
   const message=firstText(o,["customer_message","message","note","notes"]);
-  const status=firstText(o,["status"]);
+  const status=String(o.status||"pending").toLowerCase()==="accepted"?"accepted":"pending";
+  const statusLabel=status==="accepted"?"Accepted":"Pending";
+  const acceptedAt=orderDate(o.accepted_at);
   const qtyOf=x=>Math.max(1,Math.floor(Number(x.qty)||1));const totalQty=items.reduce((a,x)=>a+qtyOf(x),0);
   const orderedAt=orderDate(o.created_at);
   const waText=encodeURIComponent("Hello "+(o.customer_name||"Customer")+", regarding your A1 Gifts & Decor order "+o.code+":");
   const customer='<section class="card" aria-label="Customer details"><h2>Customer</h2>'+
     '<div class="customer-head"><span class="avatar" aria-hidden="true">'+esc(initials(o.customer_name))+'</span>'+
     '<span class="who"><b>'+esc(o.customer_name||"Customer")+'</b>'+(orderedAt?'<span>Ordered on '+esc(orderedAt)+'</span>':"")+'</span>'+
-    (status?'<span class="status-pill">'+esc(status)+'</span>':"")+'</div>'+
+    '<span class="status-pill status-'+status+'">'+statusLabel+'</span></div>'+
     (mobile?'<div class="detail"><span class="k">Mobile</span><span class="v"><a href="tel:+91'+mobile+'">'+esc(formatMobile(mobile))+'</a></span></div>':"")+
     '<div class="detail"><span class="k">Address</span><span class="v">'+(address?esc(address):"Not given — please confirm pickup or delivery.")+'</span></div>'+
     (message?'<div class="detail"><span class="k">Message</span><span class="v">'+esc(message)+'</span></div>':"")+
@@ -252,7 +265,18 @@ function renderOrder(o){
     '</div></section>';
   document.getElementById("headCustomerName").textContent=o.customer_name||"Customer";
   document.getElementById("headCustomerMeta").textContent=[mobile?formatMobile(mobile):"",orderedAt?"Ordered on "+orderedAt:"","A1 Gifts & Decor, Khatima"].filter(Boolean).join(" \u2022 ");
-  document.getElementById("content").innerHTML=customer+list+tools;
+  const acceptCard='<section class="card accept-card" aria-label="Accept this order"><h2>'+
+    (status==="accepted"?"Order Accepted":"Accept This Order")+'</h2><p>'+
+    (status==="accepted"
+      ? "This order has been accepted by A1 Gifts &amp; Decor."+(acceptedAt?" Accepted on "+esc(acceptedAt)+".":"")
+      : "Shop owner only: tap the button below to accept this order. The customer will see <b>Accepted</b> in the Order section of the website.")+
+    '</p><button type="button" class="accept-btn" id="acceptOrderBtn"'+(status==="accepted"?" disabled":"")+'>'+
+    (status==="accepted"?"Accepted":"Order Accepted")+'</button>'+
+    (status==="accepted"?"":'<div class="accept-note">First time on this phone, admin login will open. After login the acceptance completes automatically.</div>')+
+    '</section>';
+  document.getElementById("content").innerHTML=customer+list+tools+acceptCard;
+  const acceptBtn=document.getElementById("acceptOrderBtn");
+  if(acceptBtn&&status!=="accepted")acceptBtn.onclick=()=>acceptOrder(o.code,acceptBtn);
   document.title="Order "+o.code+" — A1 Gifts & Decor";
   const copyMobile=document.getElementById("copyMobileBtn");
   if(copyMobile)copyMobile.onclick=()=>copyText(mobile,"Mobile number copied.");
@@ -290,11 +314,62 @@ async function loadOrder(){
     }
     if(!r.ok||!d.order)throw new Error(d.error||"Server error "+r.status);
     renderOrder(d.order);
+    maybeAutoAccept(d.order);
   }catch(e){
     content.innerHTML='<section class="card state"><b>Order could not load</b>Please check your internet connection and try again.'+
       '<button type="button" class="btn btn-wa retry-btn" id="retryOrderBtn">Try Again</button></section>';
     document.getElementById("retryOrderBtn").onclick=loadOrder;
   }
+}
+async function acceptOrder(code,btn){
+  const adminToken=(()=>{try{return localStorage.getItem("a1_admin_token")||""}catch(e){return ""}})();
+  if(!adminToken){
+    try{sessionStorage.setItem("a1_pending_accept",code)}catch(e){}
+    toast("Opening admin login...");
+    location.href="/admin?accept="+encodeURIComponent(code);
+    return;
+  }
+  if(btn){btn.disabled=true;btn.textContent="Accepting..."}
+  try{
+    const r=await fetch(API_BASE+"/api/orders/"+encodeURIComponent(code)+"/accept",{
+      method:"POST",
+      headers:{"content-type":"application/json","authorization":"Bearer "+adminToken},
+      body:"{}"
+    });
+    const d=await r.json().catch(()=>({}));
+    if(r.status===401||r.status===403){
+      // Saved admin session expired or is not an owner session:
+      // clear it and go through admin login, then finish automatically.
+      try{localStorage.removeItem("a1_admin_token");localStorage.removeItem("a1_admin_user")}catch(e){}
+      try{sessionStorage.setItem("a1_pending_accept",code)}catch(e){}
+      toast("Please log in as shop owner to accept.");
+      location.href="/admin?accept="+encodeURIComponent(code);
+      return;
+    }
+    if(!r.ok||!d.order)throw new Error(d.error||"Server error "+r.status);
+    try{sessionStorage.removeItem("a1_pending_accept")}catch(e){}
+    renderOrder(d.order);
+    toast("Order accepted. The customer can now see Accepted.");
+    const card=document.querySelector(".accept-card");
+    if(card)card.scrollIntoView({behavior:"smooth",block:"center"});
+  }catch(e){
+    if(btn){btn.disabled=false;btn.textContent="Order Accepted"}
+    toast("Could not accept. Please check your internet and tap again.");
+  }
+}
+async function maybeAutoAccept(o){
+  // Returning from admin login with a pending acceptance for this order.
+  let pending="";
+  try{pending=sessionStorage.getItem("a1_pending_accept")||""}catch(e){}
+  if(!pending||pending.toUpperCase()!==String(o.code).toUpperCase())return;
+  if(String(o.status||"pending").toLowerCase()==="accepted"){
+    try{sessionStorage.removeItem("a1_pending_accept")}catch(e){}
+    return;
+  }
+  let adminToken="";
+  try{adminToken=localStorage.getItem("a1_admin_token")||""}catch(e){}
+  if(!adminToken)return; // owner still has to tap Order Accepted / log in
+  await acceptOrder(o.code,document.getElementById("acceptOrderBtn"));
 }
 loadOrder();
 </script>

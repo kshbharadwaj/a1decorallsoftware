@@ -784,11 +784,15 @@ async function ensureOrdersSchema(env) {
         items_json TEXT NOT NULL DEFAULT '[]',
         total INTEGER NOT NULL DEFAULT 0,
         status TEXT NOT NULL DEFAULT 'pending',
+        accepted_at TEXT,
         created_at TEXT NOT NULL DEFAULT (datetime('now'))
       )`).run();
       // Live DB predates address/message collection: add columns in place.
       try { await env.DB.prepare("ALTER TABLE orders ADD COLUMN customer_address TEXT NOT NULL DEFAULT ''").run(); } catch (e) { /* already exists */ }
       try { await env.DB.prepare("ALTER TABLE orders ADD COLUMN customer_message TEXT NOT NULL DEFAULT ''").run(); } catch (e) { /* already exists */ }
+      // Order Accepted feature (2026-12-25): accepted_at + old orders stay Pending.
+      try { await env.DB.prepare("ALTER TABLE orders ADD COLUMN accepted_at TEXT").run(); } catch (e) { /* already exists */ }
+      try { await env.DB.prepare("UPDATE orders SET status='pending' WHERE status IS NULL OR status=''").run(); } catch (e) { /* best effort */ }
       await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_orders_created ON orders(created_at)").run();
       await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_orders_user ON orders(user_id)").run();
     })();
@@ -879,7 +883,9 @@ function publicOrder(row) {
   try { items = JSON.parse(row.items_json || "[]"); } catch (e) { items = []; }
   return { code:row.code, customer_name:row.customer_name, customer_mobile:row.customer_mobile,
     customer_address:row.customer_address || "", customer_message:row.customer_message || "",
-    items, total:Number(row.total || 0), status:row.status, created_at:row.created_at };
+    items, total:Number(row.total || 0),
+    status:(String(row.status || "pending").toLowerCase() === "accepted" ? "accepted" : "pending"),
+    accepted_at:row.accepted_at || null, created_at:row.created_at };
 }
 
 async function handleApi(request, env, url, ctx) {
@@ -1376,7 +1382,40 @@ async function handleApi(request, env, url, ctx) {
       } catch (e) { if (attempt === 4) throw e; }
     }
     return json({ ok:true, code, order_url:"https://aonegiftsanddecor.pages.dev/order?code=" + code, total, items,
+      status:"pending", accepted_at:null,
       customer_mobile:orderMobile, customer_address:details.address, customer_message:details.message }, 201);
+  }
+  if (path === "/api/my-orders" && request.method === "GET") {
+    // Customer Order section: only the signed-in account's own orders.
+    const user = await currentUser(request, env);
+    if (!user) return json({ok:false,error:"Please sign in to see your orders."},401);
+    await ensureOrdersSchema(env);
+    const { results } = await env.DB.prepare(
+      "SELECT * FROM orders WHERE user_id=? ORDER BY id DESC LIMIT 50").bind(user.id).all();
+    return json({ ok:true, orders: results.map(publicOrder) });
+  }
+  const acceptMatch = path.match(/^\/api\/orders\/([A-Za-z0-9-]{6,40})\/accept$/);
+  if (acceptMatch && request.method === "POST") {
+    // Shop-owner only: the WhatsApp order link is prepared on the
+    // customer's phone, so the link alone must never accept an order.
+    // A customer session gets 403; no session gets 401 so the order
+    // page can send the owner through admin login and then finish.
+    const user = await currentUser(request, env);
+    if (!user) return json({ok:false,code:"ADMIN_LOGIN_REQUIRED",error:"Shop owner login is required to accept this order."},401);
+    if (user.role !== "admin") return json({ok:false,error:"Only the shop owner can accept this order."},403);
+    if (!(await checkRate(env, "order-accept:" + user.id, 120, 900)))
+      return json({ok:false,error:"Too many requests. Please wait a few minutes and try again."},429);
+    await ensureOrdersSchema(env);
+    const code = acceptMatch[1].toUpperCase();
+    const row = await env.DB.prepare("SELECT * FROM orders WHERE code=?").bind(code).first();
+    if (!row) return json({ok:false,error:"Order not found"},404);
+    // Idempotent: accepting an already-accepted order changes nothing
+    // and keeps the first accepted_at time.
+    await env.DB.prepare(
+      "UPDATE orders SET status='accepted', accepted_at=COALESCE(accepted_at, datetime('now')) WHERE code=?")
+      .bind(code).run();
+    const updated = await env.DB.prepare("SELECT * FROM orders WHERE code=?").bind(code).first();
+    return json({ ok:true, order: publicOrder(updated) });
   }
   const orderMatch = path.match(/^\/api\/orders\/([A-Za-z0-9-]{6,40})$/);
   if (orderMatch && request.method === "GET") {
