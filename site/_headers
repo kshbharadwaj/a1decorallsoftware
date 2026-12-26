@@ -13,7 +13,7 @@
 # Catalogue photos are static files with stable names; new admin uploads are
 # served by the API, not from here, so a week of caching is safe.
 /products/*
-  Cache-Control: public, max-age=604800
+  Cache-Control: public, max-age=86400, must-revalidate
 
 /catalog-items/*
   Cache-Control: public, max-age=604800
@@ -32,3 +32,9 @@
 /llms.txt
   Content-Type: text/plain; charset=utf-8
   Cache-Control: public, max-age=3600
+
+/*.html
+  Cache-Control: no-cache, must-revalidate
+
+/
+  Cache-Control: no-cache, must-revalidate
