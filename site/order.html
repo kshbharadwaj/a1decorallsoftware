@@ -82,7 +82,7 @@ a:focus-visible,button:focus-visible{outline:3px solid rgba(224,33,138,.5);outli
    Moves sign-in/cart/catalogue edits via URL fragment only (never sent to server). */
 (function(){
   var OLD_HOST="a1decor.pages.dev", NEW_HOST="aonegiftsanddecor.pages.dev";
-  var KEYS=["a1_token","a1_user","a1_cart","a1_admin_token","a1_admin_user","a1_admin_settings","a1_catalog_overrides_v1","a1_catalog_maker_v1"];
+  var KEYS=["a1_token","a1_user","a1_cart","a1_admin_token","a1_admin_user","a1_admin_settings","a1_catalog_overrides_v1"];
   function b64urlEncode(str){
     var bytes=new TextEncoder().encode(str), bin="";
     for(var i=0;i<bytes.length;i+=8192){ bin+=String.fromCharCode.apply(null,bytes.subarray(i,i+8192)); }
@@ -172,7 +172,7 @@ const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const money=n=>"\u20B9"+Number(n||0).toLocaleString("en-IN");
 let toastTimer=null;
 function toast(msg){const t=document.getElementById("toast");t.textContent=msg;t.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove("show"),3200)}
-function imageSrc(v,id){const src=String(v||"").trim();if(!src)return "";if(src.startsWith("chunk:"))return id?API_BASE+"/api/products/"+id+"/media/0":"";if(src.startsWith("/api/"))return API_BASE+src;if(src.startsWith("/"))return "https://aonegiftsanddecor.pages.dev"+src;if(src.startsWith("products/"))return "https://aonegiftsanddecor.pages.dev/"+src;return src}
+function imageSrc(v,id){const src=String(v||"").trim();if(!src)return "";if(src.startsWith("chunk:"))return id?API_BASE+"/api/products/"+id+"/media/0":"";if(src.startsWith("/api/"))return API_BASE+src;if(src.startsWith("/"))return "https://aonegiftsanddecor.pages.dev"+src+(src.startsWith("/products/new-2026/")?"?v=20261227d":"");if(src.startsWith("products/"))return "https://aonegiftsanddecor.pages.dev/"+src;return src}
 function mobile10(v){const d=String(v||"").replace(/\D/g,"");return d.length>=10?d.slice(-10):""}
 function formatMobile(m){return m.length===10?"+91 "+m.slice(0,5)+" "+m.slice(5):m}
 function initials(name){return String(name||"C").trim().split(/\s+/).slice(0,2).map(x=>Array.from(x)[0]||"").join("").toUpperCase()||"C"}
@@ -456,12 +456,7 @@ try{
     var l=document.createElement("link");l.rel="preconnect";l.href=h;l.crossOrigin="anonymous";document.head.appendChild(l);
   });
   var webpOk=null;
-  function jpgTwin(src){
-    var m=String(src||"").match(/\/products\/[^?#]*\/([^/?#]+)-p(\d+)\.webp(?:[?#].*)?$/i);
-    if(!m)return "";
-    var n=("000"+m[2]).slice(-3);
-    return "https://aonegiftsanddecor.pages.dev/catalog-items/p"+n+"-"+m[1].toUpperCase()+".jpg";
-  }
+  function jpgTwin(src){ return ""; } /* old-photo fallback deleted 2026-12-27 */
   function swapToJpg(img){
     var j=jpgTwin(img.getAttribute("src")||img.src);
     if(j&&img.src!==j){img.dataset.a1Fallback="jpg";img.loading="eager";watchLoad(img);img.style.visibility="hidden";img.src=j;return true}

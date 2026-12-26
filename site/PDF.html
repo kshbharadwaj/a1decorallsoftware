@@ -141,7 +141,7 @@ details.add-new .panel{margin-top:10px}
    Moves sign-in/cart/catalogue edits via URL fragment only (never sent to server). */
 (function(){
   var OLD_HOST="a1decor.pages.dev", NEW_HOST="aonegiftsanddecor.pages.dev";
-  var KEYS=["a1_token","a1_user","a1_cart","a1_admin_token","a1_admin_user","a1_admin_settings","a1_catalog_overrides_v1","a1_catalog_maker_v1"];
+  var KEYS=["a1_token","a1_user","a1_cart","a1_admin_token","a1_admin_user","a1_admin_settings","a1_catalog_overrides_v1"];
   function b64urlEncode(str){
     var bytes=new TextEncoder().encode(str), bin="";
     for(var i=0;i<bytes.length;i+=8192){ bin+=String.fromCharCode.apply(null,bytes.subarray(i,i+8192)); }
@@ -586,8 +586,10 @@ function withSavedPrice(m){
     img:m.img||m.image||""});
 }
 function items(){
-  if(activeType!=="products") return apiDecorationItems.map(withSavedPrice).concat(catalogue.decoration);
-  return manifestItems.map(withSavedPrice).concat(catalogue.products);
+  /* STRICT 2026-12-27: generated PDF = website API only. Locally imported
+     old items/photos never enter list or download. */
+  if(activeType!=="products") return apiDecorationItems.map(withSavedPrice);
+  return manifestItems.map(withSavedPrice);
 }
 async function loadManifest(){
   manifestLoading=true; manifestError=false;
@@ -606,7 +608,7 @@ async function loadManifest(){
         let img=String(p.image_data||"");
         if(img.indexOf("chunk:")===0) img=base+"/api/products/"+p.id+"/media/0";
         else if(img.indexOf("/api/")===0) img=base+img;
-        else if(img.charAt(0)==="/") img="https://aonegiftsanddecor.pages.dev"+img;
+        else if(img.charAt(0)==="/") img="https://aonegiftsanddecor.pages.dev"+img+(img.indexOf("/products/new-2026/")===0?"?v=20261227d":"");
         const it={id:"api-"+p.id,code:code,orderId:code,name:String(p.name||"").toUpperCase(),
           details:"",category:p.category||"",image:img,img:img,price:"",source:"api"};
         if(sec==="decoration") apiDecorationItems.push(it); else manifestItems.push(it);
@@ -841,8 +843,8 @@ function mediaHtml(it){
 function hasPrice(it){ return it.price!=="" && it.price!=null && !isNaN(Number(it.price)) && Number(it.price)>0; }
 function updateCount(all,list){
   const dl=$("downloadLabel"), cc=$("coverCount");
-  const decCount=apiDecorationItems.length+catalogue.decoration.length;
-  const prodCount=manifestItems.length+catalogue.products.length;
+  const decCount=apiDecorationItems.length;
+  const prodCount=manifestItems.length;
   const tp=$("tabProducts"), td=$("tabDecoration");
   if(td) td.textContent="Decoration \u00b7 "+decCount;
   if(activeType==="products" && manifestLoading){
@@ -1220,7 +1222,9 @@ function pdfFilename(){ return activeType==="products" ? "A1-Products-Catalogue.
 const framedPhotoCache=new Map();
 /* Framed photos also persist in Cache Storage (URL photos only), so on the
    next visit the PDF is ready almost instantly. Versioned: bump to refresh. */
-const FRAME_CACHE_NAME="a1-pdf-frames-v3-ai-contain";
+const FRAME_CACHE_NAME="a1-pdf-frames-v4-ai-only";
+/* Delete every older framed-photo cache: they may hold old framed photos. */
+try{ if(window.caches) caches.keys().then(function(ks){ ks.forEach(function(k){ if(k.indexOf("a1-pdf-frames-")===0&&k!==FRAME_CACHE_NAME) caches.delete(k); }); }); }catch(e){}
 function frameStoreKey(dataUrl,targetRatio){
   if(!dataUrl || dataUrl.indexOf("data:")===0) return null;
   try{ return new URL(dataUrl,location.href).href+"?frame="+targetRatio; }catch(e){ return null; }
@@ -1699,7 +1703,7 @@ function prewarmPdfPhotos(){
   if(conn && (conn.saveData || /(^|-)2g$/.test(conn.effectiveType||""))) return;
   prewarmStarted=true;
   const seen=new Set(), queue=[];
-  [items(), catalogue.decoration, catalogue.products].forEach(function(list){
+  [items()].forEach(function(list){
     (list||[]).forEach(function(it){
       if(it && it.img && !seen.has(it.img)){ seen.add(it.img); queue.push(it.img); }
     });
